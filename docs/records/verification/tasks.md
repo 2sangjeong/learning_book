@@ -16,3 +16,9 @@
 - 이후 태스크로 미룸: `deploy.sh --content` 옵션, `promote.sh`, `check-size.mjs`, 사이트 값 검사의 시드 파일 이름 항목(시드 파일이 생기는 태스크에서 추가).
 - 수정 라운드 1 [확인]: 커밋 trailer를 재작성해서 sha가 바뀌었다(예전 2d6dc67→879551e, a1641a1→f4b1cf2). deploy-log의 옛 sha도 같은 대응으로 고쳤다. 배포 실패 복귀 경로를 스테이징에서 실행했다: 기동 시 예외를 던지는 임시 브랜치(7a2f106)를 배포 → deploy.sh exit 1, health 실패, 이전 sha(e666711)로 복귀, health version e666711. 임시 브랜치는 삭제했고 feat/m0-gate HEAD(e666711)를 다시 배포해 스테이징이 그 sha를 서비스한다. 이후 기록 커밋은 문서만 바꾸므로 스테이징 sha는 마지막 코드 커밋이다.
 | 2026-12-02 | T1 | 24a3155 | Evaluator(다른 서브에이전트) | test:cov exit 0 (35 passed, src/server 100%) | 스테이징 /api/health version=2d6dc67·stage=staging, CSP default-src 'self' 확인(검토 시점) | check:site·check:empty-tests exit 0 | 통과(수정 1회 후 재검토: 지적 4건 해소, e666711 스테이징 배포·실패 복귀 실행) |
+
+## T2 구현자 기록 (2026-12-02, 판정 아님)
+
+- 구현 [확인]: 코드 커밋 d982dc4(feat: M0 실기 프로브). 단위 테스트(fpsMeter 6, probe 라우트 7) green, test:cov exit 0(src/server 100%), Playwright chromium e2e 4개 통과(개발 PC 중계 PC, headless, SwiftShader 소프트웨어 GL이라 fps 값은 기기 성능과 무관).
+- 스테이징 [확인]: deploy.sh 완료, health version이 d982dc4. 원격 localhost에서 /probe.html, /probe-sw.js, manifest, 아이콘 3개 모두 200, CSP default-src 'self'. POST /api/probe-report = 204, 16KB+1 = 413, probe-reports.jsonl에 한 줄(소유자 uid 1000, 컨테이너 node 사용자의 bind mount 쓰기 성공). 이 한 줄({"test":true})은 결과 기록에서 뺀다.
+- 미확인: 실기(아이패드, 갤럭시 탭) 열림, fps, 음성, 제스처, 홈 화면 실행 전부. 점검표는 docs/records/verification/2026-12-02-m0.md. Step 7 이후는 아빠 실행과 판정 대기.

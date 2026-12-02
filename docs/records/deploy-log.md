@@ -6,3 +6,4 @@
 | 2026-12-02 12:13 | staging | deploy | e666711 | ok |
 | 2026-12-02 12:15 | staging | deploy | 7a2f106 | 실패→복귀 |
 | 2026-12-02 12:16 | staging | deploy | e666711 | ok |
+| 2026-12-02 12:23 | staging | deploy | d982dc4 | ok |
