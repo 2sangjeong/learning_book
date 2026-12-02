@@ -948,11 +948,6 @@ test('전 단계 완주(K8): 1·2권 8단계를 순서대로 풀고 부모 확�
   for (const [i, step] of ORDER.entries()) {
     await expect(page.locator(`.dot[data-step="${step.id}"]`)).toHaveAttribute('data-state', 'open');
     for (const later of ORDER.slice(i + 1)) await expect(page.locator(`.dot[data-step="${later.id}"]`)).toHaveAttribute('data-state', 'locked');
-    if (step.confirm && pins > 0) {
-      // 부모 확인 뒤 앱이 잠시 PIN을 기억한다: 새로 열어 두 번째 확인도 PIN 패드를 거치게 한다.
-      await page.reload();
-      await expect(map).toBeVisible();
-    }
     await page.locator('[data-testid="resume"]').click();
     await expect(page.locator('[data-screen="step"]')).toBeVisible();
     await ready(page);

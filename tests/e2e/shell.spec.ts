@@ -171,6 +171,28 @@ test('PIN을 맞히면 어른 메뉴가 열리고, 설정에서 확인용 화면
   await expect(errors).toEqual([]);
 });
 
+test('어른 화면을 나갔다 다시 들어가면 10분 안이어도 PIN을 다시 묻는다(설정, 부모 보기 모두)', async ({ page, request }) => {
+  const id = await seed(request);
+  const errors = watchErrors(page);
+  await page.goto(`/#/map/${id}`);
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  for (const target of ['to-settings', 'to-parent', 'to-settings']) {
+    await page.locator('[data-testid="adult"]').click();
+    await expect(page.locator('.pin-pad')).toBeVisible(); // 앞의 PIN을 기억하지 않는다
+    await typePin(page, PIN);
+    await page.locator(`[data-testid="${target}"]`).click();
+    await expect(page.locator(target === 'to-settings' ? '[data-screen="settings"]' : '[data-screen="parent"]')).toBeVisible();
+    await page.goBack();
+    await page.goto(`/#/map/${id}`);
+    await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  }
+  // 어른 화면을 떠난 뒤 주소로 곧바로 들어가도 PIN 패드가 먼저 나온다
+  await page.evaluate(() => { location.hash = '#/settings'; });
+  await expect(page.locator('[data-testid="pin-overlay"]')).toBeVisible();
+  await page.locator('[data-testid="pin-overlay"] [data-key="close"]').click();
+  expect(errors).toEqual([]);
+});
+
 test('제스처 막기: viewport meta, touch-action:none, contextmenu 기본 동작 막힘', async ({ page, request }) => {
   const id = await seed(request);
   await page.goto(`/#/map/${id}`);

@@ -73,7 +73,11 @@ let needsSetup = false;
 let screen: Screen = {};
 let renderGen = 0;
 let menuReported = false;
+// 어른 PIN으로 받은 토큰. 한 화면 안에서만 쓴다(화면이 바뀌면 render가 지운다). 다른 행동으로 넘어가면 PIN을 다시 묻는다.
 let parent: { token: string; exp: number } | null = null;
+// 어른 메뉴에서 "부모 보기"·"설정"으로 곧바로 넘어갈 때만 쓰는 한 번짜리 토큰(그 PIN이 바로 그 진입의 PIN이다).
+let handoff: { token: string; exp: number } | null = null;
+let scoped = false; // 지금 화면이 어른 화면(부모 보기·설정·첫 설정)이라 토큰을 화면이 열려 있는 동안 쓴다
 let pending: Promise<string | null> | null = null;
 let cancelPin: (() => void) | null = null;
 let speaker: { profileId: string; speaker: Speaker } | null = null;
@@ -88,9 +92,10 @@ function adoptParentToken(token: string, expiresInSec: number): void {
   parent = { token, exp: Date.now() + expiresInSec * 1000 - 5000 };
 }
 
+const fresh = (t: { exp: number } | null): boolean => t !== null && t.exp > Date.now();
+
+/** 항상 PIN 패드를 띄운다(앞선 PIN을 재사용하지 않는다). */
 function requireParent(): Promise<string | null> {
-  if (parent !== null && parent.exp > Date.now()) return Promise.resolve(parent.token);
-  parent = null;
   pending ??= new Promise<string | null>((resolve) => {
     const finish = (t: string | null): void => {
       overlay.close();
@@ -127,9 +132,10 @@ function requireParent(): Promise<string | null> {
   return pending;
 }
 
+/** 어른 화면 안에서는 그 화면의 토큰을 쓰고, 그 밖(이해했어요 등)은 매번 PIN을 물어 한 번만 쓰고 버린다. */
 async function withParent<T>(fn: (token: string) => Promise<T>): Promise<T | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const token = await requireParent();
+    const token = scoped && fresh(parent) ? (parent as { token: string }).token : await requireParent();
     if (token === null) return null;
     try {
       return await fn(token);
@@ -139,6 +145,8 @@ async function withParent<T>(fn: (token: string) => Promise<T>): Promise<T | nul
         continue;
       }
       throw e;
+    } finally {
+      if (!scoped) parent = null;
     }
   }
   return null;
@@ -148,13 +156,18 @@ function openAdult(profileId: string): void {
   void (async () => {
     const token = await requireParent();
     if (token === null) return;
-    const close = (): void => dialog.remove();
+    handoff = parent;
+    parent = null;
+    const close = (keep = false): void => {
+      dialog.remove();
+      if (!keep) handoff = null;
+    };
     const dialog = h('div', { class: 'overlay', attrs: { 'data-testid': 'adult-menu' } },
       h('div', { class: 'panel center' },
         h('h2', { text: '어른 메뉴' }),
-        button('부모 보기', () => { close(); go({ name: 'parent' }); }, 'big-button', { 'data-testid': 'to-parent' }),
-        button('설정', () => { close(); go({ name: 'settings', profileId }); }, 'big-button', { 'data-testid': 'to-settings' }),
-        button('닫기', close, 'choice'),
+        button('부모 보기', () => { close(true); go({ name: 'parent' }); }, 'big-button', { 'data-testid': 'to-parent' }),
+        button('설정', () => { close(true); go({ name: 'settings', profileId }); }, 'big-button', { 'data-testid': 'to-settings' }),
+        button('닫기', () => close(), 'choice'),
       ),
     );
     root.append(dialog);
@@ -221,6 +234,10 @@ const ctx: Ctx = {
 async function render(): Promise<void> {
   if (gate.tripped()) return;
   const gen = ++renderGen;
+  const hand = handoff;
+  handoff = null;
+  scoped = false;
+  parent = null; // 화면을 떠나면 어른 토큰을 버린다
   screen.unmount?.();
   screen = {};
   cancelPin?.(); // 화면이 바뀌면 열려 있던 PIN 패드는 닫힌 것으로 본다
@@ -232,14 +249,16 @@ async function render(): Promise<void> {
   }
   if (route.name === 'parent' || route.name === 'settings') {
     clear(root); // PIN을 확인하기 전에는 어른 화면의 내용을 만들지 않는다
-    const token = await requireParent();
+    const token = fresh(hand) ? (hand as { token: string }).token : await requireParent();
     if (gen !== renderGen) return;
     if (token === null) {
       go({ name: 'profiles' });
       return;
     }
+    parent = { token, exp: fresh(hand) ? (hand as { exp: number }).exp : Date.now() + 590_000 };
     route = parseRoute(location.hash);
   }
+  scoped = route.name === 'parent' || route.name === 'settings' || route.name === 'setup';
   switch (route.name) {
     case 'setup': screen = setupScreen(ctx); break;
     case 'profiles': screen = profilesScreen(ctx); break;
