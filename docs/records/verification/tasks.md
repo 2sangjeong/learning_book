@@ -39,3 +39,4 @@
 - 스테이징 [확인]: deploy.sh --content slice 완료, 원격 health version = 5a1aaad, 상태 파일 content=slice, 내용 버전 끝이 -slice, /probe.html 200, POST /api/probe-report 204(시험 줄 {"test":true} 한 줄이 쌓였으므로 결과 기록에서 뺀다), 릴리스 묶음에 content/math.quick.json 포함.
 - 미확인: 도메인(Cloudflare Access 뒤) 경유 접속, 태블릿 실기 전부(M1 점검표 docs/records/verification/2026-12-02-m1.md는 비어 있음). 하이퍼바이저 확인은 이 태스크에 필요하지 않아 하지 않았다.
 | 2026-12-02 | T11(에이전트 단계) | e8c4f93 | Evaluator(다른 서브에이전트) | test:cov 355 passed, slice.spec 3엔진 반복 27/27 | 스테이징 health 324a296·content slice, /probe.html 200 | check:site·check:empty-tests 통과 | 통과(수정 1회 후 재검토). 아빠 M1 실기(태블릿 M0 포함) 대기 |
+| 2026-12-02 | T12 | 0d2e85c | Evaluator(다른 서브에이전트) | test:cov 387 passed, steps.spec chromium·webkit 10/10 | sim play b1.s1 seed 5(count)·7(compare) 정답·오답 경로 정상 | check:site·check:empty-tests 통과 | 통과(수정 1회: 음성 줄 서기, 비교 카드 제거, tap 기록) |
