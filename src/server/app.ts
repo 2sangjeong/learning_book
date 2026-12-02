@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ServerConfig } from './config.js';
+import { registerProbeRoute } from './routes/probe.js';
 
 const CSP = "default-src 'self'";
 
@@ -21,6 +22,8 @@ export async function buildApp(cfg: ServerConfig): Promise<FastifyInstance> {
     stage: cfg.stage,
     contentVersion: null,
   }));
+
+  registerProbeRoute(app, cfg);
 
   const staticDir = cfg.staticDir ?? resolve(dirname(fileURLToPath(import.meta.url)), '../client');
   if (existsSync(staticDir)) {
