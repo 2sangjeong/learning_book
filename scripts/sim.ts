@@ -109,6 +109,19 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
       if (extra !== undefined) step1({ t: 'drop', pieceId: extra.id, at: { x: 99, y: 99 } }); // 매트 밖: 공급대로 돌아간다
       step1({ t: 'submit' });
     }
+  } else if (problem.kind === 'equation') {
+    // 그림 → 식: 식 카드를 고르고(오답 경로는 먼저 틀린 식·같이 세기), 이어서 합 카드를 고른다(오답 경로는 틀린 합·같이 세기 뒤 정답).
+    const bad = problem.eqChoices.find((e) => e.a !== problem.a || e.b !== problem.b) ?? { a: problem.a + 1, b: problem.b };
+    if (wrong) {
+      step1({ t: 'answer', value: bad });
+      step1({ t: 'helpDone' });
+    }
+    step1({ t: 'answer', value: { a: problem.a, b: problem.b } });
+    if (wrong) {
+      step1({ t: 'answer', value: problem.choices.find((c) => c !== problem.sum) ?? problem.sum + 1 });
+      step1({ t: 'helpDone' });
+    }
+    step1({ t: 'answer', value: problem.sum });
   } else {
     while (s.phase === 'manipulate') {
       const piece = def.pieces(s).find((p) => !p.fixed && p.slot === null);

@@ -18,18 +18,26 @@ export function placeOnSlots(pieces: PieceView[], slots: SlotView[], pieceId: st
   return { pieces: placed, effect: target === null ? { t: 'return', pieceId } : { t: 'snap', pieceId, slot: target } };
 }
 
-/** 같이 세기: 막대는 열, 스물…, 이어서 낱개를 누적 고유어(열하나, 열둘…)로 센다. */
-export function countRodsThenUnits(pieces: PieceView[]): Extract<Effect, { t: 'countTogether' }> {
+/** 같이 세기: 막대는 열, 스물…, 이어서 낱개를 누적 고유어(열하나, 열둘…)로 센다. start개를 이미 센 데서 이어 세면 그 수만큼 더한 수로 센다. */
+export function countRodsThenUnits(pieces: PieceView[], start = 0): Extract<Effect, { t: 'countTogether' }> {
   const rods = pieces.filter((p) => p.kind === 'rod');
   const units = pieces.filter((p) => p.kind === 'unit');
   return {
     t: 'countTogether',
     spoken: [
-      ...rods.map((_, i) => readNumber((i + 1) * 10, 'native')),
-      ...units.map((_, j) => readNumber(rods.length * 10 + j + 1, 'native')),
+      ...rods.map((_, i) => readNumber(start + (i + 1) * 10, 'native')),
+      ...units.map((_, j) => readNumber(start + rods.length * 10 + j + 1, 'native')),
     ],
     highlight: [...rods.map((r) => r.id), ...units.map((u) => u.id)],
   };
+}
+
+/** 두 그림을 차례로 센다: 앞 그림을 센 뒤 뒤 그림을 이어 센다(carry)거나 하나부터 다시 센다. */
+export function countTwoGroups(first: PieceView[], second: PieceView[], carry: boolean): Extract<Effect, { t: 'countTogether' }> {
+  const a = countRodsThenUnits(first);
+  const total = first.reduce((n, p) => n + (p.kind === 'rod' ? 10 : 1), 0);
+  const b = countRodsThenUnits(second, carry ? total : 0);
+  return { t: 'countTogether', spoken: [...a.spoken, ...b.spoken], highlight: [...a.highlight, ...b.highlight] };
 }
 
 /** effectsConsumed: feedback이면 done으로, 아니면 쌓인 효과를 비운다. 비울 것이 없으면 같은 state 객체. */

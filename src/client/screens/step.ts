@@ -26,6 +26,8 @@ function renderChoices(host: HTMLElement, spec: ChoiceSpec | null, answer: (v: A
   const card = (label: string, onClick: () => void, extra = ''): HTMLButtonElement => button(label, onClick, `card ${extra}`.trim());
   if (spec.kind === 'number') {
     for (const n of spec.choices) host.append(card(String(n), () => answer(n)));
+  } else if (spec.kind === 'equations') {
+    for (const e of spec.choices) host.append(card(`${e.a} + ${e.b}`, () => answer({ a: e.a, b: e.b }), 'equation-card'));
   } else {
     let tens: number | null = null;
     let ones: number | null = null;

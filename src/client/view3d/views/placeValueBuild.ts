@@ -3,8 +3,8 @@
 import { layout } from '../../../logic/activities/placeValueBuild.js';
 import type { Effect, PieceView, SlotView } from '../../../logic/activities/contract.js';
 import type { ActivityView, Bounds, Stage } from '../contract.js';
-import { boundsOfPoints, createBlockView, HIGHLIGHT_MS, includeRod } from './blockView.js';
-import { createPictureOverlay, type PictureOverlay } from './pictureOverlay.js';
+import { boundsOfPoints, createBlockView, includeRod } from './blockView.js';
+import { createPictureView } from './pictureView.js';
 
 /** 화면에 꼭 들어와야 하는 범위: 매트 칸·공급대, 그리고 위아래로 긴 막대. */
 export function boundsOf(pieces: PieceView[], slots: SlotView[]): Bounds {
@@ -13,42 +13,32 @@ export function boundsOf(pieces: PieceView[], slots: SlotView[]): Bounds {
 
 export const isPictureKey = (problemKey: string): boolean => problemKey.startsWith('picture:');
 
-const wait = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 export function createPlaceValueBuildView(): ActivityView {
   const blocks = createBlockView({ bounds: boundsOf });
-  let overlay: PictureOverlay | null = null;
+  const flat = createPictureView();
   let picture = false;
 
   return {
     mount(stage: Stage): void {
       blocks.mount(stage);
-      const host = stage.canvas.parentElement;
-      overlay = host === null ? null : createPictureOverlay(host);
+      flat.mount(stage);
     },
     reset(problemKey): void {
       picture = isPictureKey(problemKey);
       blocks.reset(problemKey);
-      if (!picture) overlay?.hide();
+      flat.reset(problemKey); // 만들기 문제로 넘어가면 그림을 걷어 낸다(그림이면 render가 다시 그린다)
     },
     render(pieces, slots): void {
-      if (picture) overlay?.show(pieces);
+      if (picture) flat.render(pieces, slots);
       else blocks.render(pieces, slots);
     },
     async play(e: Effect): Promise<void> {
-      if (!picture) return blocks.play(e);
-      if (e.t !== 'countTogether') return;
-      for (const id of e.highlight) {
-        overlay?.highlight(id);
-        await wait(HIGHLIGHT_MS);
-      }
-      overlay?.highlight(null);
+      return picture ? flat.play(e) : blocks.play(e);
     },
     onIntent: (cb) => blocks.onIntent(cb),
     piecePos: (id) => blocks.piecePos?.(id) ?? null,
     unmount(): void {
-      overlay?.dispose();
-      overlay = null;
+      flat.unmount();
       blocks.unmount();
     },
   };

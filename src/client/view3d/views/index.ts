@@ -5,6 +5,7 @@ import { createBundleTenView } from './bundleTen.js';
 import { createCombineView } from './combine.js';
 import { createCountObjectsView } from './countObjects.js';
 import { createCrossTenView } from './crossTen.js';
+import { createPictureView } from './pictureView.js';
 import { createPlaceValueBuildView } from './placeValueBuild.js';
 import { createTenFrameAddView } from './tenFrameAdd.js';
 import { createTenFrameFillView } from './tenFrameFill.js';
@@ -17,6 +18,7 @@ export const viewFactories: Partial<Record<ActivityType, (interaction: 'drag' | 
   'place-value-build': createPlaceValueBuildView,
   'ten-frame-add': createTenFrameAddView,
   'ten-frame-fill': createTenFrameFillView,
+  'to-equation': createPictureView,
 };
 
 export function makeView(type: ActivityType, interaction: 'drag' | 'tap'): ActivityView {

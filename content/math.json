@@ -88,13 +88,13 @@
           "lines": {
             "intro": [
               { "text": "{n}", "read": "native-counter", "voice": null },
-              { "text": "개를 10개씩 묶어 볼까?", "voice": null }
+              { "text": "개를 10개씩 묶어 볼까?", "say": "개를 열 개씩 묶어 볼까?", "voice": null }
             ],
             "askParts": [
               { "text": "막대가 몇 개, 낱개가 몇 개일까?", "voice": null }
             ],
             "explain": [
-              { "text": "낱개 10개를 모으면 막대 하나가 돼.", "voice": null }
+              { "text": "낱개 10개를 모으면 막대 하나가 돼.", "say": "낱개 열 개를 모으면 막대 하나가 돼.", "voice": null }
             ],
             "equation": [
               { "text": "{n}", "read": "sino", "voice": null },
@@ -129,7 +129,7 @@
               { "text": "개를 만들어 볼까?", "voice": null }
             ],
             "tooManyOnes": [
-              { "text": "낱개가 10개가 되면 막대로 바꿔 볼까?", "voice": null }
+              { "text": "낱개가 10개가 되면 막대로 바꿔 볼까?", "say": "낱개가 열 개가 되면 막대로 바꿔 볼까?", "voice": null }
             ],
             "introPicture": [
               { "text": "그림에는 몇 개가 있을까?", "voice": null }
@@ -254,7 +254,7 @@
               { "text": "막대가 몇 개, 낱개가 몇 개일까?", "voice": null }
             ],
             "explain": [
-              { "text": "10칸이 차면 막대가 돼.", "voice": null }
+              { "text": "10칸이 차면 막대가 돼.", "say": "열 칸이 차면 막대가 돼.", "voice": null }
             ],
             "equation": [
               { "text": "{a}", "read": "sino", "voice": null },

@@ -6,7 +6,9 @@ import { makeQuickContent } from '../../scripts/make-quick-content.js';
 import { loadContentFile } from '../../src/content/loader.js';
 import { REAL_CONTENT } from '../fixtures/paths.js';
 import { clientOf, dragTo, expectPieceAtLogic, pieceAt, slotXY, state, typePin } from './helpers.js';
+import { type ActivityDef, activities } from '../../src/logic/activities/index.js';
 import { layout } from '../../src/logic/activities/placeValueBuild.js';
+import type { ActivityType } from '../../src/logic/problem.js';
 import { type App, startApp } from './server.js';
 
 // 8단계 활동의 실제 화면 시험(T12~). 시험마다 자기 서버를 띄운다. 내용은 실제 content/math.json에서
@@ -804,6 +806,172 @@ test('math.b2.s3 10 넘어가기 오답 경로: 막대를 바꿔 고르면 X 표
   const progress = (await progressOf(api, id))[CROSS];
   expect(progress?.cleanKeys ?? []).toEqual([]);
   expect(progress?.state).not.toBe('complete');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+const EQ = 'math.b2.s4';
+
+/** 2권 3단계까지 깨끗하게 한 번씩 풀고(3단계는 부모 확인까지) 2권 4단계를 연다. */
+async function unlockEquation(api: APIRequestContext, id: string): Promise<void> {
+  await unlockCross(api, id);
+  const ev = { eventId: 'e2e-unlock-' + CROSS, ts: new Date().toISOString(), device: 'other', stepId: CROSS, type: 'answer', value: { tens: 2, ones: 5 }, correct: true, helpShown: false, problemKey: 'add:17+8', msSinceProblemStart: 1000 };
+  expect((await api.post(`/api/profiles/${id}/events`, { data: [ev] })).status()).toBe(200);
+  expect((await progressOf(api, id))[CROSS]?.state).toBe('awaitingConfirm');
+  const { token } = await (await api.post('/api/pin/verify', { data: { pin: PIN } })).json();
+  expect((await api.post(`/api/profiles/${id}/steps/${CROSS}/confirm`, { headers: { 'x-parent-token': token } })).status()).toBe(200);
+  expect((await progressOf(api, id))[EQ]?.state).toBe('open');
+}
+
+const equationOf = async (page: Page) => (await state(page)).problem as unknown as { a: number; b: number; sum: number; eqChoices: Array<{ a: number; b: number }> };
+const eqCard = (page: Page, a: number, b: number) => page.locator('[data-testid="cards"] .card').filter({ hasText: new RegExp(`^${a} \\+ ${b}$`) });
+const bubble = (page: Page) => page.locator('[data-testid="bubble"]');
+
+test('math.b2.s4 그림 → 식 정답 경로: 그림 확인 → 식 카드 → 합 카드 → 깨끗한 풀이로 기록되고 단계 완료', async ({ page, playwright, app }, info) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockEquation(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, EQ);
+  const p = await equationOf(page);
+  await expect(page.locator('[data-testid="picture"]')).toBeVisible();
+  await expect(page.locator('[data-testid="picture"] rect')).toHaveCount(Math.floor(p.a / 10)); // 왼쪽 막대
+  await expect(page.locator('[data-testid="picture"] circle')).toHaveCount((p.a % 10) + p.b); // 왼쪽 낱개 + 오른쪽 b개
+  await expect(bubble(page)).toContainText('어떤 식일까?');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
+  await expect(eqCard(page, p.a, p.b)).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath('equation-ask-equation.png') });
+  await eqCard(page, p.a, p.b).click();
+  await expect(bubble(page)).toContainText('모두 몇 개일까?');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
+  await expect(page.locator('[data-testid="cards"] .card').filter({ hasText: /\+/ })).toHaveCount(0); // 이제는 숫자 카드
+  await page.screenshot({ path: info.outputPath('equation-ask-sum.png') });
+  await cardLabeled(page, p.sum).click();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
+  expect((await progressOf(api, id))[EQ]).toEqual(expect.objectContaining({ state: 'complete', cleanKeys: [`equation:${p.a}+${p.b}`] }));
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b2.s4 그림 → 식 오답 경로: 틀린 식은 왼쪽 그림 뒤 오른쪽을 하나부터, 틀린 합은 두 그림 전체를 같이 센 뒤 다시 고른다(X 표시 없음, 깨끗한 풀이 아님)', async ({ page, playwright, app }) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockEquation(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, EQ);
+  const p = await equationOf(page);
+  const badEq = p.eqChoices.find((e) => e.a !== p.a || e.b !== p.b) as { a: number; b: number };
+  await eqCard(page, badEq.a, badEq.b).click();
+  await expect.poll(async () => (await state(page)).phase).toBe('helping');
+  await expect(bubble(page)).toContainText('같이 세어 볼까?');
+  await noWrongMark(page);
+  await expect.poll(async () => (await state(page)).phase, { timeout: 25_000 }).toBe('ask'); // 그림을 하나씩 강조하며 센 뒤 식을 다시 묻는다
+  await expect(bubble(page)).toContainText('어떤 식일까?');
+  await expect(eqCard(page, p.a, p.b)).toHaveCount(1);
+  await eqCard(page, p.a, p.b).click();
+  await expect(bubble(page)).toContainText('모두 몇 개일까?');
+  const wrongSum = (await page.locator('[data-testid="cards"] .card').allTextContents()).find((l) => l !== String(p.sum)) as string;
+  await page.locator('[data-testid="cards"] .card').filter({ hasText: new RegExp(`^${wrongSum}$`) }).click();
+  await expect.poll(async () => (await state(page)).phase).toBe('helping');
+  await expect(bubble(page)).toContainText('같이 세어 볼까?');
+  await noWrongMark(page);
+  await expect.poll(async () => (await state(page)).phase, { timeout: 25_000 }).toBe('ask');
+  await expect(bubble(page)).toContainText('모두 몇 개일까?');
+  await cardLabeled(page, p.sum).click();
+  await expect.poll(() => outboxSize(page), { timeout: 20_000 }).toBe(0);
+  const progress = (await progressOf(api, id))[EQ];
+  expect(progress?.cleanKeys ?? []).toEqual([]);
+  expect(progress?.state).not.toBe('complete');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+/** 지금 단계의 문제를 로직 규칙대로 정답으로 푼다(끌기·답은 확인용 훅으로 보낸다). 풀이가 끝나면(result가 생기거나 화면을 벗어나면) 멈춘다. */
+async function solveCurrent(page: Page, activity: ActivityType): Promise<void> {
+  const def = activities[activity] as ActivityDef;
+  const send = (action: unknown) => page.evaluate((a) => (window as unknown as { __mb: { dispatch(x: unknown): void } }).__mb.dispatch(a), action);
+  const answer = (value: unknown) => page.evaluate((v) => (window as unknown as { __mb: { answer(x: unknown): void } }).__mb.answer(v), value);
+  type Pz = { kind: string; n: number; a: number; b: number; sum: number; left: number; right: number; answer: number; tens: number; ones: number; tensChoices?: number[] };
+  for (let guard = 0; guard < 80; guard++) {
+    const s = (await state(page)) as (Awaited<ReturnType<typeof state>> & { result: unknown; askStage?: string }) | null;
+    if (s === null || s.result !== null) return; // null: 풀이가 끝나 단계 화면을 벗어났다
+    const p = s.problem as unknown as Pz;
+    if (s.phase === 'manipulate') {
+      const slots = def.slots(s as never);
+      const used = new Set(s.pieces.flatMap((x) => (x.slot === null ? [] : [x.slot])));
+      const countIn = (zone: string) => slots.filter((c) => used.has(c.id) && c.zone === zone).length;
+      // 만들기는 막대 → 낱개 순으로 목표만큼 놓고 다 했어요. 나머지는 낱개를 빈 칸에 차례로 놓는다.
+      const wanted = p.kind === 'build' ? (countIn('rod') < Math.floor(p.n / 10) ? 'rod' : countIn('unit') < p.n % 10 ? 'unit' : null) : 'any';
+      if (wanted === null) await send({ t: 'submit' });
+      else {
+        const piece = s.pieces.find((x) => (wanted === 'any' || x.kind === wanted) && !x.fixed && x.slot === null) as { id: string };
+        const slot = slots.find((c) => (wanted === 'any' || c.zone === wanted) && !used.has(c.id)) as { center: { x: number; y: number } };
+        await send({ t: 'drop', pieceId: piece.id, at: slot.center });
+      }
+    } else if (s.phase === 'ask') {
+      if (p.kind === 'compare') await answer(p.left > p.right ? 'left' : 'right');
+      else if (p.kind === 'fill') await answer(p.answer);
+      else if (p.kind === 'bundle') await answer({ tens: p.tens, ones: p.ones });
+      else if (p.kind === 'count' || p.kind === 'picture') await answer(p.n);
+      else if (p.kind === 'equation') await answer(s.askStage === 'sum' ? p.sum : { a: p.a, b: p.b });
+      else await answer(p.tensChoices === undefined ? p.sum : { tens: Math.floor(p.sum / 10), ones: p.sum % 10 });
+    }
+    await page.waitForTimeout(100);
+  }
+  throw new Error('풀이가 끝나지 않았다');
+}
+
+const ORDER: Array<{ id: string; activity: ActivityType; confirm: boolean }> = [
+  { id: COUNT, activity: 'count-objects', confirm: false },
+  { id: FILL, activity: 'ten-frame-fill', confirm: false },
+  { id: BUNDLE, activity: 'bundle-ten', confirm: true },
+  { id: PLACE, activity: 'place-value-build', confirm: false },
+  { id: COMBINE, activity: 'combine', confirm: false },
+  { id: 'math.b2.s2', activity: 'ten-frame-add', confirm: false },
+  { id: CROSS, activity: 'cross-ten', confirm: true },
+  { id: EQ, activity: 'to-equation', confirm: false },
+];
+
+test('전 단계 완주(K8): 1·2권 8단계를 순서대로 풀고 부모 확인(PIN) 두 번을 거치면 지도에 모두 채워지고 두 권 도장이 찍힌다', async ({ page, playwright, app }) => {
+  test.setTimeout(420_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  const errors = watchErrors(page);
+  await page.addInitScript(() => localStorage.setItem('debug', '1'));
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`${app.origin}/#/map/${id}`);
+  const map = page.locator('[data-screen="map"]');
+  await expect(map).toBeVisible();
+  let pins = 0;
+  for (const [i, step] of ORDER.entries()) {
+    await expect(page.locator(`.dot[data-step="${step.id}"]`)).toHaveAttribute('data-state', 'open');
+    for (const later of ORDER.slice(i + 1)) await expect(page.locator(`.dot[data-step="${later.id}"]`)).toHaveAttribute('data-state', 'locked');
+    if (step.confirm && pins > 0) {
+      // 부모 확인 뒤 앱이 잠시 PIN을 기억한다: 새로 열어 두 번째 확인도 PIN 패드를 거치게 한다.
+      await page.reload();
+      await expect(map).toBeVisible();
+    }
+    await page.locator('[data-testid="resume"]').click();
+    await expect(page.locator('[data-screen="step"]')).toBeVisible();
+    await ready(page);
+    await solveCurrent(page, step.activity);
+    if (step.confirm) {
+      await expect(page.locator('[data-screen="step"][data-explain="true"]')).toBeVisible({ timeout: 20_000 });
+      await page.locator('[data-testid="understood"]').click();
+      await expect(page.locator('.pin-pad')).toBeVisible();
+      await typePin(page, PIN);
+      pins += 1;
+    }
+    await expect(map).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(`.dot[data-step="${step.id}"]`)).toHaveAttribute('data-state', 'complete');
+    expect((await progressOf(api, id))[step.id]?.state).toBe('complete');
+    if (step.id === PLACE) await expect(page.locator('[data-book="math.b1"] .stamp')).toBeVisible(); // 1권을 마치면 도장
+  }
+  expect(pins).toBe(2);
+  await expect(page.locator('.dot.filled')).toHaveCount(8);
+  await expect(page.locator('[data-book="math.b2"] .stamp')).toBeVisible();
   expect(errors).toEqual([]);
   await api.dispose();
 });

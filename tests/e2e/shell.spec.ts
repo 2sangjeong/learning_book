@@ -121,11 +121,11 @@ test('K15: 아이 화면의 모든 버튼을 눌러도 PIN 없이 #/parent·#/se
   const adultOnly = page.locator('[data-screen="parent"], [data-screen="settings"]');
   for (const route of routes) {
     await open(route);
-    const n = await page.locator('main button').count();
+    const n = await page.locator('main button:visible').count();
     expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       await open(route);
-      await page.locator('main button').nth(i).click();
+      await page.locator('main button:visible').nth(i).click();
       await page.waitForTimeout(150);
       expect(page.url()).not.toMatch(/#\/(parent|settings)/);
       await expect(adultOnly).toHaveCount(0);

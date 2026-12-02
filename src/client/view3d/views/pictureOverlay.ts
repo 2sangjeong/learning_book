@@ -43,7 +43,7 @@ export interface PictureOverlay {
 export function createPictureOverlay(host: HTMLElement): PictureOverlay {
   let svg: SVGSVGElement | null = null;
   let drawn = '';
-  const fills = new Map<string, SVGElement[]>();
+  const fills = new Map<string, { el: SVGElement; base: string }>();
 
   const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] => {
     const e = document.createElementNS(SVG_NS, tag);
@@ -68,7 +68,7 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
       if (s.kind === 'rod') {
         const body = el('rect', { x: s.x - ROD_HALF_WIDTH, y: s.y - ROD_LENGTH / 2, width: ROD_HALF_WIDTH * 2, height: ROD_LENGTH, rx: 0.12, fill: css(base), stroke: INK, 'stroke-width': 0.05 });
         g.append(body);
-        fills.set(s.id, [body]);
+        fills.set(s.id, { el: body, base: css(base) });
         for (let i = 1; i < 10; i++) {
           const y = s.y - ROD_LENGTH / 2 + (ROD_LENGTH * i) / 10;
           g.append(el('line', { x1: s.x - ROD_HALF_WIDTH, x2: s.x + ROD_HALF_WIDTH, y1: y, y2: y, stroke: INK, 'stroke-width': 0.04, 'stroke-opacity': 0.5 }));
@@ -76,14 +76,12 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
       } else {
         const dot = el('circle', { cx: s.x, cy: s.y, r: RADIUS, fill: css(base), stroke: INK, 'stroke-width': 0.05 });
         g.append(dot);
-        fills.set(s.id, [dot]);
+        fills.set(s.id, { el: dot, base: css(base) });
       }
       root.append(g);
     }
     return root;
   }
-
-  const colorOf = (id: string, on: boolean): string => css(on ? COLORS.highlight : id.startsWith('pr') ? COLORS.rod : COLORS.unit);
 
   return {
     show(pieces): void {
@@ -102,7 +100,7 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
       fills.clear();
     },
     highlight(id): void {
-      for (const [k, list] of fills) for (const e of list) e.setAttribute('fill', colorOf(k, k === id));
+      for (const [k, f] of fills) f.el.setAttribute('fill', k === id ? css(COLORS.highlight) : f.base);
     },
     dispose(): void {
       svg?.remove();

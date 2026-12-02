@@ -203,6 +203,5 @@ describe('explain', () => {
 describe('registry', () => {
   test('cross-ten이 등록되어 있다', () => {
     expect(def.type).toBe('cross-ten');
-    expect(activities['to-equation']).toBeUndefined();
   });
 });

@@ -83,7 +83,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
 
   const render = (): void => {
     view.render(activity.pieces(state), activity.slots(state));
-    ui.setChoices?.(state.phase === 'ask' ? choiceSpecFor(state.problem) : null);
+    ui.setChoices?.(state.phase === 'ask' ? choiceSpecFor(state.problem, state.askStage) : null);
     ui.onState?.(state);
   };
 

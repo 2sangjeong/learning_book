@@ -298,6 +298,5 @@ describe('생성기·내용 연결', () => {
 describe('registry', () => {
   test('place-value-build가 등록되어 있다', () => {
     expect(def.type).toBe('place-value-build');
-    expect(activities['to-equation']).toBeUndefined();
   });
 });

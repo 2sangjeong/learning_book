@@ -22,6 +22,8 @@ export interface BaseState<P extends Problem = Problem> {
   explain: boolean;
   helpUsed: boolean;
   result: null | { correct: true; clean: boolean };
+  /** 한 문제에서 여러 번 묻는 활동(그림 → 식)이 지금 무엇을 묻는지. 카드 모양을 정한다. */
+  askStage?: 'equation' | 'sum';
   effects: Effect[];
 }
 
