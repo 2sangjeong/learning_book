@@ -23,7 +23,8 @@ remote "mkdir -p $REMOTE_DIR/releases $REMOTE_DIR/state"
 if ! remote "test -d $REMOTE_DIR/releases/$sha"; then
   remote "rm -rf $REMOTE_DIR/releases/.tmp-$sha && mkdir -p $REMOTE_DIR/releases/.tmp-$sha && tar -xzf - -C $REMOTE_DIR/releases/.tmp-$sha && mv $REMOTE_DIR/releases/.tmp-$sha $REMOTE_DIR/releases/$sha" < "$tarball"
 fi
-remote "cat > $REMOTE_DIR/compose.yaml" < "$ROOT/deploy/compose.yaml"
+# compose 파일은 대상별 사본을 쓴다. 운영 사본은 이 스크립트가 건드리지 않는다.
+remote "cat > $REMOTE_DIR/compose.$stage.yaml" < "$ROOT/deploy/compose.yaml"
 
 if remote_up "$stage" "$sha" && wait_health "$stage" "$sha"; then
   if [ -n "$prev" ] && [ "$prev" != "$sha" ]; then write_state "$stage" prev "$prev"; fi
@@ -33,12 +34,24 @@ if remote_up "$stage" "$sha" && wait_health "$stage" "$sha"; then
   log_row "$stage" deploy "$sha" ok
   echo "배포 완료: $stage $sha"
 else
-  echo "deploy.sh: health 확인 실패. 이전 버전으로 되돌립니다." >&2
-  if [ -n "$prev" ] && [ "$prev" != "$sha" ]; then
-    remote_up "$stage" "$prev" || true
-  else
+  echo "deploy.sh: health 확인 실패." >&2
+  if [ -z "$prev" ]; then
+    # 되돌릴 이전 버전이 없다: 깨진 컨테이너만 내린다.
     remote_down "$stage"
+    log_row "$stage" deploy "$sha" "실패(이전 없음)"
+    exit 1
+  elif [ "$prev" = "$sha" ]; then
+    # 같은 sha 재배포 실패: 같은 릴리스를 다시 띄우고 실패로 보고한다(서비스는 내리지 않는다).
+    remote_up "$stage" "$prev" || true
+    log_row "$stage" deploy "$sha" "실패(같은 sha 재기동)"
+    exit 1
+  elif remote_up "$stage" "$prev" && wait_health "$stage" "$prev"; then
+    echo "deploy.sh: 이전 버전 $prev 으로 복귀했습니다." >&2
+    log_row "$stage" deploy "$sha" "실패→복귀"
+    exit 1
+  else
+    echo "deploy.sh: 이전 버전 복귀도 실패했습니다." >&2
+    log_row "$stage" deploy "$sha" "실패→복귀 실패"
+    exit 2
   fi
-  log_row "$stage" deploy "$sha" "실패(복귀)"
-  exit 1
 fi
