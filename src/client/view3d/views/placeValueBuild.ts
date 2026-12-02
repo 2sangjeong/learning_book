@@ -2,17 +2,13 @@
 // 어느 쪽인지는 새 문제 신호(reset의 problemKey "build:23" / "picture:23")로 안다.
 import { layout } from '../../../logic/activities/placeValueBuild.js';
 import type { Effect, PieceView, SlotView } from '../../../logic/activities/contract.js';
-import { ROD_LENGTH } from '../blocks.js';
 import type { ActivityView, Bounds, Stage } from '../contract.js';
-import { boundsOfPoints, createBlockView, HIGHLIGHT_MS } from './blockView.js';
+import { boundsOfPoints, createBlockView, HIGHLIGHT_MS, includeRod } from './blockView.js';
 import { createPictureOverlay, type PictureOverlay } from './pictureOverlay.js';
 
 /** 화면에 꼭 들어와야 하는 범위: 매트 칸·공급대, 그리고 위아래로 긴 막대. */
 export function boundsOf(pieces: PieceView[], slots: SlotView[]): Bounds {
-  const b = boundsOfPoints([...slots.map((s) => s.center), ...pieces.map((p) => p.home), layout.rodSupply, layout.unitSupply]);
-  b.minY = Math.min(b.minY, layout.rodSupply.y - ROD_LENGTH / 2 - 0.1);
-  b.maxY = Math.max(b.maxY, layout.rodSupply.y + ROD_LENGTH / 2 + 0.1);
-  return b;
+  return includeRod(boundsOfPoints([...slots.map((s) => s.center), ...pieces.map((p) => p.home), layout.rodSupply, layout.unitSupply]), layout.rodSupply);
 }
 
 export const isPictureKey = (problemKey: string): boolean => problemKey.startsWith('picture:');

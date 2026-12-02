@@ -623,3 +623,80 @@ test('tap 프로필: 1권 1단계를 블록 누르기로 끝내도 지도에서 
   expect(errors).toEqual([]);
   await api.dispose();
 });
+
+const COMBINE = 'math.b2.s1';
+
+/** 1권을 모두 깨끗하게 한 번씩 풀고(3단계는 부모 확인까지) 2권 1단계를 연다. */
+async function unlockCombine(api: APIRequestContext, id: string): Promise<void> {
+  await unlockPlace(api, id);
+  const ev = { eventId: 'e2e-unlock-' + PLACE, ts: new Date().toISOString(), device: 'other', stepId: PLACE, type: 'answer', value: 23, correct: true, helpShown: false, problemKey: 'picture:23', msSinceProblemStart: 1000 };
+  expect((await api.post(`/api/profiles/${id}/events`, { data: [ev] })).status()).toBe(200);
+  expect((await progressOf(api, id))[COMBINE]?.state).toBe('open');
+}
+
+/** b 더미(l0, l1 …)에서 낱개 하나를 집어 아직 빈 낱개 칸(o0..o9) 하나로 끈다. */
+async function dragNextLooseToOnes(page: Page): Promise<{ id: string; slot: string }> {
+  const s = await state(page);
+  const used = new Set(s.pieces.filter((p) => p.slot !== null).map((p) => p.slot));
+  const slot = Array.from({ length: 10 }, (_, i) => 'o' + i).find((x) => !used.has(x)) as string;
+  const piece = s.pieces.find((p) => p.kind === 'unit' && !p.fixed && p.slot === null);
+  if (piece === undefined) throw new Error('끌 낱개가 없다');
+  await expectPieceAtLogic(page, piece.id, piece.home.x, piece.home.y);
+  const at = { x: 4 + (Number(slot.slice(1)) % 5), y: 4 + Math.floor(Number(slot.slice(1)) / 5) };
+  await dragTo(page, (await pieceAt(page, piece.id)) as [number, number], await clientOf(page, at.x, at.y));
+  await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === piece.id)?.slot).toBe(slot);
+  return { id: piece.id, slot };
+}
+
+test('math.b2.s1 모으기 정답 경로: b를 하나씩 놓기 → ask → 정답 카드 → 깨끗한 풀이로 기록되고 단계 완료', async ({ page, playwright, app }, info) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCombine(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, COMBINE);
+  const { problem } = await state(page);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('합쳐 볼까?');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(0);
+  for (let i = 0; i < problem.b; i++) {
+    await dragNextLooseToOnes(page);
+    if (i < problem.b - 1) await expect(page.locator('[data-testid="bubble"]')).not.toContainText('모두 몇 개일까?');
+  }
+  await expect.poll(async () => (await state(page)).phase).toBe('ask');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('모두 몇 개일까?');
+  await page.screenshot({ path: info.outputPath('combine-ask.png') });
+  await cardLabeled(page, problem.sum).click();
+  await expect(page.locator('[data-testid="bubble"]')).toContainText(`${problem.a} + ${problem.b} = ${problem.sum}`);
+  await expect.poll(async () => (await progressOf(api, id))[COMBINE]?.state, { timeout: 20_000 }).toBe('complete');
+  expect((await progressOf(api, id))[COMBINE]?.cleanKeys).toEqual([`add:${problem.a}+${problem.b}`]);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b2.s1 모으기 오답 경로: 틀린 카드 → X 표시 없이 같이 세기 → 다시 고르기, 깨끗한 풀이로 세지 않는다', async ({ page, playwright, app }) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCombine(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, COMBINE);
+  const { problem } = await state(page);
+  for (let i = 0; i < problem.b; i++) await dragNextLooseToOnes(page);
+  await expect.poll(async () => (await state(page)).phase).toBe('ask');
+  const labels = await page.locator('[data-testid="cards"] .card').allTextContents();
+  const wrong = labels.find((l) => l !== String(problem.sum)) as string;
+  await page.locator('[data-testid="cards"] .card').filter({ hasText: new RegExp(`^${wrong}$`) }).click();
+  await expect.poll(async () => (await state(page)).phase).toBe('helping');
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('같이 세어 볼까?');
+  await noWrongMark(page);
+  await expect.poll(async () => (await state(page)).phase, { timeout: 25_000 }).toBe('ask');
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('모두 몇 개일까?');
+  await cardLabeled(page, problem.sum).click();
+  await expect.poll(() => outboxSize(page), { timeout: 20_000 }).toBe(0);
+  const progress = (await progressOf(api, id))[COMBINE];
+  expect(progress?.cleanKeys ?? []).toEqual([]);
+  expect(progress?.state).not.toBe('complete');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});

@@ -45,6 +45,12 @@ export function boundsOfPoints(pts: Vec2[]): Bounds {
   return b;
 }
 
+/** 막대는 로직 y 방향으로 길다: 막대 중심이 (x, y)일 때 그 길이만큼 위아래로 범위를 넓힌다. */
+export function includeRod(b: Bounds, rod: Vec2): Bounds {
+  const half = ROD_LENGTH / 2;
+  return { ...b, minY: Math.min(b.minY, rod.y - half - 0.1), maxY: Math.max(b.maxY, rod.y + half + 0.1) };
+}
+
 export interface BlockViewConfig {
   /** 화면에 꼭 들어와야 하는 범위 */
   bounds(pieces: PieceView[], slots: SlotView[]): Bounds;

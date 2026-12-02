@@ -2,6 +2,7 @@
 import type { ActivityType } from '../../../logic/problem.js';
 import type { ActivityView } from '../contract.js';
 import { createBundleTenView } from './bundleTen.js';
+import { createCombineView } from './combine.js';
 import { createCountObjectsView } from './countObjects.js';
 import { createPlaceValueBuildView } from './placeValueBuild.js';
 import { createTenFrameAddView } from './tenFrameAdd.js';
@@ -9,6 +10,7 @@ import { createTenFrameFillView } from './tenFrameFill.js';
 
 export const viewFactories: Partial<Record<ActivityType, (interaction: 'drag' | 'tap') => ActivityView>> = {
   'bundle-ten': createBundleTenView,
+  combine: createCombineView,
   'count-objects': createCountObjectsView,
   'place-value-build': createPlaceValueBuildView,
   'ten-frame-add': createTenFrameAddView,
