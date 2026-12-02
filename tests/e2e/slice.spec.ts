@@ -8,7 +8,7 @@ import { clientOf, dragNextLooseIntoFrame, expectPieceAtLogic, slotXY, state, ty
 import { firstLanIPv4 } from './lan.js';
 
 // 세로 조각 통합 시험(T11). 다른 시험 파일과 서버·DB를 나누지 않으면 PIN 잠금과 진도가 섞이므로,
-// 이 파일은 일하는 프로세스(worker)마다 자기 서버를 새 데이터 폴더로 띄운다. 실제 포인터 끌기로 푼다.
+// 이 파일은 시험마다 자기 서버를 새 데이터 폴더로 띄운다(순서와 반복에 영향받지 않게). 실제 포인터 끌기로 푼다.
 const PIN = '1234';
 const STEP = 'math.b2.s2';
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
@@ -29,10 +29,10 @@ async function freePort(): Promise<number> {
   });
 }
 
-const test = base.extend<object, { app: App }>({
+const test = base.extend<{ app: App }>({
   app: [
-    async ({}, use, workerInfo) => {
-      const insecure = workerInfo.project.name === 'insecure';
+    async ({}, use, testInfo) => {
+      const insecure = testInfo.project.name === 'insecure';
       const lan = insecure ? firstLanIPv4() : null;
       if (insecure && lan === null) throw new Error('루프백이 아닌 IPv4 주소가 없어 비보안 출처 시험을 할 수 없다');
       const host = lan ?? '127.0.0.1';
@@ -60,7 +60,7 @@ const test = base.extend<object, { app: App }>({
       child.kill('SIGTERM');
       rmSync(dataDir, { recursive: true, force: true });
     },
-    { scope: 'worker' },
+    { scope: 'test' },
   ],
 });
 
@@ -98,7 +98,8 @@ const keyNow = (page: Page): Promise<string> =>
   page.evaluate(() => {
     const mb = (window as unknown as { __mb?: { state(): Peek | null } }).__mb;
     const s = mb?.state() ?? null;
-    return s === null ? 'map' : `${s.problem.a}+${s.problem.b}`;
+    if (s !== null) return `${s.problem.a}+${s.problem.b}`;
+    return document.querySelector('[data-screen="map"]') !== null ? 'map' : 'transition'; // 화면이 바뀌는 중
   });
 
 /** 단계 화면에서 지금 문제를 도움 없이 푼다(끌어서 틀을 채우고 맞는 카드). 푼 문제의 키를 돌려준다. */
@@ -119,7 +120,17 @@ async function solveOne(page: Page): Promise<string> {
 }
 
 /** 방금 푼 문제가 끝나 다음 문제(또는 지도)로 넘어갈 때까지 기다린다. */
-const waitNext = (page: Page, solved: string): Promise<void> => expect.poll(() => keyNow(page), { timeout: 20_000 }).not.toBe(solved);
+const waitNext = (page: Page, solved: string): Promise<void> =>
+  expect.poll(async () => ['transition', solved].includes(await keyNow(page)), { timeout: 20_000 }).toBe(false);
+
+/** 이미 센 문제와 겹치지 않는 문제가 나올 때까지 "다른 문제"를 누른다(같은 문제 키는 두 번 세지 않는다). */
+async function skipUntilNew(page: Page, seen: string[]): Promise<void> {
+  for (let i = 0; i < 30 && seen.includes(await keyNow(page)); i++) {
+    await page.locator('[data-testid="skip"]').click();
+    await page.waitForTimeout(150);
+  }
+  expect(seen).not.toContain(await keyNow(page));
+}
 
 async function openStepAs(page: Page, origin: string, id: string): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('debug', '1'));
@@ -162,8 +173,6 @@ async function firstRunToComplete(page: Page, origin: string, name: string): Pro
   return solved;
 }
 
-test.describe.configure({ mode: 'serial' });
-
 test('slice 완주: PIN → 아이 → 이어서 하기 → 서로 다른 문제 3개를 도움 없이 → 지도에서 b2.s2 완료', async ({ page, playwright, app }) => {
   test.setTimeout(120_000);
   const solved = await firstRunToComplete(page, app.origin, '시험아이');
@@ -191,8 +200,10 @@ test('K9: 다른 UA 컨텍스트(android)로 같은 아이 → 같은 진도', a
   const pa = await a.newPage();
   track(pa);
   await openStepAs(pa, app.origin, id);
+  const solvedA: string[] = [];
   for (let i = 0; i < 2; i++) {
     const key = await solveOne(pa);
+    solvedA.push(key);
     await waitNext(pa, key);
   }
   await expect.poll(async () => (await progressOf(api, id))[STEP]?.cleanKeys.length, { timeout: 15_000 }).toBe(2);
@@ -207,6 +218,7 @@ test('K9: 다른 UA 컨텍스트(android)로 같은 아이 → 같은 진도', a
   await expect(pb.locator(`.dot[data-step="${STEP}"]`)).toHaveAttribute('data-state', 'open'); // 아직 끝나지 않음: 2/3
   await pb.locator('[data-testid="resume"]').click();
   await pb.waitForFunction(() => '__mb' in window && (window as unknown as { __mb: { state(): unknown } }).__mb.state() !== null);
+  await skipUntilNew(pb, solvedA); // 기기 B는 새 생성기라 A가 푼 문제가 또 나올 수 있다(같은 키는 한 번만 센다)
   const key = await solveOne(pb);
   await waitNext(pb, key);
   await expect(pb.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
@@ -275,7 +287,7 @@ test('연결 끊김: route.abort로 events 실패 → 화면 계속 진행 → �
   const k2 = await solveOne(page); // 다음 문제가 끝날 때 보관함을 비운다
   await waitNext(page, k2);
   await expect.poll(outboxSize, { timeout: 30_000 }).toBe(0);
-  expect(accepted).toBe(attempted.size); // 서버가 받은 수 = 보낸 서로 다른 이벤트 수
+  await expect.poll(() => accepted - attempted.size, { timeout: 10_000 }).toBe(0); // 서버가 받은 수 = 보낸 서로 다른 이벤트 수(응답 본문을 읽는 중일 수 있어 기다린다)
   expect(accepted + duplicates).toBeGreaterThanOrEqual(attempted.size);
   expect((await progressOf(api, id))[STEP]?.cleanKeys).toHaveLength(2); // 끊긴 사이 푼 문제도 한 번씩만 세어졌다
   expect(errors).toEqual([]);
