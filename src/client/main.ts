@@ -18,7 +18,7 @@ import { settingsScreen } from './screens/settings.js';
 import { setupScreen } from './screens/setup.js';
 import { stepScreen } from './screens/step.js';
 import { createSpeaker, type Speaker } from './speech.js';
-import { createPlaceholderView } from './view3d/placeholderView.js';
+import { createTenFrameAddView } from './view3d/views/tenFrameAdd.js';
 
 /** localStorage를 쓸 수 없는 환경(일부 사생활 보호 모드)에서는 메모리 저장소로 대신한다. */
 function pickStorage(): Storage {
@@ -207,7 +207,7 @@ const ctx: Ctx = {
   device,
   gate,
   debug,
-  makeView: createPlaceholderView,
+  makeView: createTenFrameAddView,
   unlockSpeaker: (p) => {
     const s = speakerFor(p);
     s.unlock();

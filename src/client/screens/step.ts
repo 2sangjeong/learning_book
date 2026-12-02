@@ -8,7 +8,8 @@ import { isStepLocked } from '../mapModel.js';
 import { button, clear, h } from '../dom.js';
 import type { ChoiceSpec } from '../choiceSpec.js';
 import { createStepController } from '../stepController.js';
-import { nullStage } from '../view3d/placeholderView.js';
+import type { Stage } from '../view3d/contract.js';
+import { createStage } from '../view3d/stage.js';
 import type { Ctx, Screen } from './context.js';
 
 function randomSeed(): number {
@@ -105,8 +106,19 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
     ),
   );
 
-  const view = ctx.makeView(stageEl);
-  view.mount(nullStage);
+  const view = ctx.makeView();
+  // WebGL을 못 쓰는 기기에서도 화면 전체가 멈추지 않게 한다: 무대만 안내 문구로 바꾼다.
+  let stage: Stage | null = null;
+  try {
+    const canvas = h('canvas', { class: 'stage-canvas', attrs: { 'data-testid': 'stage-canvas', role: 'img', 'aria-label': '블록 놀이판' } });
+    stageEl.append(canvas);
+    stage = createStage(canvas);
+    view.mount(stage);
+  } catch {
+    stage = null;
+    clear(stageEl);
+    stageEl.append(h('div', { class: 'stage-error', text: '이 기기에서는 블록을 그릴 수 없어요' }));
+  }
   const speaker = ctx.speakerFor(profile);
   const ctl = createStepController({
     step,
@@ -131,7 +143,12 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
       onAuthExpired: () => ctx.gate.trip(),
     },
   });
-  ctx.debug.bindStep(ctl);
+  ctx.debug.bindStep({ state: ctl.state, intent: ctl.intent, answer: ctl.answer, toClient: (x, y) => stage?.toClient(x, y) ?? [0, 0],
+    pieceClient: (id) => {
+      const p = view.piecePos?.(id);
+      return p === null || p === undefined || stage === null ? null : stage.toClient(p.x, p.y);
+    },
+  });
 
   if (explain) {
     bubble.textContent = '블록을 움직이면서 설명해 볼까?';
@@ -160,6 +177,7 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
     unmount: () => {
       ctx.debug.bindStep(null);
       ctl.dispose();
+      stage?.dispose();
     },
   };
 }

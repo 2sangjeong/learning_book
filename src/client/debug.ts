@@ -4,6 +4,7 @@ import type { Action, BaseState } from '../logic/activities/contract.js';
 import type { Event } from '../logic/events.js';
 import type { Answer } from '../logic/problem.js';
 import { createFpsMeter } from './probe/fpsMeter.js';
+import { runBench, type BenchResult } from './view3d/bench.js';
 import type { Route } from './router.js';
 
 export const DEBUG_KEY = 'debug';
@@ -33,6 +34,10 @@ export interface StepHandle {
   state(): BaseState;
   intent(a: Action): void;
   answer(v: Answer): void;
+  /** 로직 좌표 → 화면 좌표(client px). E2E가 조각 위치를 읽는 데 쓴다. */
+  toClient?(x: number, y: number): [number, number];
+  /** 조각이 지금 화면에 그려진 위치(client px). 없으면 null. */
+  pieceClient?(id: string): [number, number] | null;
 }
 
 export interface DebugDeps {
@@ -60,6 +65,24 @@ export function createDebug(deps: DebugDeps): Debug {
   let host: HTMLElement | null = null;
   let stopLoop: (() => void) | null = null;
   let fpsText = '-';
+  let benchText = '-';
+  let benchResult: BenchResult | null = null;
+  let stopBench: (() => void) | null = null;
+  const benchButton = h('button', { class: 'debug-button', text: '50블록 장면', attrs: { type: 'button', 'data-testid': 'bench-start' } });
+  benchButton.addEventListener('click', () => {
+    if (stopBench !== null || host === null) return;
+    stopBench = runBench(
+      host,
+      (r) => {
+        benchResult = r;
+        benchText = `${r.blocks}블록 ${r.avg.toFixed(1)}fps`;
+        paint();
+      },
+      () => {
+        stopBench = null;
+      },
+    );
+  });
 
   const hooks = {
     route: (): Route => deps.getRoute(),
@@ -72,6 +95,9 @@ export function createDebug(deps: DebugDeps): Debug {
     answer: (v: Answer): void => step?.answer(v),
     events: () => log.list(),
     fps: (): string => fpsText,
+    toClient: (x: number, y: number): [number, number] | null => step?.toClient?.(x, y) ?? null,
+    pieceClient: (id: string): [number, number] | null => step?.pieceClient?.(id) ?? null,
+    bench: (): BenchResult | null => benchResult,
   };
   const win = window as unknown as { __mb?: typeof hooks };
 
@@ -80,11 +106,12 @@ export function createDebug(deps: DebugDeps): Debug {
     const lines = [
       `fps ${fpsText}`,
       `조각 ${hooks.pieceCount()}`,
+      `50블록 ${benchText}`,
       `버전 ${version}`,
       `첫 화면 ${msToMenu === null ? '-' : `${msToMenu}ms`}`,
       ...log.list().map((e) => `${e.type} ${e.stepId}`),
     ];
-    overlay.replaceChildren(h('div', { class: 'debug-title', text: '확인용' }), ...lines.map((t) => h('div', { text: t })));
+    overlay.replaceChildren(h('div', { class: 'debug-title', text: '확인용' }), ...lines.map((t) => h('div', { text: t })), benchButton);
   }
 
   function startLoop(): void {
@@ -125,6 +152,7 @@ export function createDebug(deps: DebugDeps): Debug {
       delete win.__mb;
       stopLoop?.();
       stopLoop = null;
+      stopBench?.();
       overlay?.remove();
       overlay = null;
     }

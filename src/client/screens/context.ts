@@ -28,7 +28,7 @@ export interface Ctx {
   device: Device;
   gate: AuthGate;
   debug: Debug;
-  makeView(container: HTMLElement): ActivityView;
+  makeView(): ActivityView;
   /** 아이를 고르는 첫 터치 안에서 부른다: 음성을 만들고 오디오를 연다. */
   unlockSpeaker(profile: ProfileInfo): Speaker;
   speakerFor(profile: ProfileInfo): Speaker;
