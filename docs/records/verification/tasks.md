@@ -22,3 +22,4 @@
 - 구현 [확인]: 코드 커밋 d982dc4(feat: M0 실기 프로브). 단위 테스트(fpsMeter 6, probe 라우트 7) green, test:cov exit 0(src/server 100%), Playwright chromium e2e 4개 통과(개발 PC 중계 PC, headless, SwiftShader 소프트웨어 GL이라 fps 값은 기기 성능과 무관).
 - 스테이징 [확인]: deploy.sh 완료, health version이 d982dc4. 원격 localhost에서 /probe.html, /probe-sw.js, manifest, 아이콘 3개 모두 200, CSP default-src 'self'. POST /api/probe-report = 204, 16KB+1 = 413, probe-reports.jsonl에 한 줄(소유자 uid 1000, 컨테이너 node 사용자의 bind mount 쓰기 성공). 이 한 줄({"test":true})은 결과 기록에서 뺀다.
 - 미확인: 실기(아이패드, 갤럭시 탭) 열림, fps, 음성, 제스처, 홈 화면 실행 전부. 점검표는 docs/records/verification/2026-12-02-m0.md. Step 7 이후는 아빠 실행과 판정 대기.
+| 2026-12-02 | T2(Steps 1–6) | b0faee3 | Evaluator(다른 서브에이전트) | test:cov·check:site·check:empty-tests·build exit 0, probe.spec 7/7 | 스테이징 /api/health version=845ffe3, /probe.html·manifest·icons 200, CSP 확인 | check:site exit 0 | 통과(수정 1회 후 재검토 해소). 실기(Step 7~)는 아빠 대기 |
