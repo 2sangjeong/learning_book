@@ -47,13 +47,15 @@ function fmtEffects(s: BaseState): string {
   return s.effects.length === 0 ? '-' : s.effects.map((e) => JSON.stringify(e)).join(' ');
 }
 
-/** 정답(또는 일부러 틀린 답). add·count는 숫자, compare는 쪽. 아직 지원하지 않는 문제 종류는 null. */
+/** 정답(또는 일부러 틀린 답). add·count는 숫자, compare는 쪽, bundle은 막대·낱개 수. 아직 지원하지 않는 문제 종류는 null. */
 function answerOf(p: Problem, wrong: boolean): Answer | null {
   switch (p.kind) {
     case 'add':
       return wrong ? (p.choices.find((c) => c !== p.sum) ?? p.sum + 1) : p.sum;
     case 'fill':
       return wrong ? (p.choices.find((c) => c !== p.answer) ?? p.answer + 1) : p.answer;
+    case 'bundle':
+      return wrong ? { tens: p.tensChoices.find((c) => c !== p.tens) ?? p.tens + 1, ones: p.ones } : { tens: p.tens, ones: p.ones };
     case 'count':
       return wrong ? (p.choices.find((c) => c !== p.n) ?? p.n + 1) : p.n;
     case 'compare': {

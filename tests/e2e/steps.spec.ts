@@ -5,7 +5,7 @@ import { type APIRequestContext, expect, type Page, test as base } from '@playwr
 import { makeQuickContent } from '../../scripts/make-quick-content.js';
 import { loadContentFile } from '../../src/content/loader.js';
 import { REAL_CONTENT } from '../fixtures/paths.js';
-import { clientOf, dragTo, expectPieceAtLogic, pieceAt, slotXY, state } from './helpers.js';
+import { clientOf, dragTo, expectPieceAtLogic, pieceAt, slotXY, state, typePin } from './helpers.js';
 import { type App, startApp } from './server.js';
 
 // 8단계 활동의 실제 화면 시험(T12~). 시험마다 자기 서버를 띄운다. 내용은 실제 content/math.json에서
@@ -13,6 +13,7 @@ import { type App, startApp } from './server.js';
 const PIN = '1234';
 const COUNT = 'math.b1.s1';
 const FILL = 'math.b1.s2';
+const BUNDLE = 'math.b1.s3';
 
 let quickFile = '';
 let tmpDir = '';
@@ -261,6 +262,125 @@ test('math.b1.s2 10 만들기 오답 경로: 틀린 카드 → X 표시 없이 �
   const progress = (await progressOf(api, id))[FILL];
   expect(progress?.cleanKeys ?? []).toEqual([]);
   expect(progress?.state).not.toBe('complete');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+/** 앞 단계를 깨끗하게 한 번씩 푼 기록을 서버로 보내 3단계를 연다. */
+async function unlockBundle(api: APIRequestContext, id: string): Promise<void> {
+  const solve = (stepId: string, problemKey: string, value: number) => ({ eventId: 'e2e-unlock-' + stepId, ts: new Date().toISOString(), device: 'other', stepId, type: 'answer', value, correct: true, helpShown: false, problemKey, msSinceProblemStart: 1000 });
+  const res = await api.post(`/api/profiles/${id}/events`, { data: [solve(COUNT, 'count:7', 7), solve(FILL, 'fill:3', 7)] });
+  expect(res.status()).toBe(200);
+  expect((await progressOf(api, id))[BUNDLE]?.state).toBe('open');
+}
+
+/** 낱개를 틀 빈 칸으로 하나씩 끌어 놓아 막대로 묶는다. 끝나면(남은 낱개 < 10) ask. */
+async function bundleAll(page: Page): Promise<void> {
+  for (let guard = 0; guard < 40 && (await state(page)).phase === 'manipulate'; guard++) {
+    const s = await state(page);
+    const used = new Set(s.pieces.filter((p) => p.slot !== null).map((p) => p.slot));
+    const free = Array.from({ length: 10 }, (_, i) => i).find((i) => !used.has('f' + i)) as number;
+    const piece = s.pieces.find((p) => p.kind === 'unit' && !p.fixed && p.slot === null);
+    if (piece === undefined) throw new Error('놓을 낱개가 없다');
+    await expectPieceAtLogic(page, piece.id, piece.home.x, piece.home.y); // 앞의 묶기·정렬 움직임이 끝난 뒤 잡는다
+    const from = (await pieceAt(page, piece.id)) as [number, number];
+    const to = slotXY(free);
+    await dragTo(page, from, await clientOf(page, to.x, to.y));
+    await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === piece.id)?.slot ?? 'gone').not.toBeNull(); // 칸에 들어가거나(묶여서) 사라짐
+  }
+  await expect.poll(async () => (await state(page)).phase).toBe('ask');
+}
+
+/** 막대·낱개 줄(0·1)에서 숫자 카드를 하나 고른다. */
+const placeCard = (page: Page, row: 0 | 1, label: number) =>
+  page.locator('[data-testid="cards"] .card-row').nth(row).locator('.card').filter({ hasText: new RegExp(`^${label}$`) });
+
+async function solveBundle(page: Page, tens: number, ones: number): Promise<void> {
+  await placeCard(page, 0, tens).click();
+  await placeCard(page, 1, ones).click();
+}
+
+const bundleOf = async (page: Page) => (await state(page)).problem as unknown as { n: number; tens: number; ones: number; tensChoices: number[]; onesChoices: number[] };
+
+test('math.b1.s3 묶기 정답 경로: 10개씩 묶기 → 막대·낱개 카드 → 깨끗한 풀이 → 설명 화면 → 이해했어요 → PIN → 지도에서 완료', async ({ page, playwright, app }, info) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockBundle(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, BUNDLE);
+  const p = await bundleOf(page);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('묶어 볼까?');
+  expect((await state(page)).pieces).toHaveLength(p.n);
+  await bundleAll(page);
+  const s = await state(page);
+  expect(s.pieces.filter((x) => x.kind === 'rod')).toHaveLength(p.tens);
+  expect(s.pieces.filter((x) => x.kind === 'unit')).toHaveLength(p.ones);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('막대가 몇 개, 낱개가 몇 개일까?');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(6);
+  await page.screenshot({ path: info.outputPath('bundle-ask.png') });
+  await solveBundle(page, p.tens, p.ones);
+  // 부모 확인이 필요한 단계: 한 번 깨끗하게 풀면 설명 화면으로 간다(지도로 가지 않는다)
+  await expect(page.locator('[data-screen="step"][data-explain="true"]')).toBeVisible({ timeout: 20_000 });
+  expect((await progressOf(api, id))[BUNDLE]).toEqual(expect.objectContaining({ state: 'awaitingConfirm', cleanKeys: [`bundle:${p.n}`] }));
+  await page.locator('[data-testid="understood"]').click();
+  await expect(page.locator('.pin-pad')).toBeVisible();
+  await typePin(page, PIN);
+  await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(`.dot[data-step="${BUNDLE}"]`)).toHaveAttribute('data-state', 'complete');
+  expect((await progressOf(api, id))[BUNDLE]?.state).toBe('complete');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b1.s3 설명 화면에서 PIN 패드를 닫으면 미완료(awaitingConfirm)로 남고, "다음에 다시"는 PIN 없이 지도로 간다', async ({ page, playwright, app }) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockBundle(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, BUNDLE);
+  const p = await bundleOf(page);
+  await bundleAll(page);
+  await solveBundle(page, p.tens, p.ones);
+  await expect(page.locator('[data-screen="step"][data-explain="true"]')).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-testid="understood"]').click();
+  await expect(page.locator('.pin-pad')).toBeVisible();
+  await page.locator('.pin-pad [data-key="close"]').click();
+  await expect(page.locator('.pin-pad')).toHaveCount(0);
+  await expect(page.locator('[data-screen="step"][data-explain="true"]')).toBeVisible(); // 그대로 머문다
+  expect((await progressOf(api, id))[BUNDLE]?.state).toBe('awaitingConfirm');
+  await page.locator('[data-testid="later"]').click();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  await expect(page.locator('.pin-pad')).toHaveCount(0);
+  await expect(page.locator(`.dot[data-step="${BUNDLE}"]`)).not.toHaveAttribute('data-state', 'complete');
+  expect((await progressOf(api, id))[BUNDLE]?.state).toBe('awaitingConfirm');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b1.s3 묶기 오답 경로: 막대·낱개를 바꿔 고르면 X 표시 없이 막대부터 같이 세기 → 다시 고르기, 깨끗한 풀이로 세지 않는다', async ({ page, playwright, app }) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockBundle(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, BUNDLE);
+  const p = await bundleOf(page);
+  await bundleAll(page);
+  const wrongTens = p.tensChoices.find((c) => c !== p.tens) as number;
+  await solveBundle(page, wrongTens, p.ones);
+  await expect.poll(async () => (await state(page)).phase).toBe('helping');
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('같이 세어 볼까?');
+  await noWrongMark(page);
+  await expect.poll(async () => (await state(page)).phase, { timeout: 20_000 }).toBe('ask'); // 막대·낱개를 하나씩 강조하며 센 뒤 다시 묻는다
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(6);
+  await solveBundle(page, p.tens, p.ones);
+  await expect.poll(() => outboxSize(page), { timeout: 20_000 }).toBe(0); // 문제 끝에 기록을 서버로 보냈다
+  const progress = (await progressOf(api, id))[BUNDLE];
+  expect(progress?.cleanKeys ?? []).toEqual([]);
+  expect(progress?.state).not.toBe('complete');
+  expect(progress?.state).not.toBe('awaitingConfirm');
   expect(errors).toEqual([]);
   await api.dispose();
 });

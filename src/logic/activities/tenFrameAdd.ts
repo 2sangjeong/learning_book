@@ -1,9 +1,8 @@
 // ten-frame-add (math.b2.s2): 10칸 틀에 a개가 채워져 있고, 낱개 b개를 끌어 10을 만든 뒤 합을 묻는다.
-import { readNumber } from '../korean.js';
 import type { Answer, Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, Phase, PieceView, SlotView, Vec2 } from './contract.js';
-import { createFrame, fixedUnits, isFull } from './frame.js';
-import { consumeEffects, judge, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
+import { bundleFrame, createFrame, fixedUnits, isFull } from './frame.js';
+import { consumeEffects, countRodsThenUnits, judge, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
 
 type AddProblem = Extract<Problem, { kind: 'add' }>;
 export interface TenFrameAddState extends BaseState<AddProblem> {
@@ -59,17 +58,10 @@ function drop(state: TenFrameAddState, pieceId: string, at: Vec2): TenFrameAddSt
   let phase: Phase = state.phase;
 
   if (isFull(SLOTS, occupiedBy(pieces))) {
-    const inFrame = pieces
-      .filter((p) => p.slot !== null)
-      .sort((p, q) => SLOTS.findIndex((s) => s.id === p.slot) - SLOTS.findIndex((s) => s.id === q.slot));
-    const ids = new Set(inFrame.map((p) => p.id));
-    const rodId = `r${rods}`;
+    const bundled = bundleFrame(pieces, SLOTS, rods, ROD_HOME);
+    pieces = bundled.pieces;
     rods += 1;
-    pieces = [
-      ...pieces.filter((p) => !ids.has(p.id)),
-      { id: rodId, kind: 'rod', slot: null, home: { ...ROD_HOME }, fixed: true },
-    ];
-    effects.push({ t: 'bundle', pieceIds: inFrame.map((p) => p.id), rodId });
+    effects.push(bundled.effect);
     if (!state.explain) {
       phase = 'ask';
       effects.push({ t: 'say', line: 'ask', vars: varsOf(state.problem) });
@@ -78,28 +70,11 @@ function drop(state: TenFrameAddState, pieceId: string, at: Vec2): TenFrameAddSt
   return { ...state, pieces, rods, phase, effects };
 }
 
-/** 막대는 열, 스물…, 이어서 낱개를 누적 고유어(열하나, 열둘…)로 센다. */
-function countTogether(state: TenFrameAddState): Effect {
-  const rods = state.pieces.filter((p) => p.kind === 'rod');
-  const units = state.pieces.filter((p) => p.kind === 'unit');
-  const spoken: string[] = [];
-  const highlight: string[] = [];
-  rods.forEach((r, i) => {
-    spoken.push(readNumber((i + 1) * 10, 'native'));
-    highlight.push(r.id);
-  });
-  units.forEach((u, j) => {
-    spoken.push(readNumber(rods.length * 10 + j + 1, 'native'));
-    highlight.push(u.id);
-  });
-  return { t: 'countTogether', spoken, highlight };
-}
-
 function answer(state: TenFrameAddState, value: Answer): TenFrameAddState {
   const vars = varsOf(state.problem);
   return judge(state, value, {
     right: [{ t: 'showEquation', line: 'equation', vars }],
-    help: [{ t: 'say', line: 'help', vars }, countTogether(state)],
+    help: [{ t: 'say', line: 'help', vars }, countRodsThenUnits(state.pieces)],
   });
 }
 

@@ -1,4 +1,5 @@
 // 활동 reducer가 함께 쓰는 흐름 부품: 칸 점유, 효과 소비, 답 판정과 도움, 도움 뒤 다시 묻기.
+import { readNumber } from '../korean.js';
 import type { Answer, Problem } from '../problem.js';
 import { judgeAnswer } from '../problem.js';
 import type { BaseState, Effect, PieceView, SlotView, Vec2 } from './contract.js';
@@ -15,6 +16,20 @@ export function placeOnSlots(pieces: PieceView[], slots: SlotView[], pieceId: st
   const target = snapTarget(at, slots, occupiedBy(pieces, pieceId));
   const placed = pieces.map((p) => (p.id === pieceId ? { ...p, slot: target } : p));
   return { pieces: placed, effect: target === null ? { t: 'return', pieceId } : { t: 'snap', pieceId, slot: target } };
+}
+
+/** 같이 세기: 막대는 열, 스물…, 이어서 낱개를 누적 고유어(열하나, 열둘…)로 센다. */
+export function countRodsThenUnits(pieces: PieceView[]): Extract<Effect, { t: 'countTogether' }> {
+  const rods = pieces.filter((p) => p.kind === 'rod');
+  const units = pieces.filter((p) => p.kind === 'unit');
+  return {
+    t: 'countTogether',
+    spoken: [
+      ...rods.map((_, i) => readNumber((i + 1) * 10, 'native')),
+      ...units.map((_, j) => readNumber(rods.length * 10 + j + 1, 'native')),
+    ],
+    highlight: [...rods.map((r) => r.id), ...units.map((u) => u.id)],
+  };
 }
 
 /** effectsConsumed: feedback이면 done으로, 아니면 쌓인 효과를 비운다. 비울 것이 없으면 같은 state 객체. */

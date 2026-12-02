@@ -4,7 +4,7 @@
 //    칸 id는 `${prefix}${i}` (i = 0..9). 줄 0이 먼저 찬다.
 //  - 틀 원점은 활동이 정한다(ten-frame-add는 (0,0), 따라서 틀은 x 0..4, y 0..1).
 //  - 낱개의 홈은 틀 오른쪽(x ≥ 6.5)에 한 줄로, 막대의 홈은 틀 왼쪽(x = -2)에 둔다.
-import type { PieceView, SlotView, Vec2 } from './contract.js';
+import type { Effect, PieceView, SlotView, Vec2 } from './contract.js';
 
 export const FRAME_COLS = 5;
 export const FRAME_ROWS = 2;
@@ -23,6 +23,23 @@ export function createFrame(prefix: string, origin: Vec2, cols = FRAME_COLS): Sl
 /** 처음부터 칸 0..count-1에 채워져 있는(fixed) 낱개들. id는 `${idPrefix}${i}`. */
 export function fixedUnits(idPrefix: string, slots: SlotView[], count: number): PieceView[] {
   return slots.slice(0, count).map((s, i) => ({ id: `${idPrefix}${i}`, kind: 'unit', slot: s.id, home: { ...s.center }, fixed: true }));
+}
+
+/** 가득 찬 틀의 낱개들을 막대 하나(id `r${rodIndex}`, 홈 rodHome)로 바꾼다. 묶인 낱개 id는 칸 순서대로 effect에 담는다. */
+export function bundleFrame(
+  pieces: PieceView[],
+  slots: SlotView[],
+  rodIndex: number,
+  rodHome: Vec2,
+): { pieces: PieceView[]; effect: Extract<Effect, { t: 'bundle' }> } {
+  const slotIndex = (id: string | null): number => slots.findIndex((s) => s.id === id);
+  const inFrame = pieces.filter((p) => p.slot !== null).sort((p, q) => slotIndex(p.slot) - slotIndex(q.slot));
+  const ids = new Set(inFrame.map((p) => p.id));
+  const rodId = `r${rodIndex}`;
+  return {
+    pieces: [...pieces.filter((p) => !ids.has(p.id)), { id: rodId, kind: 'rod', slot: null, home: { ...rodHome }, fixed: true }],
+    effect: { t: 'bundle', pieceIds: inFrame.map((p) => p.id), rodId },
+  };
 }
 
 export function isFull(slots: SlotView[], occupied: ReadonlySet<string>): boolean {
