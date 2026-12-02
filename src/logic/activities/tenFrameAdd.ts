@@ -67,10 +67,10 @@ function drop(state: TenFrameAddState, pieceId: string, at: Vec2): TenFrameAddSt
   const target = snapTarget(at, SLOTS, occupiedBy(state.pieces, pieceId));
   if (target === null) {
     const pieces = state.pieces.map((p) => (p.id === pieceId ? { ...p, slot: null } : p));
-    return { ...state, pieces, effects: [{ t: 'return', pieceId }] };
+    return { ...state, pieces, effects: [...state.effects, { t: 'return', pieceId }] };
   }
   let pieces = state.pieces.map((p) => (p.id === pieceId ? { ...p, slot: target } : p));
-  const effects: Effect[] = [{ t: 'snap', pieceId, slot: target }];
+  const effects: Effect[] = [...state.effects, { t: 'snap', pieceId, slot: target }];
   let rods = state.rods;
   let phase: Phase = state.phase;
 
@@ -119,14 +119,14 @@ function answer(state: TenFrameAddState, value: Parameters<typeof judgeAnswer>[1
       ...state,
       phase: 'feedback',
       result: { correct: true, clean: !state.helpUsed },
-      effects: [{ t: 'showEquation', line: 'equation', vars }],
+      effects: [...state.effects, { t: 'showEquation', line: 'equation', vars }],
     };
   }
   return {
     ...state,
     phase: 'helping',
     helpUsed: true,
-    effects: [{ t: 'say', line: 'help', vars }, countTogether(state)],
+    effects: [...state.effects, { t: 'say', line: 'help', vars }, countTogether(state)],
   };
 }
 
@@ -138,7 +138,11 @@ function reduce(state: TenFrameAddState, action: Action): TenFrameAddState {
       return answer(state, action.value);
     case 'helpDone':
       if (state.phase !== 'helping') return state;
-      return { ...state, phase: 'ask', effects: [{ t: 'say', line: 'ask', vars: varsOf(state.problem) }] };
+      return {
+        ...state,
+        phase: 'ask',
+        effects: [...state.effects, { t: 'say', line: 'ask', vars: varsOf(state.problem) }],
+      };
     case 'effectsConsumed':
       if (state.phase === 'feedback') return { ...state, phase: 'done', effects: [] };
       return state.effects.length === 0 ? state : { ...state, effects: [] };

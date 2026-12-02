@@ -13,7 +13,9 @@ const run = (s: TenFrameAddState, ...as: Action[]) =>
   as.reduce((st, a) => def.reduce(st, a) as TenFrameAddState, s);
 const centerOf = (id: string) => def.slots(init()).find((x) => x.id === id)!.center;
 const dropAt = (pieceId: string, slot: string): Action => ({ t: 'drop', pieceId, at: centerOf(slot) });
-const toAsk = (p: Problem = p85) => run(init(p), dropAt('l0', 'f8'), dropAt('l1', 'f9'));
+const consumed = (s: TenFrameAddState) => run(s, { t: 'effectsConsumed' });
+const fresh = (p: Problem = p85, explain = false) => consumed(init(p, explain));
+const toAsk = (p: Problem = p85) => run(fresh(p), dropAt('l0', 'f8'), dropAt('l1', 'f9'));
 
 describe('init', () => {
   test('8칸 채움(fixed), 낱개 5개, 말풍선 intro', () => {
@@ -41,23 +43,23 @@ describe('init', () => {
 
 describe('manipulate', () => {
   test('빈 칸에 놓으면 snap 효과', () => {
-    const s = run(init(), dropAt('l0', 'f8'));
+    const s = run(fresh(), dropAt('l0', 'f8'));
     expect(s.effects).toEqual([{ t: 'snap', pieceId: 'l0', slot: 'f8' }]);
     expect(def.pieces(s).find((x) => x.id === 'l0')?.slot).toBe('f8');
     expect(s.phase).toBe('manipulate');
   });
   test('멀리 놓으면 return 효과, 제자리', () => {
-    const s = run(init(), { t: 'drop', pieceId: 'l0', at: { x: 20, y: 20 } });
+    const s = run(fresh(), { t: 'drop', pieceId: 'l0', at: { x: 20, y: 20 } });
     expect(s.effects).toEqual([{ t: 'return', pieceId: 'l0' }]);
     expect(def.pieces(s).find((x) => x.id === 'l0')?.slot).toBeNull();
   });
   test('틀에 놓은 낱개를 멀리 끌어내면 칸이 비워진다', () => {
-    const s = run(init(), dropAt('l0', 'f8'), { t: 'drop', pieceId: 'l0', at: { x: 20, y: 20 } });
+    const s = run(fresh(), dropAt('l0', 'f8'), { t: 'drop', pieceId: 'l0', at: { x: 20, y: 20 } });
     expect(def.pieces(s).find((x) => x.id === 'l0')?.slot).toBeNull();
-    expect(run(s, dropAt('l1', 'f8')).effects).toEqual([{ t: 'snap', pieceId: 'l1', slot: 'f8' }]);
+    expect(run(consumed(s), dropAt('l1', 'f8')).effects).toEqual([{ t: 'snap', pieceId: 'l1', slot: 'f8' }]);
   });
   test('찬 칸 위에 놓고 주변 1.0 안에 빈 칸이 없으면 return', () => {
-    expect(run(init(), { t: 'drop', pieceId: 'l0', at: centerOf('f0') }).effects).toEqual([{ t: 'return', pieceId: 'l0' }]);
+    expect(run(fresh(), { t: 'drop', pieceId: 'l0', at: centerOf('f0') }).effects).toEqual([{ t: 'return', pieceId: 'l0' }]);
   });
   test('10칸이 차면 bundle 효과(10개)와 ask', () => {
     const s = toAsk();
@@ -89,9 +91,28 @@ describe('manipulate', () => {
   });
 });
 
+describe('effects 누적', () => {
+  test('consume 전에 연달아 drop하면 효과가 순서대로 쌓이고 effectsConsumed로 비워진다', () => {
+    const s = run(init(), dropAt('l0', 'f8'), { t: 'drop', pieceId: 'l1', at: { x: 20, y: 20 } });
+    expect(s.effects.map((e) => e.t)).toEqual(['say', 'snap', 'return']);
+    expect(s.effects[1]).toEqual({ t: 'snap', pieceId: 'l0', slot: 'f8' });
+    expect(consumed(s).effects).toEqual([]);
+  });
+  test('bundle·ask 효과와 오답 효과도 쌓인다', () => {
+    const s = run(init(), dropAt('l0', 'f8'), dropAt('l1', 'f9'), { t: 'answer', value: 12 });
+    expect(s.effects.map((e) => e.t)).toEqual(['say', 'snap', 'snap', 'bundle', 'say', 'say', 'countTogether']);
+    const h = run(s, { t: 'helpDone' });
+    expect(h.effects.map((e) => e.t)).toEqual(['say', 'snap', 'snap', 'bundle', 'say', 'say', 'countTogether', 'say']);
+    const ok = run(h, { t: 'answer', value: 13 });
+    expect(ok.effects.at(-1)?.t).toBe('showEquation');
+    expect(ok.effects).toHaveLength(9);
+    expect(consumed(ok).effects).toEqual([]);
+  });
+});
+
 describe('ask 이후', () => {
   test('틀리면 helping + 같이 세기, 다시 맞히면 clean:false', () => {
-    let s = toAsk();
+    let s = consumed(toAsk());
     s = run(s, { t: 'answer', value: 12 });
     expect(s.phase).toBe('helping');
     expect(s.helpUsed).toBe(true);
@@ -110,7 +131,7 @@ describe('ask 이후', () => {
     expect(s.phase).toBe('feedback');
   });
   test('바로 맞히면 clean:true, showEquation 후 effectsConsumed로 done', () => {
-    let s = run(toAsk(), { t: 'answer', value: 13 });
+    let s = run(consumed(toAsk()), { t: 'answer', value: 13 });
     expect(s.result).toEqual({ correct: true, clean: true });
     expect(s.effects).toEqual([{ t: 'showEquation', line: 'equation', vars: { a: 8, b: 5, sum: 13, fill: 2, rest: 3 } }]);
     expect(def.reduce(s, { t: 'answer', value: 12 })).toBe(s);
@@ -127,7 +148,7 @@ describe('ask 이후', () => {
   });
   test('9+7: 막대 1개 + 낱개 6개까지 같이 세기', () => {
     const p97: Problem = { kind: 'add', a: 9, b: 7, sum: 16, choices: [14, 15, 16] };
-    const s = run(init(p97), dropAt('l0', 'f9'), { t: 'answer', value: 15 });
+    const s = run(fresh(p97), dropAt('l0', 'f9'), { t: 'answer', value: 15 });
     expect(s.phase).toBe('helping');
     const ct = s.effects.find((e): e is Extract<Effect, { t: 'countTogether' }> => e.t === 'countTogether');
     expect(ct?.spoken).toEqual(['열', '열하나', '열둘', '열셋', '열넷', '열다섯', '열여섯']);
@@ -136,12 +157,12 @@ describe('ask 이후', () => {
 
 describe('explain', () => {
   test('explain 모드는 ask로 가지 않고 answer도 무시', () => {
-    const s = run(init(p85, true), dropAt('l0', 'f8'), dropAt('l1', 'f9'));
+    const s = run(fresh(p85, true), dropAt('l0', 'f8'), dropAt('l1', 'f9'));
     expect(s.phase).toBe('manipulate');
-    expect(s.effects.map((e) => e.t)).toEqual(['snap', 'bundle']);
+    expect(s.effects.map((e) => e.t)).toEqual(['snap', 'snap', 'bundle']);
     expect(def.reduce(s, { t: 'answer', value: 13 })).toBe(s);
     // 틀이 비었으므로 남은 낱개를 계속 놓을 수 있다
-    expect(run(s, dropAt('l2', 'f0')).effects).toEqual([{ t: 'snap', pieceId: 'l2', slot: 'f0' }]);
+    expect(run(consumed(s), dropAt('l2', 'f0')).effects).toEqual([{ t: 'snap', pieceId: 'l2', slot: 'f0' }]);
   });
 });
 

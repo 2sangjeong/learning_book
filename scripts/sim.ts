@@ -60,8 +60,10 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
   const step1 = (a: Action): void => {
     s = def.reduce(s, a);
     log(a.t === 'drop' ? `drop ${a.pieceId}` : a.t === 'answer' ? `answer ${JSON.stringify(a.value)}` : a.t);
+    if (s.phase !== 'feedback' && s.phase !== 'done') s = def.reduce(s, { t: 'effectsConsumed' }); // 뷰가 재생한 것으로 간주
   };
   log('init');
+  s = def.reduce(s, { t: 'effectsConsumed' });
   while (s.phase === 'manipulate') {
     const piece = def.pieces(s).find((p) => !p.fixed && p.slot === null);
     const used = new Set(def.pieces(s).flatMap((p) => (p.slot === null ? [] : [p.slot])));
