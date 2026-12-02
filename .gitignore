@@ -1,0 +1,14 @@
+# brainstorm mockups / throwaway demo
+.superpowers/
+
+# deps & build
+node_modules/
+dist/
+coverage/
+
+# local env & data
+.env
+.env.*
+*.sqlite
+*.sqlite3
+data/
