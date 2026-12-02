@@ -16,6 +16,12 @@ test('summaryRows: 이름·단계 제목·초(소수 1자리)·완료일·확인
   expect(r).toEqual(['하늘', '묶기', '5', '2', '12.0', '2026-12-10', ['2026-12-10 10:00 안드로이드']]);
 });
 
+test('summaryRows: 완료일도 기기 시간대의 날짜(UTC 16시는 서울에서 다음 날)', () => {
+  const r = (tz: string) => summaryRows([row({ completedAt: '2026-12-10T16:00:00.000Z' })], new Map(), new Map(), tz)[0]![5];
+  expect(r('UTC')).toBe('2026-12-10');
+  expect(r('Asia/Seoul')).toBe('2026-12-11');
+});
+
 test('summaryRows: 값이 없으면 -, 모르는 id는 id 그대로, 확인 기록 여러 개·기기 이름 변환', () => {
   const [r] = summaryRows(
     [row({ avgMs: null, completedAt: null, profileId: 'zz', stepId: 'q', confirmations: [{ ts: '2026-12-10T10:00:00.000Z', device: 'ipad' }, { ts: '2026-12-11T01:30:00.000Z', device: 'other' }] })],

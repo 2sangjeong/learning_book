@@ -515,8 +515,14 @@ test('math.b1.s4 만들기 오답 경로: 하나 모자라게 만들면 X 표시
   await unlockPlace(api, id);
   const errors = watchErrors(page);
   await openStep(page, app.origin, id, PLACE);
-  await skipTo(page, 'build');
-  const { n } = await placeOf(page);
+  // n = 10이면 "하나 모자라게"가 빈 매트가 되고, 센 조각이 없는 도움은 순식간에 끝나 'helping'을 볼 수 없다: 다른 수를 뽑는다.
+  let n = 10;
+  for (let i = 0; i < 30 && n === 10; i++) {
+    await skipTo(page, 'build');
+    n = (await placeOf(page)).n;
+    if (n === 10) await page.locator('[data-testid="skip"]').click();
+  }
+  expect(n).not.toBe(10);
   const rods = Math.floor(n / 10);
   const ones = n % 10;
   const missingUnit = ones > 0; // 낱개가 없는 수(10·20·30)는 막대를 하나 덜 놓는다
@@ -945,6 +951,7 @@ test('전 단계 완주(K8): 1·2권 8단계를 순서대로 풀고 부모 확�
   const map = page.locator('[data-screen="map"]');
   await expect(map).toBeVisible();
   let pins = 0;
+  let cards = 0;
   for (const [i, step] of ORDER.entries()) {
     await expect(page.locator(`.dot[data-step="${step.id}"]`)).toHaveAttribute('data-state', 'open');
     for (const later of ORDER.slice(i + 1)) await expect(page.locator(`.dot[data-step="${later.id}"]`)).toHaveAttribute('data-state', 'locked');
@@ -962,11 +969,22 @@ test('전 단계 완주(K8): 1·2권 8단계를 순서대로 풀고 부모 확�
     await expect(map).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(`.dot[data-step="${step.id}"]`)).toHaveAttribute('data-state', 'complete');
     expect((await progressOf(api, id))[step.id]?.state).toBe('complete');
-    if (step.id === PLACE) await expect(page.locator('[data-book="math.b1"] .stamp')).toBeVisible(); // 1권을 마치면 도장
+    const lastOfBook = step.id === PLACE ? 'math.b1' : step.id === EQ ? 'math.b2' : null;
+    if (lastOfBook !== null) {
+      // 권을 마치면 조용한 카드가 한 번 뜨고, 닫으면 지도에 도장이 남는다(카드는 "이어서 하기"를 가린다)
+      await expect(page.locator('[data-testid="book-card"]')).toHaveCount(1);
+      await page.locator('[data-testid="book-card-close"]').click();
+      await expect(page.locator('[data-testid="book-card"]')).toHaveCount(0);
+      await expect(page.locator(`[data-book="${lastOfBook}"] .stamp`)).toBeVisible();
+      cards += 1;
+      await expect.poll(async () => ((await (await api.get(`/api/profiles/${id}/achievements`)).json()) as { bookIds: string[] }).bookIds.length, { timeout: 10_000 }).toBe(cards);
+    }
   }
+  expect(cards).toBe(2);
   expect(pins).toBe(2);
   await expect(page.locator('.dot.filled')).toHaveCount(8);
   await expect(page.locator('[data-book="math.b2"] .stamp')).toBeVisible();
+  await expect(page.locator('[data-testid="book-card"]')).toHaveCount(0);
   expect(errors).toEqual([]);
   await api.dispose();
 });

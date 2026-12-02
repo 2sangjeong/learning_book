@@ -136,7 +136,7 @@ test('부모 보기: PIN을 눌러야 열리고, 단계별 표에 시도·같이
   await expect(page.locator('table.summary th')).toHaveText(['아이', '단계', '시도 수', '같이 세기 횟수', '평균 소요 시간(초)', '완료일', '부모 확인 기록']);
   const rows = page.locator('[data-testid="summary-row"]');
   await expect(rows).toHaveCount(4);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('en-CA'); // 기기 시간대의 YYYY-MM-DD
   const third = rows.nth(2).locator('td');
   await expect(third.nth(0)).toHaveText('시험아이');
   await expect(third.nth(2)).toHaveText('1'); // 시도 수
