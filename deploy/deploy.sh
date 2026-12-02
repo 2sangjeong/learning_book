@@ -29,7 +29,7 @@ if remote_up "$stage" "$sha" && wait_health "$stage" "$sha"; then
   if [ -n "$prev" ] && [ "$prev" != "$sha" ]; then write_state "$stage" prev "$prev"; fi
   write_state "$stage" cur "$sha"
   # 최근 $KEEP_RELEASES개만 남기되 cur/prev가 가리키는 릴리스는 지우지 않는다.
-  remote "cd $REMOTE_DIR/releases && keep=\$(cat ../state/*.cur ../state/*.prev 2>/dev/null) && for d in \$(ls -1t | tail -n +$((KEEP_RELEASES + 1))); do echo \"\$keep\" | grep -qx \"\$d\" || rm -rf \"\$d\"; done"
+  remote "cd $REMOTE_DIR/releases && keep=\$(cat ../state/*.cur ../state/*.prev 2>/dev/null || true); for d in \$(ls -1t | tail -n +$((KEEP_RELEASES + 1))); do echo \"\$keep\" | grep -qx \"\$d\" || rm -rf \"\$d\"; done; true"
   log_row "$stage" deploy "$sha" ok
   echo "배포 완료: $stage $sha"
 else
