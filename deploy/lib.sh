@@ -52,9 +52,28 @@ write_state() {
   remote "mkdir -p $REMOTE_DIR/state && printf '%s\n' '$3' > $REMOTE_DIR/state/$1.$2"
 }
 
-# remote_up <stage> <sha>: 그 릴리스로 compose 프로젝트를 (다시) 띄운다.
+# content_file <slice|quick|full>: 컨테이너 안의 내용 파일 경로(릴리스의 content/ 폴더).
+content_file() {
+  case "${1:-}" in
+    slice) echo /app/content/math.slice.json ;;
+    quick) echo /app/content/math.quick.json ;;
+    full) echo /app/content/math.json ;;
+    *) echo "내용은 slice, quick, full 중 하나여야 합니다(받은 값: ${1:-없음})" >&2; return 1 ;;
+  esac
+}
+
+# 이 대상이 지금 쓰는 내용(상태 파일 <stage>.content). 없으면 full.
+current_content() {
+  local c
+  c="$(read_state "$1" content)"
+  echo "${c:-full}"
+}
+
+# remote_up <stage> <sha> [slice|quick|full=full]: 그 릴리스로 compose 프로젝트를 (다시) 띄운다.
 remote_up() {
   stage_vars "$1"
+  local cf
+  cf="$(content_file "${3:-full}")" || return 1
   remote "bash -s" <<EOF
 set -euo pipefail
 R=$REMOTE_DIR
@@ -63,7 +82,7 @@ if [ "\$(stat -c %u "\$R/$DATA_SUB")" != 1000 ]; then
   docker run --rm --user 0 -v "\$R/$DATA_SUB:/d" node:24-bookworm-slim chown 1000:1000 /d >/dev/null
 fi
 test -d "\$R/releases/$2"
-RELEASE=$2 RELEASE_DIR="\$R/releases/$2" DATA_DIR="\$R/$DATA_SUB" PORT=$STAGE_PORT STAGE=$1 \
+RELEASE=$2 RELEASE_DIR="\$R/releases/$2" DATA_DIR="\$R/$DATA_SUB" PORT=$STAGE_PORT STAGE=$1 CONTENT_FILE=$cf \
   docker compose -f "\$R/compose.$1.yaml" -p $PROJECT up -d --force-recreate >"\$R/last-up.log" 2>&1
 EOF
 }

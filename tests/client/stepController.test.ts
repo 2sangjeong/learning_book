@@ -26,15 +26,18 @@ const tick = async (n = 6): Promise<void> => {
 function fakeView() {
   const played: Effect[] = [];
   const renders: PieceView[][] = [];
+  const resets: string[] = [];
+  const order: string[] = [];
   let intent: ((a: Action) => void) | null = null;
   const view: ActivityView = {
     mount: () => {},
-    render: (p) => { renders.push(p); },
+    render: (p) => { renders.push(p); order.push('render'); },
+    reset: (k) => { resets.push(k); order.push('reset:' + k); },
     play: async (e) => { played.push(e); },
     onIntent: (cb) => { intent = cb; },
     unmount: vi.fn(),
   };
-  return { view, played, renders, emit: (a: Action) => intent?.(a) };
+  return { view, played, renders, resets, order, emit: (a: Action) => intent?.(a) };
 }
 
 function harness(opts: { problems?: Problem[]; progress?: ProgressMap | Error; interaction?: 'drag' | 'tap'; explain?: boolean } = {}) {
@@ -283,4 +286,32 @@ test('controller: AuthExpiredError → "엄마아빠를 불러주세요" 화면 
   expect(reload).not.toHaveBeenCalled();
   shown[0]!.onButton();
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+test('controller: 새 문제마다 view.reset(problemKey)를 render보다 먼저 부른다(조각 id가 같아도 새 문제로 알린다)', async () => {
+  const h = harness();
+  h.ctl.start();
+  await tick();
+  expect(h.fv.resets).toEqual(['add:8+5']);
+  expect(h.fv.order.slice(0, 2)).toEqual(['reset:add:8+5', 'render']);
+  fillFrame(h);
+  await tick();
+  h.ctl.answer(13);
+  await tick(12);
+  expect(h.fv.resets).toEqual(['add:8+5', 'add:9+4']);
+  const second = h.fv.order.indexOf('reset:add:9+4');
+  expect(h.fv.order[second + 1]).toBe('render');
+  h.ctl.dispose();
+});
+
+test('controller: "다른 문제"도 reset으로 알리고, 푸는 도중 render만 불릴 때는 reset이 늘지 않는다', async () => {
+  const h = harness({ problems: [P1, P2] });
+  h.ctl.start();
+  await tick();
+  h.ctl.intent({ t: 'drop', pieceId: 'l0', at: { x: 40, y: 40 } });
+  expect(h.fv.resets).toEqual(['add:8+5']);
+  h.ctl.skip();
+  await tick();
+  expect(h.fv.resets).toEqual(['add:8+5', 'add:9+4']);
+  h.ctl.dispose();
 });

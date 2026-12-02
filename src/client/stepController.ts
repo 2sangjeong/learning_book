@@ -123,6 +123,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
     startedAt = now();
     state = activity.init(problem, { interaction, explain });
     emit('problem_start', { problemKey: key });
+    view.reset(key);
     render();
     kick();
   }

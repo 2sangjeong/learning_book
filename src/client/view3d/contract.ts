@@ -21,13 +21,18 @@ export interface Stage {
   cellPx(): number;
   /** 고정 카메라를 이 범위가 화면에 가장 크게 들어오도록 맞춘다(창 크기가 바뀌면 다시 맞춘다). */
   fit(bounds: Bounds): void;
-  onFrame(cb: (dtMs: number) => void): () => void;
+  /** 매 프레임 그리기 전에 불린다. 아직 움직이는 중이면 true를 돌려준다(그동안 계속 그린다). */
+  onFrame(cb: (dtMs: number) => boolean | void): () => void;
+  /** 그릴 것이 바뀌었다고 알린다(필요할 때만 그리므로, 장면을 바꾼 쪽이 부른다). */
+  invalidate(): void;
   fps(): number;
   dispose(): void;
 }
 
 export interface ActivityView {
   mount(stage: Stage): void;
+  /** 새 문제가 시작됨을 알린다(조각 id가 같아도 모두 새로 그린다). 그 뒤 render가 이어진다. */
+  reset(problemKey: string): void;
   render(pieces: PieceView[], slots: SlotView[]): void;
   play(effect: Effect): Promise<void>;
   onIntent(cb: (a: Action) => void): void;

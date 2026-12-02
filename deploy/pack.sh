@@ -24,6 +24,8 @@ git archive HEAD | tar -x -C "$work/src"
   cd "$work/src"
   npm ci --no-audit --no-fund >&2
   npm run build >&2
+  # 실기 점검용 빠른 내용(tsx는 개발 의존성이라 prune 전에 만든다)
+  [ -f content/math.json ] && npx tsx scripts/make-quick-content.ts content/math.json content/math.quick.json >&2
   npm prune --omit=dev --no-audit --no-fund >&2
   printf '{"version":"%s"}\n' "$sha" > release.json
   parts=(dist node_modules package.json release.json)

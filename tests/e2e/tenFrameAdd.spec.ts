@@ -1,14 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { clientOf, dragNextLooseIntoFrame, dragTo, expectPieceAtLogic, type Mb, pieceAt, slotXY, state } from './helpers.js';
 
 // 10을 만들어 더하기(ten-frame-add) 3D 뷰. 실제 마우스(포인터) 입력으로 끌고, 확인용 훅(window.__mb)으로 조각의 화면 좌표를 읽는다.
 const PIN = '1234';
 const STEP = 'math.b2.s2';
-
-interface Mb {
-  state(): { phase: string; problem: { a: number; b: number; sum: number }; pieces: Array<{ id: string; kind: string; slot: string | null; home: { x: number; y: number }; fixed: boolean }> };
-  toClient(x: number, y: number): [number, number] | null;
-  pieceClient(id: string): [number, number] | null;
-}
 
 /** PIN과 아이 하나를 만들어 둔다(이미 있으면 그대로). 다른 시험 파일이 PIN을 잠가 둘 수 있으므로 필요할 때만 확인한다. */
 async function seed(request: APIRequestContext): Promise<string> {
@@ -41,44 +36,6 @@ async function openStep(page: Page, request: APIRequestContext): Promise<string[
   await page.waitForFunction(() => '__mb' in window && (window as unknown as { __mb: Mb }).__mb.state() !== null);
   await expect(page.locator('[data-testid="bubble"]')).toContainText('합쳐 볼까?');
   return errors;
-}
-
-const state = (page: Page) => page.evaluate(() => (window as unknown as { __mb: Mb }).__mb.state());
-const clientOf = (page: Page, x: number, y: number) =>
-  page.evaluate(([px, py]) => (window as unknown as { __mb: Mb }).__mb.toClient(px as number, py as number), [x, y]) as Promise<[number, number]>;
-const pieceAt = (page: Page, id: string) => page.evaluate((i) => (window as unknown as { __mb: Mb }).__mb.pieceClient(i), id) as Promise<[number, number] | null>;
-const slotXY = (i: number) => ({ x: i % 5, y: Math.floor(i / 5) });
-
-/** 조각이 (x, y) 로직 자리의 화면 좌표에 올 때까지 기다린다(움직임이 끝남). */
-async function expectPieceAtLogic(page: Page, id: string, x: number, y: number): Promise<void> {
-  const [tx, ty] = await clientOf(page, x, y);
-  await expect
-    .poll(async () => {
-      const p = await pieceAt(page, id);
-      return p === null ? 999 : Math.hypot(p[0] - tx, p[1] - ty);
-    }, { timeout: 5000 })
-    .toBeLessThan(2);
-}
-
-async function dragTo(page: Page, from: [number, number], to: [number, number]): Promise<void> {
-  await page.mouse.move(from[0], from[1]);
-  await page.mouse.down();
-  const steps = 8;
-  for (let i = 1; i <= steps; i++) await page.mouse.move(from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps);
-  await page.mouse.up();
-}
-
-/** 가장 앞의 낱개(l0 …) 중 아직 칸에 안 들어간 것을 빈 칸 하나로 끈다. 끌어 넣은 (조각, 칸)을 돌려준다. */
-async function dragNextLooseIntoFrame(page: Page): Promise<{ id: string; slot: number }> {
-  const s = await state(page);
-  const used = new Set(s.pieces.filter((p) => p.slot !== null).map((p) => p.slot));
-  const slot = Array.from({ length: 10 }, (_, i) => i).find((i) => !used.has('f' + i)) as number;
-  const piece = s.pieces.find((p) => p.kind === 'unit' && !p.fixed && p.slot === null);
-  if (piece === undefined) throw new Error('끌 낱개가 없다');
-  const from = (await pieceAt(page, piece.id)) as [number, number];
-  const target = slotXY(slot);
-  await dragTo(page, from, await clientOf(page, target.x, target.y));
-  return { id: piece.id, slot };
 }
 
 test('낱개를 빈 칸으로 끌면 스냅, 멀리 놓으면 제자리', async ({ page, request }, info) => {
@@ -168,4 +125,82 @@ test('확인용 화면의 "50블록 장면"은 실제 무대에서 fps를 잰다
   expect(r?.avg).toBeGreaterThan(0);
   await page.locator('[data-testid="bench-close"]').click();
   await expect(page.locator('[data-testid="bench"]')).toHaveCount(0);
+});
+
+test('마우스 오른쪽·가운데 버튼 누름은 블록을 끌지 않는다(왼쪽 버튼만)', async ({ page, request }) => {
+  const errors = await openStep(page, request);
+  const s = await state(page);
+  const loose = s.pieces.find((p) => p.kind === 'unit' && !p.fixed && p.slot === null);
+  if (loose === undefined) throw new Error('낱개가 있어야 한다');
+  const from = (await pieceAt(page, loose.id)) as [number, number];
+  const used = new Set(s.pieces.filter((p) => p.slot !== null).map((p) => p.slot));
+  const free = Array.from({ length: 10 }, (_, i) => i).find((i) => !used.has('f' + i)) as number;
+  const to = await clientOf(page, slotXY(free).x, slotXY(free).y); // 빈 칸: 왼쪽 버튼이었다면 여기에 들어갔을 것
+  // 실제 브라우저가 버튼 번호를 실어 보내는 pointer 이벤트를 그대로 흉내 낸다.
+  await page.evaluate(
+    ([f, t]: [[number, number], [number, number]]) => {
+      const canvas = document.querySelector('[data-testid="stage-canvas"]') as HTMLCanvasElement;
+      const fire = (type: string, x: number, y: number, button: number): void => {
+        canvas.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'mouse', button, buttons: type === 'pointerup' ? 0 : 1 << button, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+      };
+      for (const button of [2, 1]) {
+        fire('pointerdown', f[0], f[1], button);
+        fire('pointermove', t[0], t[1], button);
+        fire('pointerup', t[0], t[1], button);
+      }
+    },
+    [from, to] as [[number, number], [number, number]],
+  );
+  await page.waitForTimeout(500);
+  const after = (await pieceAt(page, loose.id)) as [number, number];
+  expect(Math.hypot(after[0] - from[0], after[1] - from[1])).toBeLessThan(2);
+  expect((await state(page)).pieces.find((p) => p.id === loose.id)?.slot).toBeNull();
+  await dragNextLooseIntoFrame(page); // 왼쪽 버튼 끌기는 그대로 된다
+  expect(errors).toEqual([]);
+});
+
+// WebGL 그리기 호출 수를 센다(앱 코드에 시험용 훅을 두지 않는다).
+const countDraws = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { __draws: number };
+    w.__draws = 0;
+    for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) {
+      for (const m of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const) {
+        const proto = C.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+        const orig = proto[m];
+        if (orig === undefined) continue;
+        proto[m] = function (this: unknown, ...a: unknown[]) {
+          w.__draws += 1;
+          return orig.apply(this, a);
+        };
+      }
+    }
+  });
+const draws = (page: Page) => page.evaluate(() => (window as unknown as { __draws: number }).__draws);
+
+test('필요할 때만 그린다: 가만히 두면 그리기가 멈추고, 바뀌면 다시 그린다', async ({ page, request }) => {
+  const id = await seed(request);
+  await countDraws(page);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`/#/step/${id}/${STEP}`);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('합쳐 볼까?');
+  await page.waitForTimeout(1500);
+  const d0 = await draws(page);
+  expect(d0).toBeGreaterThan(0); // 처음에는 그렸다
+  await page.waitForTimeout(1000);
+  expect(await draws(page)).toBe(d0); // 가만히 있는 동안 0번
+  await page.locator('[data-testid="skip"]').click(); // 새 문제
+  await expect.poll(() => draws(page)).toBeGreaterThan(d0);
+  const d1 = await draws(page);
+  await page.waitForTimeout(1000);
+  expect(await draws(page)).toBe(d1); // 다시 잠든다
+});
+
+test('확인용 화면이 켜져 있으면 가만히 있어도 계속 그린다(fps를 재기 위해)', async ({ page, request }) => {
+  await countDraws(page);
+  await openStep(page, request);
+  await page.waitForTimeout(1000);
+  const d0 = await draws(page);
+  await page.waitForTimeout(1000);
+  expect((await draws(page)) - d0).toBeGreaterThan(20);
 });

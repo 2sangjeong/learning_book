@@ -9,6 +9,7 @@ import { button, clear, h } from '../dom.js';
 import type { ChoiceSpec } from '../choiceSpec.js';
 import { createStepController } from '../stepController.js';
 import type { Stage } from '../view3d/contract.js';
+import { mountStage } from '../view3d/mountStage.js';
 import { createStage } from '../view3d/stage.js';
 import type { Ctx, Screen } from './context.js';
 
@@ -108,14 +109,10 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
 
   const view = ctx.makeView();
   // WebGL을 못 쓰는 기기에서도 화면 전체가 멈추지 않게 한다: 무대만 안내 문구로 바꾼다.
-  let stage: Stage | null = null;
-  try {
-    const canvas = h('canvas', { class: 'stage-canvas', attrs: { 'data-testid': 'stage-canvas', role: 'img', 'aria-label': '블록 놀이판' } });
-    stageEl.append(canvas);
-    stage = createStage(canvas);
-    view.mount(stage);
-  } catch {
-    stage = null;
+  const canvas = h('canvas', { class: 'stage-canvas', attrs: { 'data-testid': 'stage-canvas', role: 'img', 'aria-label': '블록 놀이판' } });
+  stageEl.append(canvas);
+  const stage: Stage | null = mountStage(canvas, view, (c) => createStage(c, { continuous: () => ctx.debug.enabled() }));
+  if (stage === null) {
     clear(stageEl);
     stageEl.append(h('div', { class: 'stage-error', text: '이 기기에서는 블록을 그릴 수 없어요' }));
   }

@@ -61,6 +61,7 @@ export function createTenFrameAddView(): ActivityView {
   const ghosts = new Map<string, Disp>(); // 묶이면서 사라진 낱개: 묶기 효과가 끝날 때까지 남겨 둔다
   const slotCenters = new Map<string, Vec2>();
   let highlighted: string | null = null;
+  let needFresh = true; // reset이 불린 뒤 첫 render는 틀·카메라를 새로 맞춘다
   let dragOffset: Vec2 = { x: 0, y: 0 };
   let waiters: Array<{ done: () => boolean; resolve: () => void }> = [];
 
@@ -68,6 +69,7 @@ export function createTenFrameAddView(): ActivityView {
 
   function moveTo(d: Disp, to: Vec2, dur = MOVE_MS): void {
     d.target = to;
+    stage?.invalidate();
     if (d.anim !== null && same(d.anim.to, to)) return;
     if (same(d.pos, to)) {
       d.pos = { ...to };
@@ -106,8 +108,8 @@ export function createTenFrameAddView(): ActivityView {
     return d === undefined || d.anim === null;
   };
 
-  function frame(dtMs: number): void {
-    if (blocks === null) return;
+  function frame(dtMs: number): boolean {
+    if (blocks === null) return false;
     const dragging = tracker?.active() ?? null;
     const advance = (d: Disp): void => {
       if (d.id === dragging && d.kind === 'unit') return;
@@ -120,14 +122,17 @@ export function createTenFrameAddView(): ActivityView {
       }
     };
     const items: BlockItem[] = [];
+    let moving = false;
     for (const d of [...disp.values(), ...ghosts.values()]) {
       advance(d);
+      if (d.anim !== null) moving = true;
       if (d.hidden) continue;
       const lift = d.id === dragging ? DRAG_LIFT : d.id === highlighted ? HIGHLIGHT_LIFT : 0;
       items.push({ kind: d.kind, x: d.pos.x, y: d.pos.y, lift, highlight: d.id === highlighted });
     }
     blocks.setItems(items);
     settle();
+    return moving || waiters.length > 0; // 움직이는 동안만 계속 그린다
   }
 
   const pick = (at: Vec2): string | null => {
@@ -155,7 +160,7 @@ export function createTenFrameAddView(): ActivityView {
     const canvas = s.canvas;
     const at = (e: PointerEvent): Vec2 => s.toLogic(e.clientX, e.clientY);
     const onDown = (e: PointerEvent): void => {
-      if (tracker === null) return;
+      if (tracker === null || e.button !== 0) return; // 마우스의 오른쪽·가운데 버튼은 끌기가 아니다
       const was = tracker.active();
       tracker.down(e.pointerId, at(e));
       const id = tracker.active();
@@ -171,6 +176,7 @@ export function createTenFrameAddView(): ActivityView {
         // 포인터 포획을 못 해도 끌기는 된다
       }
       e.preventDefault();
+      s.invalidate();
     };
     const onMove = (e: PointerEvent): void => {
       if (tracker === null) return;
@@ -180,17 +186,24 @@ export function createTenFrameAddView(): ActivityView {
       const pos = tracker.position();
       const d = id === null ? undefined : disp.get(id);
       // 두 번째 손가락의 move는 tracker가 무시하므로 위치는 첫 손가락의 마지막 값 그대로다.
-      if (d !== undefined && pos !== null) d.pos = { x: pos.x + dragOffset.x, y: pos.y + dragOffset.y };
+      if (d !== undefined && pos !== null) {
+        d.pos = { x: pos.x + dragOffset.x, y: pos.y + dragOffset.y };
+        s.invalidate();
+      }
     };
     const onUp = (e: PointerEvent): void => {
       const res = tracker?.up(e.pointerId, at(e));
       if (res === null || res === undefined) return;
       release(res.pieceId);
+      s.invalidate();
       cb?.({ t: 'drop', pieceId: res.pieceId, at: { x: res.at.x + dragOffset.x, y: res.at.y + dragOffset.y } });
     };
     const onCancel = (e: PointerEvent): void => {
       const id = tracker?.cancel(e.pointerId);
-      if (id !== null && id !== undefined) release(id);
+      if (id !== null && id !== undefined) {
+        release(id);
+        s.invalidate();
+      }
     };
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
@@ -204,7 +217,9 @@ export function createTenFrameAddView(): ActivityView {
     };
   }
 
-  function reset(): void {
+  function clearAll(): void {
+    for (const w of [...waiters]) w.resolve(); // 이전 문제의 효과를 기다리던 것은 풀어 준다
+    waiters = [];
     disp.clear();
     ghosts.clear();
     highlighted = null;
@@ -228,13 +243,9 @@ export function createTenFrameAddView(): ActivityView {
 
       const now = new Set(pieces.map((p) => p.id));
       const removedUnits = [...disp.values()].filter((d) => !now.has(d.id) && d.kind === 'unit');
-      const removedRod = [...disp.values()].some((d) => !now.has(d.id) && d.kind === 'rod');
-      const newUnit = pieces.some((p) => p.kind === 'unit' && !disp.has(p.id));
-      const newRod = pieces.some((p) => p.kind === 'rod' && !disp.has(p.id));
-      // 같은 문제 안에서는 낱개가 새로 생기지 않고, 낱개는 막대가 생길 때만 사라진다. 아니면 새 문제다.
-      const fresh = disp.size === 0 || newUnit || removedRod || (removedUnits.length > 0 && !newRod);
+      const fresh = needFresh; // 새 문제인지는 추측하지 않고 reset 신호로만 안다
+      needFresh = false;
       if (fresh) {
-        reset();
         blocks.setSlots(slots.map((sl) => sl.center));
         stage.fit(boundsOf(pieces, slots));
       } else {
@@ -255,6 +266,13 @@ export function createTenFrameAddView(): ActivityView {
           else moveTo(d, to);
         }
       }
+      stage.invalidate();
+    },
+
+    reset(): void {
+      clearAll();
+      needFresh = true;
+      stage?.invalidate();
     },
 
     async play(e: Effect): Promise<void> {
@@ -282,14 +300,17 @@ export function createTenFrameAddView(): ActivityView {
           await until(() => e.pieceIds.every(idle), BUNDLE_MS);
           for (const id of e.pieceIds) ghosts.delete(id);
           rod.hidden = false;
+          stage?.invalidate();
           return;
         }
         case 'countTogether': {
           for (const id of e.highlight) {
             highlighted = id;
+            stage.invalidate();
             await wait(HIGHLIGHT_MS);
           }
           highlighted = null;
+          stage?.invalidate();
           return;
         }
         case 'showEquation':

@@ -23,7 +23,7 @@ export function runBench(host: HTMLElement, onResult: (r: BenchResult) => void, 
   const overlay = h('div', { class: 'bench-overlay', attrs: { 'data-testid': 'bench' } }, canvas, text, close);
   host.append(overlay);
 
-  const stage = createStage(canvas);
+  const stage = createStage(canvas, { continuous: () => true }); // 재는 동안은 계속 그린다
   const blocks = createBlocks(stage.scene, { unitCap: BENCH_BLOCKS, rodCap: 1, shadows: true });
   const rows = Math.ceil(BENCH_BLOCKS / COLS);
   const bounds = { minX: -0.5, maxX: COLS - 0.5, minY: -0.5, maxY: rows + 0.5 };

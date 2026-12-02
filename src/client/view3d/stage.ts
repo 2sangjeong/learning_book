@@ -19,6 +19,7 @@ import type { Vec2 } from '../../logic/activities/contract.js';
 import { createFpsMeter } from '../probe/fpsMeter.js';
 import { BLOCK_CENTER_Y, COLORS, UNIT_SIZE } from './blocks.js';
 import type { Bounds, Stage } from './contract.js';
+import { createRenderLoop } from './renderLoop.js';
 
 export type { Bounds } from './contract.js';
 
@@ -26,6 +27,8 @@ export interface StageOptions {
   maxDpr?: number;
   shadows?: boolean;
   antialias?: boolean;
+  /** true인 동안은 바뀐 것이 없어도 계속 그린다(확인용 화면 fps, 50블록 장면). 기본은 필요할 때만. */
+  continuous?: () => boolean;
 }
 
 export function effectiveDpr(deviceDpr: number, maxDpr: number): number {
@@ -129,33 +132,42 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions = {}):
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     layout();
+    loop?.invalidate();
   };
+  let loop: ReturnType<typeof createRenderLoop> | null = null;
   resize();
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
 
-  const frameCbs = new Set<(dtMs: number) => void>();
-  const meter = { m: createFpsMeter(), start: 0, shown: 0 };
-  let raf = 0;
-  let last = 0;
-  let disposed = false;
-  const loop = (now: number): void => {
-    if (disposed) return;
-    const dt = last === 0 ? 0 : Math.min(100, now - last); // 탭이 멈췄다 돌아와도 한 번에 튀지 않게
-    last = now;
-    for (const cb of [...frameCbs]) cb(dt);
-    renderer.render(scene, camera);
-    meter.m.tick(now);
-    if (meter.start === 0) meter.start = now;
-    if (now - meter.start >= FPS_WINDOW_MS) {
-      const s = meter.m.summary();
-      if (s.frames > 0) meter.shown = s.avg;
-      meter.m = createFpsMeter();
-      meter.start = 0;
-    }
-    raf = requestAnimationFrame(loop);
-  };
-  raf = requestAnimationFrame(loop);
+  const frameCbs = new Set<(dtMs: number) => boolean | void>();
+  // fps는 계속 그리는 동안(continuous)에만 뜻이 있다. 잠들었다 깨면 창을 새로 시작한다.
+  const meter = { m: createFpsMeter(), start: 0, shown: 0, lastNow: 0 };
+  loop = createRenderLoop({
+    raf: (cb) => requestAnimationFrame(cb),
+    caf: (id) => cancelAnimationFrame(id),
+    continuous: opts.continuous ?? (() => false),
+    frame(dt): boolean {
+      let busy = false;
+      for (const cb of [...frameCbs]) if (cb(dt) === true) busy = true;
+      return busy;
+    },
+    render(now): void {
+      renderer.render(scene, camera);
+      if (meter.lastNow !== 0 && now - meter.lastNow > 2 * FPS_WINDOW_MS) {
+        meter.m = createFpsMeter();
+        meter.start = 0;
+      }
+      meter.lastNow = now;
+      meter.m.tick(now);
+      if (meter.start === 0) meter.start = now;
+      if (now - meter.start >= FPS_WINDOW_MS) {
+        const s = meter.m.summary();
+        if (s.frames > 0) meter.shown = s.avg;
+        meter.m = createFpsMeter();
+        meter.start = 0;
+      }
+    },
+  });
 
   const rect = (): DOMRect => canvas.getBoundingClientRect();
   const toClient = (x: number, y: number): [number, number] => {
@@ -185,15 +197,16 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions = {}):
     fit(b): void {
       bounds = b;
       layout();
+      loop?.invalidate();
     },
+    invalidate: () => loop?.invalidate(),
     onFrame(cb): () => void {
       frameCbs.add(cb);
       return () => frameCbs.delete(cb);
     },
     fps: () => meter.shown,
     dispose(): void {
-      disposed = true;
-      cancelAnimationFrame(raf);
+      loop?.dispose();
       ro.disconnect();
       frameCbs.clear();
       scene.traverse((o) => {
