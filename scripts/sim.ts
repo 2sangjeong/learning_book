@@ -1,10 +1,11 @@
-// 개발용 시뮬레이터. 사용: npx tsx scripts/sim.ts read <0..99> | gen <stepId> --seed N --count K | play <stepId> --seed N [--path correct|wrong|both]
+// 개발용 시뮬레이터. 사용: npx tsx scripts/sim.ts read <0..99> | gen <stepId> --seed N --count K | play <stepId> --seed N [--path correct|wrong|both] | progress [--content F] [--solves "stepId:problemKey,..."] [--interaction drag|tap]
 import { readNumber } from '../src/logic/korean.js';
 import { createGenerator } from '../src/logic/generators/index.js';
 import { problemKey, type Problem } from '../src/logic/problem.js';
 import { createRng } from '../src/logic/rng.js';
 import { activities, type Action, type BaseState } from '../src/logic/activities/index.js';
 import { loadContentFile } from '../src/content/loader.js';
+import { applySolve, computeUnlocks, type ProgressMap } from '../src/logic/mastery.js';
 
 const [, , cmd, ...args] = process.argv;
 const contentPath = process.env['CONTENT_FILE'] ?? 'content/math.json';
@@ -98,6 +99,37 @@ function play(): void {
   if (path !== 'correct') playPath(step, seed, true);
 }
 
+function argOf(name: string): string | undefined {
+  const i = args.indexOf(name);
+  return i < 0 ? undefined : args[i + 1];
+}
+
+/** 진도 표: --solves "단계id:문제키,..."(clean 풀이로 센다). 문제키에 쉼표가 있으면(compare:3,7) 다음 항목이 단계 id로 시작할 때만 나눈다. */
+function progress(): void {
+  const content = loadContentFile(argOf('--content') ?? contentPath);
+  const interaction = argOf('--interaction') ?? 'drag';
+  if (interaction !== 'drag' && interaction !== 'tap') usage();
+  const steps = new Map(content.books.flatMap((b) => b.steps).map((s) => [s.id, s]));
+  let map: ProgressMap = computeUnlocks(content, {}, interaction);
+  for (const item of (argOf('--solves') ?? '').split(/,(?=[^,:]+\.[^,:]*:)/).filter((x) => x !== '')) {
+    const at = item.indexOf(':');
+    const id = item.slice(0, at);
+    const step = steps.get(id);
+    const cur = map[id];
+    if (at < 0 || step === undefined || cur === undefined) {
+      console.error(`알 수 없는 풀이: ${item}`);
+      process.exit(1);
+    }
+    map = computeUnlocks(content, { ...map, [id]: applySolve(cur, step, { problemKey: item.slice(at + 1), clean: true, ts: 'sim' }) }, interaction);
+  }
+  console.log(`interaction=${interaction}`);
+  console.log('stepId       state            clean');
+  for (const s of steps.values()) {
+    const p = map[s.id];
+    console.log(`${s.id.padEnd(12)} ${(p?.state ?? '-').padEnd(16)} ${p?.cleanKeys.length ?? 0}/${s.mastery.requiredCleanSolves}`);
+  }
+}
+
 if (cmd === 'gen') {
   const step = ALL_STEPS.find((s) => s.id === args[0]);
   if (step === undefined) {
@@ -108,6 +140,8 @@ if (cmd === 'gen') {
   for (let i = 0; i < flag('--count', 5); i++) console.log(describe(gen.next()));
 } else if (cmd === 'play') {
   play();
+} else if (cmd === 'progress') {
+  progress();
 } else if (cmd === 'read') {
   const raw = args[0];
   if (raw === undefined || !/^\d+$/.test(raw)) usage();
