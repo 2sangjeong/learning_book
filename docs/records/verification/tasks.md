@@ -23,3 +23,4 @@
 - 스테이징 [확인]: deploy.sh 완료, health version이 d982dc4. 원격 localhost에서 /probe.html, /probe-sw.js, manifest, 아이콘 3개 모두 200, CSP default-src 'self'. POST /api/probe-report = 204, 16KB+1 = 413, probe-reports.jsonl에 한 줄(소유자 uid 1000, 컨테이너 node 사용자의 bind mount 쓰기 성공). 이 한 줄({"test":true})은 결과 기록에서 뺀다.
 - 미확인: 실기(아이패드, 갤럭시 탭) 열림, fps, 음성, 제스처, 홈 화면 실행 전부. 점검표는 docs/records/verification/2026-12-02-m0.md. Step 7 이후는 아빠 실행과 판정 대기.
 | 2026-12-02 | T2(Steps 1–6) | b0faee3 | Evaluator(다른 서브에이전트) | test:cov·check:site·check:empty-tests·build exit 0, probe.spec 7/7 | 스테이징 /api/health version=845ffe3, /probe.html·manifest·icons 200, CSP 확인 | check:site exit 0 | 통과(수정 1회 후 재검토 해소). 실기(Step 7~)는 아빠 대기 |
+| 2026-12-02 | T3 | 66e8864 | Evaluator(다른 서브에이전트) | test:cov 92 passed, korean/lines 커버리지 100%/88.6%+ | sim read 23/0/30 정상, read 100 RangeError exit 1 | check:site·check:empty-tests 통과 | 통과 |
