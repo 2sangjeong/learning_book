@@ -142,7 +142,21 @@ function koVoices(): SpeechSynthesisVoice[] {
   return speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('ko'));
 }
 
+/** 클릭 핸들러 안에서 동기로 호출한다: iOS는 사용자 제스처 안의 speak만 소리를 낸다. */
+function speakNow(): void {
+  if (!('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance('하나, 둘, 셋');
+  u.lang = 'ko-KR';
+  const ko = koVoices()[0];
+  if (ko) u.voice = ko; // 아직 목록이 없으면 비워 두고 OS 기본 한국어 음성에 맡긴다
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+  spoke = true;
+}
+
+/** 소리 시작(speak)은 기다리지 않는다. 기다리는 것은 보고서에 넣을 음성 목록뿐이다. */
 async function unlockAudio(): Promise<void> {
+  speakNow();
   try {
     const AC: typeof AudioContext | undefined =
       window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -174,16 +188,7 @@ async function unlockAudio(): Promise<void> {
       speechSynthesis.addEventListener('voiceschanged', onChange);
     });
   }
-  const first = koVoices()[0];
-  voicesReadyMs = first ? Math.round(performance.now() - t0) : null;
-  if (first) {
-    const u = new SpeechSynthesisUtterance('하나, 둘, 셋');
-    u.lang = 'ko-KR';
-    u.voice = first;
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
-    spoke = true;
-  }
+  voicesReadyMs = koVoices().length > 0 ? Math.round(performance.now() - t0) : null;
 }
 
 // ---- 보고서 ----

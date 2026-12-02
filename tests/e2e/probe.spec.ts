@@ -99,6 +99,25 @@ test('실행마다 순번과 시작 시각이 붙고, 레버는 켜기만 한다
   expect('voicesReadyMs' in shown.speech).toBe(true);
 });
 
+test('측정 시작을 누르면 speak가 같은 클릭 안에서 바로 불린다(ko-KR)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __spoken: { lang: string; sync: boolean }[]; __inClick: boolean };
+    w.__spoken = [];
+    w.__inClick = false;
+    document.addEventListener('click', () => { w.__inClick = true; queueMicrotask(() => {}); setTimeout(() => { w.__inClick = false; }, 0); }, true);
+    const orig = window.speechSynthesis.speak.bind(window.speechSynthesis);
+    window.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
+      w.__spoken.push({ lang: u.lang, sync: w.__inClick });
+      return orig(u);
+    };
+  });
+  await page.goto('/probe.html');
+  await page.locator('#start').click();
+  await page.waitForTimeout(200);
+  const spoken = await page.evaluate(() => (window as unknown as { __spoken: { lang: string; sync: boolean }[] }).__spoken);
+  expect(spoken).toEqual([{ lang: 'ko-KR', sync: true }]);
+});
+
 test('레버를 누르면 장면을 다시 만들고 새로 잰다', async ({ page }) => {
   await page.goto('/probe.html');
   await expect(page.locator('#lever-dpr')).toBeDisabled();
