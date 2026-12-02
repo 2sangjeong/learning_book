@@ -41,3 +41,4 @@
 | 2026-12-02 | T11(에이전트 단계) | e8c4f93 | Evaluator(다른 서브에이전트) | test:cov 355 passed, slice.spec 3엔진 반복 27/27 | 스테이징 health 324a296·content slice, /probe.html 200 | check:site·check:empty-tests 통과 | 통과(수정 1회 후 재검토). 아빠 M1 실기(태블릿 M0 포함) 대기 |
 | 2026-12-02 | T12 | 0d2e85c | Evaluator(다른 서브에이전트) | test:cov 387 passed, steps.spec chromium·webkit 10/10 | sim play b1.s1 seed 5(count)·7(compare) 정답·오답 경로 정상 | check:site·check:empty-tests 통과 | 통과(수정 1회: 음성 줄 서기, 비교 카드 제거, tap 기록) |
 | 2026-12-02 | T13 | f18794c | Evaluator(다른 서브에이전트) | test:cov 405 passed, steps.spec b1.s2 chromium·webkit 4/4 | sim play b1.s2 seed 3 정답 clean=true·오답 같이 세기 후 clean=false | check:site·check:empty-tests 통과 | 통과 |
+| 2026-12-02 | T14 | 122bbb0 | Evaluator(다른 서브에이전트) | test:cov 430 passed, steps.spec b1.s3 chromium·webkit 6/6 | sim play b1.s3 seed 3·6(n=20) 정답·오답 경로, explain→PIN→완료 E2E | check:site·check:empty-tests 통과 | 통과(omitIfZero 판정 반영 후 재검토) |
