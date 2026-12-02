@@ -1,0 +1,173 @@
+// K5: 단계당 10,000문제 — 규칙 준수, 정답 선택지 정확히 1개, 판정 100%.
+// 오라클 checkProblem은 생성기의 필터를 쓰지 않고 이 파일 안에서 따로 쓴다.
+import { describe, expect, test } from 'vitest';
+import type { StepDef } from '../../src/content/types.js';
+import type {
+  AddGen,
+  BundleGen,
+  CountGen,
+  EquationGen,
+  FillGen,
+  PlaceValueGen,
+} from '../../src/logic/generators/types.js';
+import { createGenerator } from '../../src/logic/generators/index.js';
+import { judgeAnswer, problemKey, type Answer, type Problem } from '../../src/logic/problem.js';
+import { createRng } from '../../src/logic/rng.js';
+import { ALL_STEPS } from '../fixtures/steps.js';
+
+const N = 10_000;
+const failures: string[] = [];
+/** 오라클용 가벼운 단언: 실패는 모아서 마지막에 expect로 한 번에 확인한다(10,000문제 × 수십 단언의 속도). */
+const ok = (cond: boolean, msg: string): void => {
+  if (!cond && failures.length < 20) failures.push(msg);
+};
+const same = (a: unknown, b: unknown, msg: string): void => ok(a === b, `${msg}: ${String(a)} !== ${String(b)}`);
+type R = [number, number];
+const inR = (x: number, r: R): boolean => Number.isInteger(x) && x >= r[0] && x <= r[1];
+
+/** 선택지 한 줄: 모두 정수·서로 다름·범위 안·개수 일치·정답 정확히 1개, 정답만 true로 판정. */
+function checkChoices(p: Problem, choices: number[], answer: number, range: R, count: number, ans: (x: number) => Answer): void {
+  same(choices.length, count, 'count');
+  same(new Set(choices).size, choices.length, 'distinct');
+  for (const c of choices) ok(inR(c, range), `range ${c}`);
+  same(choices.filter((c) => c === answer).length, 1, 'answer once');
+  for (const c of choices) same(judgeAnswer(p, ans(c)), c === answer, `judge ${c}`);
+}
+
+function checkProblem(step: StepDef, p: Problem): void {
+  const g = step.generator;
+  const full: R = [0, 30];
+  switch (step.activity) {
+    case 'count-objects': {
+      const cfg = g as CountGen;
+      if (p.kind === 'count') {
+        ok(inR(p.n, cfg.n), "inR(p.n, cfg.n)");
+        checkChoices(p, p.choices, p.n, full, cfg.choices.count, (x) => x);
+      } else {
+        same(p.kind, 'compare', "p.kind");
+        if (p.kind !== 'compare' || cfg.compare === undefined) throw new Error('compare');
+        ok(inR(p.left, cfg.compare.left), "inR(p.left, cfg.compare.left)");
+        ok(inR(p.right, cfg.compare.right), "inR(p.right, cfg.compare.right)");
+        ok((p.left) !== (p.right), "p.left");
+        const big = p.left > p.right ? 'left' : 'right';
+        const small = big === 'left' ? 'right' : 'left';
+        ok(judgeAnswer(p, big), "judgeAnswer(p, big)");
+        ok(!(judgeAnswer(p, small)), "judgeAnswer(p, small)");
+      }
+      return;
+    }
+    case 'ten-frame-fill': {
+      const cfg = g as FillGen;
+      if (p.kind !== 'fill') throw new Error('kind');
+      ok(inR(p.a, cfg.a), "inR(p.a, cfg.a)");
+      same(p.a + p.answer, 10, "p.a + p.answer");
+      checkChoices(p, p.choices, 10 - p.a, full, cfg.choices.count, (x) => x);
+      return;
+    }
+    case 'bundle-ten': {
+      const cfg = g as BundleGen;
+      if (p.kind !== 'bundle') throw new Error('kind');
+      ok(inR(p.n, cfg.n), "inR(p.n, cfg.n)");
+      same(p.tens * 10 + p.ones, p.n, "p.tens * 10 + p.ones");
+      ok((p.ones) <= (9), "p.ones");
+      checkPlaces(p, p.tensChoices, p.onesChoices, p.n, cfg.placeChoices.tens.count, cfg.placeChoices.ones.count);
+      return;
+    }
+    case 'place-value-build': {
+      const cfg = g as PlaceValueGen;
+      if (p.kind === 'build') {
+        ok(inR(p.n, cfg.n), "inR(p.n, cfg.n)");
+        ok(judgeAnswer(p, { built: { rods: Math.floor(p.n / 10), ones: p.n % 10 } }), "judgeAnswer(p, { built: { rods: Math.flo");
+        if (p.n >= 10) ok(!(judgeAnswer(p, { built: { rods: Math.floor(p.n / 10) - 1, ones: (p.n % 10) + 10 } })), "judgeAnswer(p, { built: { rods: Math.flo");
+      } else {
+        if (p.kind !== 'picture') throw new Error('kind');
+        ok(inR(p.n, cfg.n), "inR(p.n, cfg.n)");
+        checkChoices(p, p.choices, p.n, full, cfg.choices.count, (x) => x);
+      }
+      return;
+    }
+    case 'combine':
+    case 'ten-frame-add':
+    case 'cross-ten': {
+      const cfg = g as AddGen;
+      if (p.kind !== 'add') throw new Error('kind');
+      ok(inR(p.a, cfg.a), "inR(p.a, cfg.a)");
+      ok(inR(p.b, cfg.b), "inR(p.b, cfg.b)");
+      ok(inR(p.sum, cfg.sum), "inR(p.sum, cfg.sum)");
+      same(p.a + p.b, p.sum, "p.a + p.b");
+      if (cfg.mustCrossTen === true) ok(((p.a % 10) + p.b) >= (10), "(p.a % 10) + p.b");
+      if (cfg.noCrossTen === true) ok(((p.a % 10) + p.b) <= (9), "(p.a % 10) + p.b");
+      checkChoices(p, p.choices, p.sum, full, cfg.choices.count, (x) => x);
+      if (cfg.placeChoices !== undefined) {
+        if (p.tensChoices === undefined || p.onesChoices === undefined) throw new Error('place choices');
+        checkPlaces(p, p.tensChoices, p.onesChoices, p.sum, cfg.placeChoices.tens.count, cfg.placeChoices.ones.count);
+      } else {
+        expect(p.tensChoices).toBeUndefined();
+        expect(p.onesChoices).toBeUndefined();
+      }
+      return;
+    }
+    case 'to-equation': {
+      const cfg = g as EquationGen;
+      if (p.kind !== 'equation') throw new Error('kind');
+      ok(inR(p.a, cfg.a), "inR(p.a, cfg.a)");
+      ok(inR(p.b, cfg.b), "inR(p.b, cfg.b)");
+      ok(inR(p.sum, cfg.sum), "inR(p.sum, cfg.sum)");
+      same(p.a + p.b, p.sum, "p.a + p.b");
+      checkChoices(p, p.choices, p.sum, full, cfg.choices.count, (x) => x);
+      expect(p.eqChoices).toHaveLength(cfg.eqChoices.count);
+      same(new Set(p.eqChoices.map((e) => `${e.a}+${e.b}`)).size, p.eqChoices.length, "new Set(p.eqChoices.map((e) => `${e.a}+$");
+      expect(p.eqChoices.filter((e) => e.a === p.a && e.b === p.b)).toHaveLength(1);
+      for (const e of p.eqChoices) {
+        ok(inR(e.a + e.b, full), "inR(e.a + e.b, full)");
+        const right = e.a === p.a && e.b === p.b;
+        same(judgeAnswer(p, { a: e.a, b: e.b }), right, "judgeAnswer(p, { a: e.a, b: e.b })");
+        if (!right) same(Math.abs(e.a - p.a) + Math.abs(e.b - p.b), 1, "Math.abs(e.a - p.a) + Math.abs(e.b - p.b");
+      }
+      return;
+    }
+  }
+}
+
+function checkPlaces(p: Problem, tensC: number[], onesC: number[], total: number, tc: number, oc: number): void {
+  const tens = Math.floor(total / 10);
+  const ones = total % 10;
+  expect(tensC).toHaveLength(tc);
+  expect(onesC).toHaveLength(oc);
+  same(new Set(tensC).size, tensC.length, "new Set(tensC).size");
+  same(new Set(onesC).size, onesC.length, "new Set(onesC).size");
+  for (const t of tensC) ok(inR(t, [0, 3]), "inR(t, [0, 3])");
+  for (const o of onesC) ok(inR(o, [0, 9]), "inR(o, [0, 9])");
+  expect(tensC.filter((t) => t === tens)).toHaveLength(1);
+  expect(onesC.filter((o) => o === ones)).toHaveLength(1);
+  // 두 줄 모두 맞아야 정답
+  for (const t of tensC) for (const o of onesC) same(judgeAnswer(p, { tens: t, ones: o }), t === tens && o === ones, "judgeAnswer(p, { tens: t, ones: o })");
+}
+
+describe('K5: 단계당 10,000문제', () => {
+  for (const step of ALL_STEPS) {
+    test(`${step.id} (${step.activity})`, () => {
+      failures.length = 0;
+      const gen = createGenerator(step, createRng(1));
+      const window = (step.generator as { noRepeatLast: number }).noRepeatLast;
+      const keys: string[] = [];
+      const seen = new Set<string>();
+      for (let i = 0; i < N; i++) {
+        const p = gen.next();
+        checkProblem(step, p);
+        const key = problemKey(p);
+        // 최근 창 안의 반복 금지(이 단계들의 공간은 모두 창보다 크다)
+        ok(!keys.slice(-window).includes(key), `반복 ${key}`);
+        keys.push(key);
+        seen.add(key);
+      }
+      expect(failures).toEqual([]);
+      // 같은 시드는 같은 열
+      const again = createGenerator(step, createRng(1));
+      const first = createGenerator(step, createRng(1));
+      for (let i = 0; i < 50; i++) expect(again.next()).toEqual(first.next());
+      // 한 문제에 갇히지 않고 반복 창보다 넓게 돈다
+      expect(seen.size).toBeGreaterThan(window + 1);
+    });
+  }
+});
