@@ -1,5 +1,8 @@
 | 시각 | 대상 | 동작 | sha | 결과 |
 |---|---|---|---|---|
-| 2026-12-02 12:08 | staging | deploy | 2d6dc67 | ok |
-| 2026-12-02 12:08 | staging | deploy | a1641a1 | ok |
-| 2026-12-02 12:09 | staging | rollback | 2d6dc67 | ok |
+| 2026-12-02 12:08 | staging | deploy | 879551e | ok |
+| 2026-12-02 12:08 | staging | deploy | f4b1cf2 | ok |
+| 2026-12-02 12:09 | staging | rollback | 879551e | ok |
+| 2026-12-02 12:13 | staging | deploy | e666711 | ok |
+| 2026-12-02 12:15 | staging | deploy | 7a2f106 | 실패→복귀 |
+| 2026-12-02 12:16 | staging | deploy | e666711 | ok |
