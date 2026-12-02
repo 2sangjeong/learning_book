@@ -1,7 +1,6 @@
 // bundle-ten의 3D 뷰: 공통 블록 뷰에 틀·낱개 홈·낱개 자리·만들어질 막대 자리가 모두 보이는 범위를 건넨다.
-import { rodHome } from '../../../logic/activities/bundleTen.js';
 import type { PieceView, SlotView } from '../../../logic/activities/contract.js';
-import { FRAME_SIZE } from '../../../logic/activities/frame.js';
+import { FRAME_SIZE, rodHome } from '../../../logic/activities/frame.js';
 import { ROD_LENGTH } from '../blocks.js';
 import type { ActivityView, Bounds } from '../contract.js';
 import { boundsOfPoints, createBlockView } from './blockView.js';

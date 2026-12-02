@@ -2,7 +2,7 @@
 import type { Answer, Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, Phase, PieceView, SlotView, Vec2 } from './contract.js';
 import { bundleFrame, createFrame, fixedUnits, isFull } from './frame.js';
-import { consumeEffects, countRodsThenUnits, judge, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
+import { consumeEffects, judgeByCounting, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
 
 type AddProblem = Extract<Problem, { kind: 'add' }>;
 export interface TenFrameAddState extends BaseState<AddProblem> {
@@ -71,11 +71,7 @@ function drop(state: TenFrameAddState, pieceId: string, at: Vec2): TenFrameAddSt
 }
 
 function answer(state: TenFrameAddState, value: Answer): TenFrameAddState {
-  const vars = varsOf(state.problem);
-  return judge(state, value, {
-    right: [{ t: 'showEquation', line: 'equation', vars }],
-    help: [{ t: 'say', line: 'help', vars }, countRodsThenUnits(state.pieces)],
-  });
+  return judgeByCounting(state, value, varsOf(state.problem));
 }
 
 function reduce(state: TenFrameAddState, action: Action): TenFrameAddState {

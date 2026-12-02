@@ -169,6 +169,6 @@ describe('explain', () => {
 describe('registry', () => {
   test('ten-frame-add가 등록되어 있다', () => {
     expect(def.type).toBe('ten-frame-add');
-    expect(activities['cross-ten']).toBeUndefined(); // 아직 구현되지 않은 활동
+    expect(activities['to-equation']).toBeUndefined(); // 아직 구현되지 않은 활동
   });
 });

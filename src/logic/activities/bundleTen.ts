@@ -1,8 +1,10 @@
 // bundle-ten (math.b1.s3): 낱개 n개를 10칸 틀에 10개씩 채워 막대로 묶고, 막대 몇 개·낱개 몇 개인지 묻는다.
 import type { Answer, Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, Phase, PieceView, SlotView, Vec2 } from './contract.js';
-import { consumeEffects, countRodsThenUnits, judge, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
-import { bundleFrame, createFrame, FRAME_SIZE, isFull } from './frame.js';
+import { consumeEffects, judgeByCounting, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
+import { bundleFrame, createFrame, FRAME_SIZE, isFull, looseHome, rodHome } from './frame.js';
+
+export { rodHome }; // 뷰가 화면 범위를 잡을 때 쓴다(공통 부품은 frame.ts)
 
 type BundleProblem = Extract<Problem, { kind: 'bundle' }>;
 export interface BundleTenState extends BaseState<BundleProblem> {
@@ -13,15 +15,6 @@ export interface BundleTenState extends BaseState<BundleProblem> {
 const SLOTS: SlotView[] = createFrame('f', { x: 0, y: 0 });
 const MIN_N = FRAME_SIZE; // 한 번은 묶어야 한다
 const MAX_N = 39; // 뷰의 블록 한도(낱개 40개, 막대 4개) 안
-const LOOSE_HOME_X = 6.5; // 낱개 홈과 낱개 자리: 틀 오른쪽 5칸 너비, 홈 i = (6.5 + i % 5, floor(i / 5))
-const LOOSE_COLS = 5;
-const ROD_HOME_X = -2; // 막대 홈: 틀 왼쪽에서 막대마다 1.5칸씩 더 왼쪽
-const ROD_GAP = 1.5;
-const ROD_HOME_Y = 0.5;
-
-/** i번째 막대의 홈(막대는 로직 y 방향으로 길다). 뷰도 화면 범위를 잡을 때 쓴다. */
-export const rodHome = (i: number): Vec2 => ({ x: ROD_HOME_X - i * ROD_GAP, y: ROD_HOME_Y });
-const looseHome = (i: number): Vec2 => ({ x: LOOSE_HOME_X + (i % LOOSE_COLS), y: Math.floor(i / LOOSE_COLS) });
 
 const varsOf = (p: BundleProblem): Record<string, number> => ({ n: p.n, tens: p.tens, ones: p.ones });
 
@@ -74,11 +67,7 @@ function drop(state: BundleTenState, pieceId: string, at: Vec2): BundleTenState 
 }
 
 function answer(state: BundleTenState, value: Answer): BundleTenState {
-  const vars = varsOf(state.problem);
-  return judge(state, value, {
-    right: [{ t: 'showEquation', line: 'equation', vars }],
-    help: [{ t: 'say', line: 'help', vars }, countRodsThenUnits(state.pieces)],
-  });
+  return judgeByCounting(state, value, varsOf(state.problem));
 }
 
 function reduce(state: BundleTenState, action: Action): BundleTenState {

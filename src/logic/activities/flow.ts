@@ -52,6 +52,14 @@ export function judge<S extends BaseState<Problem>>(state: S, value: Answer, flo
   return { ...state, phase: 'helping', helpUsed: true, effects: [...state.effects, ...flow.help] };
 }
 
+/** 막대·낱개로 합을 묻는 활동의 답 처리: 맞으면 식 보여 주기, 틀리면 도움 말과 막대부터 같이 세기. */
+export function judgeByCounting<S extends BaseState<Problem> & { pieces: PieceView[] }>(state: S, value: Answer, vars: Record<string, number>): S {
+  return judge(state, value, {
+    right: [{ t: 'showEquation', line: 'equation', vars }],
+    help: [{ t: 'say', line: 'help', vars }, countRodsThenUnits(state.pieces)],
+  });
+}
+
 /** helpDone: 같이 세기가 끝나면 다시 ask로 돌아가 묻는다. */
 export function resumeAsk<S extends BaseState>(state: S, ask: Effect): S {
   if (state.phase !== 'helping') return state;

@@ -47,10 +47,14 @@ function fmtEffects(s: BaseState): string {
   return s.effects.length === 0 ? '-' : s.effects.map((e) => JSON.stringify(e)).join(' ');
 }
 
-/** 정답(또는 일부러 틀린 답). add·count·picture는 숫자, compare는 쪽, bundle은 막대·낱개 수(만들기는 끌어 놓아 만든다). 아직 지원하지 않는 문제 종류는 null. */
+/** 정답(또는 일부러 틀린 답). add·count·picture는 숫자(자리별 선택지가 있는 add는 막대·낱개 수), compare는 쪽, bundle은 막대·낱개 수(만들기는 끌어 놓아 만든다). 아직 지원하지 않는 문제 종류는 null. */
 function answerOf(p: Problem, wrong: boolean): Answer | null {
   switch (p.kind) {
     case 'add':
+      if (p.tensChoices !== undefined) {
+        const tens = Math.floor(p.sum / 10);
+        return { tens: wrong ? (p.tensChoices.find((c) => c !== tens) ?? tens + 1) : tens, ones: p.sum % 10 };
+      }
       return wrong ? (p.choices.find((c) => c !== p.sum) ?? p.sum + 1) : p.sum;
     case 'fill':
       return wrong ? (p.choices.find((c) => c !== p.answer) ?? p.answer + 1) : p.answer;

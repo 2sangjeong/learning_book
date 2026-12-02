@@ -700,3 +700,110 @@ test('math.b2.s1 모으기 오답 경로: 틀린 카드 → X 표시 없이 같�
   expect(errors).toEqual([]);
   await api.dispose();
 });
+
+const CROSS = 'math.b2.s3';
+
+/** 2권 1·2단계까지 깨끗하게 한 번씩 풀어(1권 포함) 2권 3단계를 연다. */
+async function unlockCross(api: APIRequestContext, id: string): Promise<void> {
+  await unlockCombine(api, id);
+  const solve = (stepId: string, problemKey: string, value: number) => ({ eventId: 'e2e-unlock-' + stepId, ts: new Date().toISOString(), device: 'other', stepId, type: 'answer', value, correct: true, helpShown: false, problemKey, msSinceProblemStart: 1000 });
+  const res = await api.post(`/api/profiles/${id}/events`, { data: [solve(COMBINE, 'add:11+3', 14), solve('math.b2.s2', 'add:8+5', 13)] });
+  expect(res.status()).toBe(200);
+  expect((await progressOf(api, id))[CROSS]?.state).toBe('open');
+}
+
+/** b 더미의 낱개를 틀 빈 칸으로 하나씩 끌어 놓는다(10이 차면 막대로 묶이고 틀이 빈다). 끝나면 ask. */
+async function crossAll(page: Page): Promise<void> {
+  for (let guard = 0; guard < 20 && (await state(page)).phase === 'manipulate'; guard++) {
+    const s = await state(page);
+    const used = new Set(s.pieces.filter((p) => p.slot !== null).map((p) => p.slot));
+    const free = Array.from({ length: 10 }, (_, i) => i).find((i) => !used.has('f' + i)) as number;
+    const piece = s.pieces.find((p) => p.kind === 'unit' && !p.fixed && p.slot === null);
+    if (piece === undefined) throw new Error('놓을 낱개가 없다');
+    await expectPieceAtLogic(page, piece.id, piece.home.x, piece.home.y); // 앞의 묶기 움직임이 끝난 뒤 잡는다
+    const to = slotXY(free);
+    await dragTo(page, (await pieceAt(page, piece.id)) as [number, number], await clientOf(page, to.x, to.y));
+    await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === piece.id)?.slot ?? 'gone').not.toBeNull(); // 칸에 들어가거나(묶여서) 사라짐
+  }
+  await expect.poll(async () => (await state(page)).phase).toBe('ask');
+}
+
+const crossOf = async (page: Page) => (await state(page)).problem as unknown as { a: number; b: number; sum: number; tensChoices: number[]; onesChoices: number[] };
+
+test('math.b2.s3 10 넘어가기 정답 경로: 틀에 이어 놓아 막대로 묶기 → 막대·낱개 카드 → 깨끗한 풀이 → 설명 화면 → 이해했어요 → PIN → 지도에서 완료', async ({ page, playwright, app }, info) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCross(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, CROSS);
+  const p = await crossOf(page);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('합쳐 볼까?');
+  const start = (await state(page)).pieces;
+  expect(start.filter((x) => x.kind === 'rod')).toHaveLength(Math.floor(p.a / 10));
+  expect(start.filter((x) => x.fixed && x.kind === 'unit')).toHaveLength(p.a % 10);
+  expect(start.filter((x) => !x.fixed)).toHaveLength(p.b);
+  await crossAll(page);
+  const s = await state(page);
+  expect(s.pieces.filter((x) => x.kind === 'rod')).toHaveLength(Math.floor(p.sum / 10));
+  expect(s.pieces.filter((x) => x.kind === 'unit')).toHaveLength(p.sum % 10);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('막대가 몇 개, 낱개가 몇 개일까?');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(6);
+  await page.screenshot({ path: info.outputPath('cross-ask.png') });
+  await solveBundle(page, Math.floor(p.sum / 10), p.sum % 10);
+  await expect(page.locator('[data-screen="step"][data-explain="true"]')).toBeVisible({ timeout: 20_000 });
+  expect((await progressOf(api, id))[CROSS]).toEqual(expect.objectContaining({ state: 'awaitingConfirm', cleanKeys: [`add:${p.a}+${p.b}`] }));
+  await page.locator('[data-testid="understood"]').click();
+  await expect(page.locator('.pin-pad')).toBeVisible();
+  await typePin(page, PIN);
+  await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(`.dot[data-step="${CROSS}"]`)).toHaveAttribute('data-state', 'complete');
+  expect((await progressOf(api, id))[CROSS]?.state).toBe('complete');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b2.s3 설명 화면에서 PIN 패드를 닫으면 미완료(awaitingConfirm)로 남는다', async ({ page, playwright, app }) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCross(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, CROSS);
+  const p = await crossOf(page);
+  await crossAll(page);
+  await solveBundle(page, Math.floor(p.sum / 10), p.sum % 10);
+  await expect(page.locator('[data-screen="step"][data-explain="true"]')).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-testid="understood"]').click();
+  await expect(page.locator('.pin-pad')).toBeVisible();
+  await page.locator('.pin-pad [data-key="close"]').click();
+  await expect(page.locator('.pin-pad')).toHaveCount(0);
+  await expect(page.locator('[data-screen="step"][data-explain="true"]')).toBeVisible();
+  expect((await progressOf(api, id))[CROSS]?.state).toBe('awaitingConfirm');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b2.s3 10 넘어가기 오답 경로: 막대를 바꿔 고르면 X 표시 없이 막대부터 같이 세기 → 다시 고르기, 깨끗한 풀이로 세지 않는다', async ({ page, playwright, app }) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCross(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, CROSS);
+  const p = await crossOf(page);
+  const tens = Math.floor(p.sum / 10);
+  await crossAll(page);
+  await solveBundle(page, p.tensChoices.find((c) => c !== tens) as number, p.sum % 10);
+  await expect.poll(async () => (await state(page)).phase).toBe('helping');
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('같이 세어 볼까?');
+  await noWrongMark(page);
+  await expect.poll(async () => (await state(page)).phase, { timeout: 25_000 }).toBe('ask'); // 막대·낱개를 하나씩 강조하며 센 뒤 다시 묻는다
+  await solveBundle(page, tens, p.sum % 10);
+  await expect.poll(() => outboxSize(page), { timeout: 20_000 }).toBe(0);
+  const progress = (await progressOf(api, id))[CROSS];
+  expect(progress?.cleanKeys ?? []).toEqual([]);
+  expect(progress?.state).not.toBe('complete');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});

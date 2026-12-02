@@ -16,6 +16,6 @@ describe('활동 ↔ 3D 뷰 등록', () => {
     }
   });
   test('뷰가 없는 활동은 오류', () => {
-    expect(() => makeView('cross-ten', 'drag')).toThrow(/뷰가 없는 활동: cross-ten/);
+    expect(() => makeView('to-equation', 'drag')).toThrow(/뷰가 없는 활동: to-equation/);
   });
 });

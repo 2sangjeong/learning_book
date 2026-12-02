@@ -4,6 +4,7 @@ import type { ActivityView } from '../contract.js';
 import { createBundleTenView } from './bundleTen.js';
 import { createCombineView } from './combine.js';
 import { createCountObjectsView } from './countObjects.js';
+import { createCrossTenView } from './crossTen.js';
 import { createPlaceValueBuildView } from './placeValueBuild.js';
 import { createTenFrameAddView } from './tenFrameAdd.js';
 import { createTenFrameFillView } from './tenFrameFill.js';
@@ -12,6 +13,7 @@ export const viewFactories: Partial<Record<ActivityType, (interaction: 'drag' | 
   'bundle-ten': createBundleTenView,
   combine: createCombineView,
   'count-objects': createCountObjectsView,
+  'cross-ten': createCrossTenView,
   'place-value-build': createPlaceValueBuildView,
   'ten-frame-add': createTenFrameAddView,
   'ten-frame-fill': createTenFrameFillView,
