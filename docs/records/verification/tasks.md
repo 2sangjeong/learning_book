@@ -45,3 +45,4 @@
 | 2026-12-02 | T15 | 4a46efb | Evaluator(다른 서브에이전트) | test:cov 470 passed, steps+tenFrameAdd chromium·webkit 46 passed | sim play b1.s4 seed 6(build)·8(picture) 정답·오답 경로 | check:site·check:empty-tests 통과 | 통과 |
 | 2026-12-02 | T16 | 7ccf925 | Evaluator(다른 서브에이전트) | test:cov 485 passed, steps.spec b2.s1 chromium·webkit 4/4 | sim play b2.s1 seed 3 정답·오답 경로, 전 단계 문장 읽기 렌더 확인(고유어 관형형 정상) | check:site·check:empty-tests 통과 | 통과 |
 | 2026-12-02 | T17 | a742240 | Evaluator(다른 서브에이전트) | test:cov 503 passed, crossTen 문제 공간 전수 시험 | sim play b2.s3 seed 3 both, steps.spec b2.s3·b1.s3 chromium·webkit 12/12(PIN 확인·취소 포함) | check:site·check:empty-tests 통과 | 통과 |
+| 2026-12-02 | T18 | 35aea3d | Evaluator(다른 서브에이전트) | test:cov 529 passed, 전체 playwright 92 passed(3엔진), 8단계 완주 E2E(K8) | sim play b2.s4 seed 3, 두 번째 이해했어요·어른 화면 재진입 시 PIN 재요구 E2E | check:site·check:empty-tests 통과 | 통과(수정 1회: 부모 토큰 재사용 제거) |
