@@ -25,3 +25,4 @@
 | 2026-12-02 | T2(Steps 1–6) | b0faee3 | Evaluator(다른 서브에이전트) | test:cov·check:site·check:empty-tests·build exit 0, probe.spec 7/7 | 스테이징 /api/health version=845ffe3, /probe.html·manifest·icons 200, CSP 확인 | check:site exit 0 | 통과(수정 1회 후 재검토 해소). 실기(Step 7~)는 아빠 대기 |
 | 2026-12-02 | T3 | 66e8864 | Evaluator(다른 서브에이전트) | test:cov 92 passed, korean/lines 커버리지 100%/88.6%+ | sim read 23/0/30 정상, read 100 RangeError exit 1 | check:site·check:empty-tests 통과 | 통과 |
 | 2026-12-02 | T4 | b2d18c9 | Evaluator(다른 서브에이전트) | test:cov 133 passed, K5 3.7s, branches 97.9% | sim gen b2.s2/b1.s3/b2.s4 각 5줄 §1.3 규칙 충족 | check:site·check:empty-tests 통과 | 통과 |
+| 2026-12-02 | T5 | f3b99d3 | Evaluator(다른 서브에이전트) | test:cov 170 passed, K12 픽스처 14종 거부 | bad-range → exit 1 + 경로, math.json → health contentVersion 2026-12-02.1, /api/content 8단계 | check:site·check:empty-tests 통과 | 통과 |
