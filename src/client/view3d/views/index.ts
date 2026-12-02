@@ -1,0 +1,16 @@
+// 활동 유형 → 3D 뷰. 로직의 activities와 같은 활동이 모두 여기에도 있어야 한다.
+import type { ActivityType } from '../../../logic/problem.js';
+import type { ActivityView } from '../contract.js';
+import { createCountObjectsView } from './countObjects.js';
+import { createTenFrameAddView } from './tenFrameAdd.js';
+
+export const viewFactories: Partial<Record<ActivityType, (interaction: 'drag' | 'tap') => ActivityView>> = {
+  'count-objects': createCountObjectsView,
+  'ten-frame-add': createTenFrameAddView,
+};
+
+export function makeView(type: ActivityType, interaction: 'drag' | 'tap'): ActivityView {
+  const factory = viewFactories[type];
+  if (factory === undefined) throw new Error(`뷰가 없는 활동: ${type}`);
+  return factory(interaction);
+}

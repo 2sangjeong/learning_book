@@ -1,0 +1,36 @@
+// 활동 reducer가 함께 쓰는 흐름 부품: 칸 점유, 효과 소비, 답 판정과 도움, 도움 뒤 다시 묻기.
+import type { Answer, Problem } from '../problem.js';
+import { judgeAnswer } from '../problem.js';
+import type { BaseState, Effect, PieceView } from './contract.js';
+
+export function occupiedBy(pieces: PieceView[], except?: string): Set<string> {
+  const s = new Set<string>();
+  for (const p of pieces) if (p.slot !== null && p.id !== except) s.add(p.slot);
+  return s;
+}
+
+/** effectsConsumed: feedback이면 done으로, 아니면 쌓인 효과를 비운다. 비울 것이 없으면 같은 state 객체. */
+export function consumeEffects<S extends BaseState>(state: S): S {
+  if (state.phase === 'feedback') return { ...state, phase: 'done', effects: [] };
+  return state.effects.length === 0 ? state : { ...state, effects: [] };
+}
+
+/** ask에서만 판정한다. 맞으면 feedback(+right 효과), 틀리면 helping(+help 효과, helpUsed). */
+export function judge<S extends BaseState<Problem>>(state: S, value: Answer, flow: { right: Effect[]; help: Effect[] }): S {
+  if (state.phase !== 'ask') return state;
+  if (judgeAnswer(state.problem, value)) {
+    return {
+      ...state,
+      phase: 'feedback',
+      result: { correct: true, clean: !state.helpUsed },
+      effects: [...state.effects, ...flow.right],
+    };
+  }
+  return { ...state, phase: 'helping', helpUsed: true, effects: [...state.effects, ...flow.help] };
+}
+
+/** helpDone: 같이 세기가 끝나면 다시 ask로 돌아가 묻는다. */
+export function resumeAsk<S extends BaseState>(state: S, ask: Effect): S {
+  if (state.phase !== 'helping') return state;
+  return { ...state, phase: 'ask', effects: [...state.effects, ask] };
+}

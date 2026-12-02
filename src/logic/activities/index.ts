@@ -1,5 +1,6 @@
 import type { ActivityType } from '../problem.js';
 import type { ActivityDef } from './contract.js';
+import { countObjects } from './countObjects.js';
 import { tenFrameAdd } from './tenFrameAdd.js';
 
 export type * from './contract.js';
@@ -8,5 +9,6 @@ export { createFrame, isFull } from './frame.js';
 
 /** 구현된 활동만 들어 있다(T12~T18이 나머지를 추가). */
 export const activities: Partial<Record<ActivityType, ActivityDef>> = {
+  'count-objects': countObjects as unknown as ActivityDef,
   'ten-frame-add': tenFrameAdd as unknown as ActivityDef,
 };

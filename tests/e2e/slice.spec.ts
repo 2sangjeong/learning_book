@@ -1,11 +1,7 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { type APIRequestContext, type Browser, devices, expect, type Page, test as base } from '@playwright/test';
 import { clientOf, dragNextLooseIntoFrame, expectPieceAtLogic, slotXY, state, typePin } from './helpers.js';
 import { firstLanIPv4 } from './lan.js';
+import { type App, startApp } from './server.js';
 
 // 세로 조각 통합 시험(T11). 다른 시험 파일과 서버·DB를 나누지 않으면 PIN 잠금과 진도가 섞이므로,
 // 이 파일은 시험마다 자기 서버를 새 데이터 폴더로 띄운다(순서와 반복에 영향받지 않게). 실제 포인터 끌기로 푼다.
@@ -13,52 +9,15 @@ const PIN = '1234';
 const STEP = 'math.b2.s2';
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
-interface App {
-  origin: string;
-  host: string;
-}
-
-async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const s = createServer();
-    s.once('error', reject);
-    s.listen(0, '0.0.0.0', () => {
-      const { port } = s.address() as { port: number };
-      s.close(() => resolve(port));
-    });
-  });
-}
-
 const test = base.extend<{ app: App }>({
   app: [
     async ({}, use, testInfo) => {
       const insecure = testInfo.project.name === 'insecure';
       const lan = insecure ? firstLanIPv4() : null;
       if (insecure && lan === null) throw new Error('루프백이 아닌 IPv4 주소가 없어 비보안 출처 시험을 할 수 없다');
-      const host = lan ?? '127.0.0.1';
-      const port = await freePort();
-      const dataDir = mkdtempSync(join(tmpdir(), 'mb-slice-'));
-      let log = '';
-      const child: ChildProcess = spawn(process.execPath, ['dist/server/main.js'], {
-        env: { ...process.env, PORT: String(port), STAGE: 'staging', APP_VERSION: 'e2e', DATA_DIR: dataDir, CONTENT_FILE: 'content/math.slice.json' },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      child.stdout?.on('data', (d: Buffer) => (log += d.toString()));
-      child.stderr?.on('data', (d: Buffer) => (log += d.toString()));
-      const origin = `http://${host}:${port}`;
-      const deadline = Date.now() + 20_000;
-      for (;;) {
-        try {
-          if ((await fetch(`${origin}/api/health`)).ok) break;
-        } catch {
-          // 아직 안 떴다
-        }
-        if (Date.now() > deadline || child.exitCode !== null) throw new Error(`시험 서버가 뜨지 않았다: ${log.slice(0, 300)}`);
-        await new Promise((r) => setTimeout(r, 200));
-      }
-      await use({ origin, host });
-      child.kill('SIGTERM');
-      rmSync(dataDir, { recursive: true, force: true });
+      const { app, stop } = await startApp('content/math.slice.json', lan);
+      await use(app);
+      stop();
     },
     { scope: 'test' },
   ],

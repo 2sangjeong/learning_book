@@ -1,9 +1,9 @@
 // ten-frame-add (math.b2.s2): 10칸 틀에 a개가 채워져 있고, 낱개 b개를 끌어 10을 만든 뒤 합을 묻는다.
 import { readNumber } from '../korean.js';
-import type { Problem } from '../problem.js';
-import { judgeAnswer } from '../problem.js';
+import type { Answer, Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, Phase, PieceView, SlotView, Vec2 } from './contract.js';
 import { createFrame, isFull } from './frame.js';
+import { consumeEffects, judge, occupiedBy, resumeAsk } from './flow.js';
 import { snapTarget } from './snap.js';
 
 type AddProblem = Extract<Problem, { kind: 'add' }>;
@@ -52,12 +52,6 @@ function init(problem: Problem, opts: { interaction: 'drag' | 'tap'; explain?: b
     pieces: [...fixed, ...loose],
     rods: 0,
   };
-}
-
-function occupiedBy(pieces: PieceView[], except?: string): Set<string> {
-  const s = new Set<string>();
-  for (const p of pieces) if (p.slot !== null && p.id !== except) s.add(p.slot);
-  return s;
 }
 
 function drop(state: TenFrameAddState, pieceId: string, at: Vec2): TenFrameAddState {
@@ -111,23 +105,12 @@ function countTogether(state: TenFrameAddState): Effect {
   return { t: 'countTogether', spoken, highlight };
 }
 
-function answer(state: TenFrameAddState, value: Parameters<typeof judgeAnswer>[1]): TenFrameAddState {
-  if (state.phase !== 'ask') return state;
+function answer(state: TenFrameAddState, value: Answer): TenFrameAddState {
   const vars = varsOf(state.problem);
-  if (judgeAnswer(state.problem, value)) {
-    return {
-      ...state,
-      phase: 'feedback',
-      result: { correct: true, clean: !state.helpUsed },
-      effects: [...state.effects, { t: 'showEquation', line: 'equation', vars }],
-    };
-  }
-  return {
-    ...state,
-    phase: 'helping',
-    helpUsed: true,
-    effects: [...state.effects, { t: 'say', line: 'help', vars }, countTogether(state)],
-  };
+  return judge(state, value, {
+    right: [{ t: 'showEquation', line: 'equation', vars }],
+    help: [{ t: 'say', line: 'help', vars }, countTogether(state)],
+  });
 }
 
 function reduce(state: TenFrameAddState, action: Action): TenFrameAddState {
@@ -137,15 +120,9 @@ function reduce(state: TenFrameAddState, action: Action): TenFrameAddState {
     case 'answer':
       return answer(state, action.value);
     case 'helpDone':
-      if (state.phase !== 'helping') return state;
-      return {
-        ...state,
-        phase: 'ask',
-        effects: [...state.effects, { t: 'say', line: 'ask', vars: varsOf(state.problem) }],
-      };
+      return resumeAsk(state, { t: 'say', line: 'ask', vars: varsOf(state.problem) });
     case 'effectsConsumed':
-      if (state.phase === 'feedback') return { ...state, phase: 'done', effects: [] };
-      return state.effects.length === 0 ? state : { ...state, effects: [] };
+      return consumeEffects(state);
     default: // tap, submit: 이 활동은 쓰지 않는다
       return state;
   }

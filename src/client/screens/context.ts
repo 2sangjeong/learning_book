@@ -1,5 +1,6 @@
 import type { ContentDoc } from '../../content/types.js';
 import type { Device } from '../../logic/events.js';
+import type { ActivityType } from '../../logic/problem.js';
 import type { Api, ProfileInfo } from '../api.js';
 import type { AuthGate } from '../authGate.js';
 import type { Debug } from '../debug.js';
@@ -28,7 +29,7 @@ export interface Ctx {
   device: Device;
   gate: AuthGate;
   debug: Debug;
-  makeView(): ActivityView;
+  makeView(type: ActivityType, interaction: 'drag' | 'tap'): ActivityView;
   /** 아이를 고르는 첫 터치 안에서 부른다: 음성을 만들고 오디오를 연다. */
   unlockSpeaker(profile: ProfileInfo): Speaker;
   speakerFor(profile: ProfileInfo): Speaker;

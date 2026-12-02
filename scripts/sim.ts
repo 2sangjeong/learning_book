@@ -1,7 +1,7 @@
 // 개발용 시뮬레이터. 사용: npx tsx scripts/sim.ts read <0..99> | gen <stepId> --seed N --count K | play <stepId> --seed N [--path correct|wrong|both] | progress [--content F] [--solves "stepId:problemKey,..."] [--interaction drag|tap]
 import { readNumber } from '../src/logic/korean.js';
 import { createGenerator } from '../src/logic/generators/index.js';
-import { problemKey, type Problem } from '../src/logic/problem.js';
+import { problemKey, type Answer, type Problem } from '../src/logic/problem.js';
 import { createRng } from '../src/logic/rng.js';
 import { activities, type Action, type BaseState } from '../src/logic/activities/index.js';
 import { loadContentFile } from '../src/content/loader.js';
@@ -47,7 +47,23 @@ function fmtEffects(s: BaseState): string {
   return s.effects.length === 0 ? '-' : s.effects.map((e) => JSON.stringify(e)).join(' ');
 }
 
-// 정답 경로: 낱개를 빈 칸에 끌어 놓고 정답을 고른다. 오답 경로: 먼저 틀린 선택지를 고르고, 같이 세기 뒤 정답을 고른다.
+/** 정답(또는 일부러 틀린 답). add·count는 숫자, compare는 쪽. 아직 지원하지 않는 문제 종류는 null. */
+function answerOf(p: Problem, wrong: boolean): Answer | null {
+  switch (p.kind) {
+    case 'add':
+      return wrong ? (p.choices.find((c) => c !== p.sum) ?? p.sum + 1) : p.sum;
+    case 'count':
+      return wrong ? (p.choices.find((c) => c !== p.n) ?? p.n + 1) : p.n;
+    case 'compare': {
+      const right = p.left > p.right ? 'left' : 'right';
+      return wrong ? (right === 'left' ? 'right' : 'left') : right;
+    }
+    default:
+      return null;
+  }
+}
+
+// 정답 경로: 낱개를 빈 칸에 끌어 놓고(비교는 바로) 정답을 고른다. 오답 경로: 먼저 틀린 답을 고르고, 같이 세기 뒤 정답을 고른다.
 function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean): void {
   const def = activities[step.activity];
   if (def === undefined) {
@@ -72,15 +88,17 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
     if (piece === undefined || slot === undefined) break;
     step1({ t: 'drop', pieceId: piece.id, at: slot.center });
   }
-  if (problem.kind !== 'add' || s.phase !== 'ask') {
-    console.error('이 활동의 자동 진행은 아직 add 문제의 ask까지만 지원한다');
+  const right = answerOf(problem, false);
+  const bad = answerOf(problem, true);
+  if (right === null || bad === null || s.phase !== 'ask') {
+    console.error(`이 활동의 자동 진행은 ${problem.kind} 문제를 아직 지원하지 않는다`);
     process.exit(1);
   }
   if (wrong) {
-    step1({ t: 'answer', value: problem.choices.find((c) => c !== problem.sum) ?? problem.sum + 1 });
+    step1({ t: 'answer', value: bad });
     step1({ t: 'helpDone' });
   }
-  step1({ t: 'answer', value: problem.sum });
+  step1({ t: 'answer', value: right });
   step1({ t: 'effectsConsumed' });
   console.log(`result clean=${String(s.result?.clean)}`);
 }

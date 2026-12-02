@@ -11,10 +11,11 @@ export const FRAME_ROWS = 2;
 export const FRAME_SIZE = FRAME_COLS * FRAME_ROWS;
 export const FRAME_ZONE = 'frame';
 
-export function createFrame(prefix: string, origin: Vec2): SlotView[] {
+/** cols를 FRAME_SIZE로 하면 한 줄 10칸이 된다(count-objects). 기본은 2줄 × 5칸. */
+export function createFrame(prefix: string, origin: Vec2, cols = FRAME_COLS): SlotView[] {
   return Array.from({ length: FRAME_SIZE }, (_, i) => ({
     id: `${prefix}${i}`,
-    center: { x: origin.x + (i % FRAME_COLS), y: origin.y + Math.floor(i / FRAME_COLS) },
+    center: { x: origin.x + (i % cols), y: origin.y + Math.floor(i / cols) },
     zone: FRAME_ZONE,
   }));
 }

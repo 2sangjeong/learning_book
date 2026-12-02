@@ -107,7 +107,7 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
     ),
   );
 
-  const view = ctx.makeView();
+  const view = ctx.makeView(step.activity, profile.settings.interaction);
   // WebGL을 못 쓰는 기기에서도 화면 전체가 멈추지 않게 한다: 무대만 안내 문구로 바꾼다.
   const canvas = h('canvas', { class: 'stage-canvas', attrs: { 'data-testid': 'stage-canvas', role: 'img', 'aria-label': '블록 놀이판' } });
   stageEl.append(canvas);
