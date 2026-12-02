@@ -23,7 +23,6 @@ case "$kind" in code|content) ;; *) echo "promote.sh: --kind 는 code 또는 con
 [ "$dry" = 1 ] && export DRY_RUN=1
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_keys HOME_SERVER_HOST STAGING_PORT
-stage_vars prod
 
 staged="$(read_state staging cur)"
 if [ "$sha" != "$staged" ]; then
@@ -34,6 +33,7 @@ if ! remote "test -d $REMOTE_DIR/releases/$sha"; then
   echo "promote.sh: 릴리스 폴더가 없습니다: $sha" >&2
   exit 1
 fi
+stage_vars prod # 운영 포트(APP_PORT)는 sha 검사를 통과한 뒤에야 필요하다
 
 prev="$(read_state prod cur)"
 prev_content="$(current_content prod)"
@@ -47,7 +47,7 @@ if remote_up prod "$sha" full && wait_health prod "$sha"; then
   if [ -n "$prev" ] && [ "$prev" != "$sha" ]; then write_state prod prev "$prev"; fi
   write_state prod cur "$sha"
   log_promote_row "$sha" prod "$kind" "$approver" ok
-  echo "운영 반영 완료: prod $sha (승인 $approver)"
+  if [ "$dry" = 1 ]; then echo "[dry-run] 끝: 아무것도 실행하지 않았습니다"; else echo "운영 반영 완료: prod $sha (승인 $approver)"; fi
 else
   echo "promote.sh: health 확인 실패." >&2
   if [ -z "$prev" ]; then

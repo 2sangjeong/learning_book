@@ -11,3 +11,4 @@
 | 2026-12-02 12:30 | staging | deploy | 845ffe3 | ok |
 | 2026-12-02 16:01 | staging | deploy | 5a1aaad | ok(slice) |
 | 2026-12-02 16:23 | staging | deploy | 324a296 | ok(slice) |
+| 2026-12-02 19:42 | staging | deploy | 2d49339 | 실패→복귀 |

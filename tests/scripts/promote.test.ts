@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 const PROMOTE = resolve('deploy/promote.sh');
 const ROLLBACK = resolve('deploy/rollback.sh');
 
-function setup(state: Record<string, string>, health: string) {
+function setup(state: Record<string, string>, health: string, appPort = '45680') {
   const dir = mkdtempSync(join(tmpdir(), 'promote-'));
   mkdirSync(join(dir, 'bin'));
   mkdirSync(join(dir, 'state'));
@@ -15,7 +15,7 @@ function setup(state: Record<string, string>, health: string) {
   chmodSync(join(dir, 'bin/ssh'), 0o755);
   for (const [k, v] of Object.entries(state)) writeFileSync(join(dir, 'state', k), v + '\n');
   writeFileSync(join(dir, 'health'), health);
-  writeFileSync(join(dir, 'env.site'), 'HOME_SERVER_HOST=fake-host-abc\nSTAGING_PORT=45679\nAPP_PORT=45680\n');
+  writeFileSync(join(dir, 'env.site'), 'HOME_SERVER_HOST=fake-host-abc\nSTAGING_PORT=45679\nAPP_PORT=' + appPort + '\n');
   const log = join(dir, 'deploy-log.md');
   const run = (script: string, args: string[]) =>
     spawnSync('bash', [script, ...args], {
@@ -64,6 +64,28 @@ describe('promote.sh 인자 검사', () => {
     expect(r.stderr).toContain('abc1234');
     expect(t.read('state/prod.cur')).toBe('old0001\n');
     expect(t.log()).toBe('');
+  });
+});
+
+describe('운영 포트가 아직 없을 때', () => {
+  test('sha 검사(exit 3)는 APP_PORT 없이도 먼저 거절한다', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, 'abc1234', '');
+    expect(t.run(PROMOTE, ['--sha', 'zzz9999', '--approved-by', '아빠']).status).toBe(3);
+  });
+  test('sha가 맞아도 실제 실행은 APP_PORT가 비면 운영을 건드리지 않고 멈춘다', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, 'abc1234', '');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('APP_PORT');
+    expect(t.read('calls.log')).not.toContain('docker compose');
+    expect(t.read('stdin.log')).not.toContain('mathbook-prod');
+  });
+  test('--dry-run은 APP_PORT가 비어도 자리표시자로 명령을 보여 준다', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, 'abc1234', '');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠', '--dry-run']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('PORT=<APP_PORT>');
+    expect(r.stdout).toContain('아무것도 실행하지 않았습니다');
   });
 });
 

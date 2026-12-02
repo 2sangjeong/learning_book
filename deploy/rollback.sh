@@ -33,7 +33,7 @@ if remote_up "$stage" "$prev" "$content" && wait_health "$stage" "$prev"; then
   write_state "$stage" cur "$prev"
   [ -n "$cur" ] && write_state "$stage" prev "$cur"
   log_row "$stage" rollback "$prev" ok
-  echo "되돌리기 완료: $stage $prev"
+  if [ "$dry" = 1 ]; then echo "[dry-run] 끝: 아무것도 실행하지 않았습니다"; else echo "되돌리기 완료: $stage $prev"; fi
 else
   echo "rollback.sh: health 확인 실패" >&2
   [ -n "$cur" ] && { remote_up "$stage" "$cur" "$content" || true; }
