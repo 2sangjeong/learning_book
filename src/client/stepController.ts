@@ -80,20 +80,23 @@ export function createStepController(deps: StepControllerDeps): StepController {
     ui.onState?.(state);
   };
 
-  const say = (lineKey: string, vars: Record<string, number>): void => {
+  /** 말풍선을 바꾸고 읽기를 줄 세운다(앞 말을 끊지 않는다). 읽기가 끝나면 resolve한다. */
+  const say = (lineKey: string, vars: Record<string, number>): Promise<void> => {
     const frags = step.lines[lineKey];
-    if (frags === undefined) return;
+    if (frags === undefined) return Promise.resolve();
     const rendered = renderLine(frags, vars);
     ui.setLine?.(rendered);
-    void speaker.say(rendered);
+    return speaker.say(rendered);
   };
 
-  async function playEffect(e: Effect): Promise<void> {
+  /** 다음 효과도 말이면 이 말이 끝날 때까지 기다려 순서대로 읽는다. 아니면 기다리지 않는다(그림 재생과 함께 흐른다). */
+  async function playEffect(e: Effect, next?: Effect): Promise<void> {
     if (e.t === 'say') {
-      say(e.line, e.vars);
+      const spoken = say(e.line, e.vars);
+      if (next?.t === 'say') await spoken;
       return;
     }
-    if (e.t === 'showEquation') say(e.line, e.vars);
+    if (e.t === 'showEquation') void say(e.line, e.vars);
     if (e.t === 'countTogether') void speaker.say({ display: '', speech: e.spoken.join(', '), voices: [] });
     try {
       await view.play(e);
@@ -147,7 +150,8 @@ export function createStepController(deps: StepControllerDeps): StepController {
     for (;;) {
       if (g !== gen) return;
       if (played < state.effects.length) {
-        await playEffect(state.effects[played++] as Effect);
+        await playEffect(state.effects[played] as Effect, state.effects[played + 1]);
+        played += 1;
         continue;
       }
       if (state.effects.length > 0 || state.phase === 'feedback') {
@@ -177,6 +181,10 @@ export function createStepController(deps: StepControllerDeps): StepController {
     if (a.t === 'drop') {
       const snapped = next.effects.slice(before.effects.length).some((e) => e.t === 'snap' && e.pieceId === a.pieceId);
       emit('drag_drop', { pieceId: a.pieceId, x: a.at.x, y: a.at.y, snapped });
+    } else if (a.t === 'tap') {
+      // 누르기로 낱개를 줄에 보낸 것도 놓은 것으로 남긴다(좌표 없음)
+      const onSlot = next.effects.slice(before.effects.length).some((e) => e.t === 'snap' && e.pieceId === a.pieceId);
+      emit('drag_drop', { pieceId: a.pieceId, onSlot, via: 'tap' });
     } else if (a.t === 'answer') {
       emit('answer', {
         value: a.value,

@@ -165,6 +165,7 @@ test('math.b1.s1 비교 오답 경로: 틀린 더미 → X 표시 없이 두 더
   const { problem } = await state(page);
   await expect(page.locator('[data-testid="bubble"]')).toContainText('어느 쪽이 더 많을까?');
   expect((await state(page)).pieces).toHaveLength((problem.left as number) + (problem.right as number));
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(0); // 더미를 눌러 답한다(카드 없음)
   const rightSide = (problem.left as number) > (problem.right as number) ? 'left' : 'right';
   await tapPile(page, rightSide === 'left' ? 'right' : 'left');
   await expect.poll(async () => (await state(page)).phase).toBe('helping');

@@ -84,3 +84,28 @@ test('speaker: 말할 글자가 없으면 아무것도 하지 않는다', async 
   await sp.say(line('  '));
   expect(s.spoken).toHaveLength(0);
 });
+
+test('speaker: 연달아 say해도 앞 말을 끊지 않고 순서대로 줄을 서며, cancel은 그때만 부른다', async () => {
+  const s = setup([voice('ko-KR', true)], 'never');
+  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
+  const order: string[] = [];
+  const a = sp.say(line('여덟')).then(() => order.push('a'));
+  const b = sp.say(line('모두 몇 개일까?')).then(() => order.push('b'));
+  expect(s.spoken.map((u) => u.text)).toEqual(['여덟', '모두 몇 개일까?']);
+  expect((s.synth.cancel as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0); // 앞 말을 끊지 않는다
+  s.spoken[0]!.onend?.();
+  await a;
+  expect(order).toEqual(['a']); // 첫 말이 끝났을 때 두 번째는 아직 진행 중
+  sp.cancel();
+  await b;
+  expect(order).toEqual(['a', 'b']);
+  expect((s.synth.cancel as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
+});
+
+test('speaker: cancel은 대기 중인 모든 say를 끝낸다', async () => {
+  const s = setup([voice('ko-KR', true)], 'never');
+  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
+  const all = Promise.all([sp.say(line('하나')), sp.say(line('둘')), sp.say(line('셋'))]);
+  sp.cancel();
+  await expect(all).resolves.toEqual([undefined, undefined, undefined]);
+});
