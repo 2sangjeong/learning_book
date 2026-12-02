@@ -2,6 +2,7 @@ import type { ActivityType } from '../problem.js';
 import type { ActivityDef } from './contract.js';
 import { bundleTen } from './bundleTen.js';
 import { countObjects } from './countObjects.js';
+import { placeValueBuild } from './placeValueBuild.js';
 import { tenFrameAdd } from './tenFrameAdd.js';
 import { tenFrameFill } from './tenFrameFill.js';
 
@@ -13,6 +14,7 @@ export { createFrame, isFull } from './frame.js';
 export const activities: Partial<Record<ActivityType, ActivityDef>> = {
   'bundle-ten': bundleTen as unknown as ActivityDef,
   'count-objects': countObjects as unknown as ActivityDef,
+  'place-value-build': placeValueBuild as unknown as ActivityDef,
   'ten-frame-add': tenFrameAdd as unknown as ActivityDef,
   'ten-frame-fill': tenFrameFill as unknown as ActivityDef,
 };

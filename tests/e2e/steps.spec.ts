@@ -6,6 +6,7 @@ import { makeQuickContent } from '../../scripts/make-quick-content.js';
 import { loadContentFile } from '../../src/content/loader.js';
 import { REAL_CONTENT } from '../fixtures/paths.js';
 import { clientOf, dragTo, expectPieceAtLogic, pieceAt, slotXY, state, typePin } from './helpers.js';
+import { layout } from '../../src/logic/activities/placeValueBuild.js';
 import { type App, startApp } from './server.js';
 
 // 8단계 활동의 실제 화면 시험(T12~). 시험마다 자기 서버를 띄운다. 내용은 실제 content/math.json에서
@@ -14,6 +15,7 @@ const PIN = '1234';
 const COUNT = 'math.b1.s1';
 const FILL = 'math.b1.s2';
 const BUNDLE = 'math.b1.s3';
+const PLACE = 'math.b1.s4';
 
 let quickFile = '';
 let tmpDir = '';
@@ -72,7 +74,7 @@ async function openStep(page: Page, origin: string, id: string, step = COUNT): P
 }
 
 /** 문제 종류는 난수로 정해지므로, 원하는 종류가 나올 때까지 "다른 문제"를 누른다. */
-async function skipTo(page: Page, kind: 'count' | 'compare'): Promise<void> {
+async function skipTo(page: Page, kind: 'count' | 'compare' | 'build' | 'picture'): Promise<void> {
   for (let i = 0; i < 60 && (await state(page)).problem.kind !== kind; i++) {
     await page.locator('[data-testid="skip"]').click();
     await page.waitForTimeout(150);
@@ -381,6 +383,209 @@ test('math.b1.s3 묶기 오답 경로: 막대·낱개를 바꿔 고르면 X 표�
   expect(progress?.cleanKeys ?? []).toEqual([]);
   expect(progress?.state).not.toBe('complete');
   expect(progress?.state).not.toBe('awaitingConfirm');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+/** 앞 단계를 깨끗하게 한 번씩 풀고(3단계는 부모 확인까지) 4단계를 연다. */
+async function unlockPlace(api: APIRequestContext, id: string): Promise<void> {
+  const solve = (stepId: string, problemKey: string, value: number) => ({ eventId: 'e2e-unlock-' + stepId, ts: new Date().toISOString(), device: 'other', stepId, type: 'answer', value, correct: true, helpShown: false, problemKey, msSinceProblemStart: 1000 });
+  const res = await api.post(`/api/profiles/${id}/events`, { data: [solve(COUNT, 'count:7', 7), solve(FILL, 'fill:3', 7), solve(BUNDLE, 'bundle:23', 7)] });
+  expect(res.status()).toBe(200);
+  expect((await progressOf(api, id))[BUNDLE]?.state).toBe('awaitingConfirm');
+  const verify = await api.post('/api/pin/verify', { data: { pin: PIN } });
+  const { token } = await verify.json();
+  expect((await api.post(`/api/profiles/${id}/steps/${BUNDLE}/confirm`, { headers: { 'x-parent-token': token } })).status()).toBe(200);
+  expect((await progressOf(api, id))[PLACE]?.state).toBe('open');
+}
+
+/** 공급대의 막대 또는 낱개를 하나 집어 매트 칸(로직 좌표)으로 끌어 놓는다. 놓인 조각의 id를 돌려준다. */
+async function putOnMat(page: Page, kind: 'rod' | 'unit', to: { x: number; y: number }): Promise<string> {
+  const piece = (await state(page)).pieces.find((p) => p.kind === kind && p.slot === null && !p.fixed);
+  if (piece === undefined) throw new Error('공급대에 조각이 없다: ' + kind);
+  await expectPieceAtLogic(page, piece.id, piece.home.x, piece.home.y); // 앞의 움직임이 끝난 뒤 잡는다
+  const from = (await pieceAt(page, piece.id)) as [number, number];
+  await dragTo(page, from, await clientOf(page, to.x, to.y));
+  await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === piece.id)?.slot ?? null).not.toBeNull();
+  return piece.id;
+}
+
+/** 막대 rods개·낱개 ones개를 매트의 앞 칸부터 차례로 놓는다. */
+async function buildOnMat(page: Page, rods: number, ones: number, from = { rods: 0, ones: 0 }): Promise<void> {
+  for (let i = from.rods; i < rods; i++) await putOnMat(page, 'rod', layout.rodCenter(i));
+  for (let i = from.ones; i < ones; i++) await putOnMat(page, 'unit', layout.unitCenter(i));
+}
+
+const placeOf = async (page: Page) => (await state(page)).problem as unknown as { n: number };
+const submitButton = (page: Page) => page.locator('[data-testid="submit"]');
+
+test('math.b1.s4 만들기 정답 경로: 막대와 낱개를 끌어 놓고 다 했어요 → 깨끗한 풀이로 기록되고 단계 완료', async ({ page, playwright, app }, info) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockPlace(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, PLACE);
+  await skipTo(page, 'build');
+  const { n } = await placeOf(page);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText(`막대와 낱개로 ${n}개를 만들어 볼까?`);
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(0); // 만들기는 카드로 묻지 않는다
+  await expect(submitButton(page)).toBeVisible();
+  await buildOnMat(page, Math.floor(n / 10), n % 10);
+  const s = await state(page);
+  expect(s.pieces.filter((p) => p.kind === 'rod' && p.slot !== null)).toHaveLength(Math.floor(n / 10));
+  expect(s.pieces.filter((p) => p.kind === 'unit' && p.slot !== null)).toHaveLength(n % 10);
+  expect(s.pieces.filter((p) => p.slot === null)).toHaveLength(2); // 공급대는 늘 하나씩
+  await page.screenshot({ path: info.outputPath('place-build.png') });
+  await submitButton(page).click();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
+  expect((await progressOf(api, id))[PLACE]).toEqual(expect.objectContaining({ state: 'complete', cleanKeys: [`build:${n}`] }));
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b1.s4 만들기: 매트 밖에 놓으면 공급대로 돌아가 조각이 사라지고, 칸 밖·종류가 다른 칸에 놓은 공급대 조각은 제자리', async ({ page, playwright, app }) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockPlace(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, PLACE);
+  await skipTo(page, 'build');
+  const placedId = await putOnMat(page, 'unit', layout.unitCenter(0));
+  expect((await state(page)).pieces.filter((p) => p.kind === 'unit')).toHaveLength(2); // 놓은 것 + 새 공급대 낱개
+  const outside = { x: 12, y: 0 }; // 칸이 없는 바깥
+  const from = (await pieceAt(page, placedId)) as [number, number];
+  await dragTo(page, from, await clientOf(page, outside.x, outside.y));
+  await expect.poll(async () => (await state(page)).pieces.some((p) => p.id === placedId)).toBe(false);
+  await expect.poll(async () => (await pieceAt(page, placedId))).toBeNull(); // 화면에서도 돌아가 사라진다
+  const s = await state(page);
+  expect(s.pieces.filter((p) => p.kind === 'unit')).toHaveLength(1);
+  expect(s.pieces.filter((p) => p.kind === 'unit')[0]?.slot).toBeNull();
+  // 막대를 낱개 칸에 놓으면 받아주지 않는다
+  const rod = s.pieces.find((p) => p.kind === 'rod') as { id: string; home: { x: number; y: number } };
+  await expectPieceAtLogic(page, rod.id, rod.home.x, rod.home.y);
+  await dragTo(page, (await pieceAt(page, rod.id)) as [number, number], await clientOf(page, layout.unitCenter(2).x, layout.unitCenter(2).y));
+  await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === rod.id)?.slot).toBeNull();
+  await expectPieceAtLogic(page, rod.id, rod.home.x, rod.home.y);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b1.s4 만들기: 합은 맞고 낱개가 10개 이상이면 틀림 없이 막대로 바꿔 주고, 그대로 다시 다 했어요를 누르면 깨끗한 정답', async ({ page, playwright, app }) => {
+  test.setTimeout(150_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockPlace(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, PLACE);
+  await skipTo(page, 'build');
+  const { n } = await placeOf(page);
+  const rods = Math.floor(n / 10);
+  const ones = n % 10;
+  await buildOnMat(page, rods - 1, ones + 10); // 막대 하나를 낱개 10개로 놓았다
+  await submitButton(page).click();
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('낱개가 10개가 되면 막대로 바꿔 볼까?');
+  await noWrongMark(page);
+  await expect.poll(async () => (await state(page)).pieces.filter((p) => p.kind === 'rod' && p.slot !== null).length).toBe(rods);
+  const s = await state(page);
+  expect(s.phase).toBe('manipulate');
+  expect(s.pieces.filter((p) => p.kind === 'unit' && p.slot !== null)).toHaveLength(ones);
+  await expect(submitButton(page)).toBeVisible();
+  await expect.poll(() => outboxSize(page)).toBe(0); // 판정이 아니므로 답으로 기록하지 않는다(문제 시작 기록은 이미 보냈다)
+  expect((await progressOf(api, id))[PLACE]?.cleanKeys ?? []).toEqual([]);
+  await expect(async () => {
+    // 막대로 바뀌는 움직임이 끝난 뒤 누른다
+    const p = await state(page);
+    expect(p.pieces.filter((x) => x.kind === 'rod' && x.slot !== null && x.fixed).length).toBe(1);
+  }).toPass();
+  await submitButton(page).click();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
+  expect((await progressOf(api, id))[PLACE]).toEqual(expect.objectContaining({ state: 'complete', cleanKeys: [`build:${n}`] }));
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b1.s4 만들기 오답 경로: 하나 모자라게 만들면 X 표시 없이 놓인 것을 같이 센 뒤 목표를 다시 말하고, 고쳐서 내도 깨끗한 풀이로 세지 않는다', async ({ page, playwright, app }) => {
+  test.setTimeout(150_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockPlace(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, PLACE);
+  await skipTo(page, 'build');
+  const { n } = await placeOf(page);
+  const rods = Math.floor(n / 10);
+  const ones = n % 10;
+  const missingUnit = ones > 0; // 낱개가 없는 수(10·20·30)는 막대를 하나 덜 놓는다
+  await buildOnMat(page, missingUnit ? rods : rods - 1, missingUnit ? ones - 1 : 0);
+  await submitButton(page).click();
+  await expect.poll(async () => (await state(page)).phase).toBe('helping');
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('같이 세어 볼까?');
+  await noWrongMark(page);
+  await expect(submitButton(page)).toBeHidden();
+  await expect.poll(async () => (await state(page)).phase, { timeout: 25_000 }).toBe('manipulate'); // 하나씩 강조하며 센 뒤 돌아온다
+  await expect(page.locator('[data-testid="bubble"]')).toContainText(`막대와 낱개로 ${n}개를 만들어 볼까?`);
+  await expect(submitButton(page)).toBeVisible();
+  if (missingUnit) await buildOnMat(page, rods, ones, { rods, ones: ones - 1 });
+  else await buildOnMat(page, rods, 0, { rods: rods - 1, ones: 0 });
+  await submitButton(page).click();
+  await expect.poll(() => outboxSize(page), { timeout: 20_000 }).toBe(0);
+  const progress = (await progressOf(api, id))[PLACE];
+  expect(progress?.cleanKeys ?? []).toEqual([]);
+  expect(progress?.state).not.toBe('complete');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+const dotsOf = (page: Page) => page.locator('[data-testid="picture"] g[data-piece]');
+
+test('math.b1.s4 그림 정답 경로: 평평한 막대·점 그림을 보고 숫자 카드를 고르면 깨끗한 풀이', async ({ page, playwright, app }, info) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockPlace(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, PLACE);
+  await skipTo(page, 'picture');
+  const { n } = await placeOf(page);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('그림에는 몇 개가 있을까?');
+  await expect(dotsOf(page)).toHaveCount(Math.floor(n / 10) + (n % 10));
+  await expect(page.locator('[data-testid="picture"] rect')).toHaveCount(Math.floor(n / 10)); // 막대 모양
+  await expect(page.locator('[data-testid="picture"] circle')).toHaveCount(n % 10); // 점
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
+  await expect(submitButton(page)).toBeHidden();
+  await page.screenshot({ path: info.outputPath('place-picture.png') });
+  await cardLabeled(page, n).click();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
+  expect((await progressOf(api, id))[PLACE]).toEqual(expect.objectContaining({ state: 'complete', cleanKeys: [`picture:${n}`] }));
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b1.s4 그림 오답 경로: 틀린 카드 → X 표시 없이 그림을 하나씩 강조하며 같이 세기 → 다시 고르기, 깨끗한 풀이로 세지 않는다', async ({ page, playwright, app }) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockPlace(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, PLACE);
+  await skipTo(page, 'picture');
+  const { n } = await placeOf(page);
+  const labels = await page.locator('[data-testid="cards"] .card').allTextContents();
+  const wrong = labels.find((l) => l !== String(n)) as string;
+  await page.locator('[data-testid="cards"] .card').filter({ hasText: new RegExp(`^${wrong}$`) }).click();
+  await expect.poll(async () => (await state(page)).phase).toBe('helping');
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('같이 세어 볼까?');
+  await noWrongMark(page);
+  await expect(dotsOf(page)).toHaveCount(Math.floor(n / 10) + (n % 10)); // 그림은 그대로
+  await expect.poll(async () => (await state(page)).phase, { timeout: 25_000 }).toBe('ask');
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('모두 몇 개일까?');
+  await cardLabeled(page, n).click();
+  await expect.poll(() => outboxSize(page), { timeout: 20_000 }).toBe(0);
+  const progress = (await progressOf(api, id))[PLACE];
+  expect(progress?.cleanKeys ?? []).toEqual([]);
+  expect(progress?.state).not.toBe('complete');
   expect(errors).toEqual([]);
   await api.dispose();
 });

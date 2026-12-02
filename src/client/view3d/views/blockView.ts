@@ -1,14 +1,14 @@
 // 블록 활동 공통 3D 뷰(L10). 상태(PieceView·SlotView)를 그리고, 효과(Effect)를 순서대로 재생하고, 포인터 입력을 Action으로 바꾼다.
 // 활동마다 다른 것(화면 범위, 조작 방식, 더미 누르기)은 BlockViewConfig로 받는다.
 import type { Action, Effect, PieceView, SlotView, Vec2 } from '../../../logic/activities/contract.js';
-import { type BlockItem, type Blocks, createBlocks, PITCH } from '../blocks.js';
+import { type BlockItem, type Blocks, createBlocks, PITCH, ROD_LENGTH } from '../blocks.js';
 import type { ActivityView, Bounds, Stage } from '../contract.js';
 import { createDragTracker, type DragTracker } from '../drag.js';
 import { tween } from '../tween.js';
 
 export const MOVE_MS = 250;
 export const BUNDLE_MS = 400;
-const HIGHLIGHT_MS = 450;
+export const HIGHLIGHT_MS = 450;
 const EQUATION_MS = 600;
 const FALLBACK_SLACK_MS = 600; // 프레임이 멈춘 탭에서도 흐름이 막히지 않게 하는 여유
 const GRAB_RADIUS_CELLS = 0.75;
@@ -25,6 +25,7 @@ interface Disp {
   kind: 'unit' | 'rod';
   pos: Vec2;
   target: Vec2;
+  home: Vec2; // 공급대 같은 제 자리: 칸에서 쫓겨난 조각이 돌아갈 곳
   anim: { fn: (t: number) => Vec2; elapsed: number; dur: number; to: Vec2 } | null;
   fixed: boolean;
   hidden: boolean;
@@ -121,7 +122,7 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
     if (blocks === null) return false;
     const dragging = tracker?.active() ?? null;
     const advance = (d: Disp): void => {
-      if (d.id === dragging && d.kind === 'unit') return;
+      if (d.id === dragging) return;
       if (d.anim === null) return;
       d.anim.elapsed += dtMs;
       d.pos = d.anim.fn(d.anim.elapsed);
@@ -149,8 +150,10 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
     let best: string | null = null;
     let bestD = Infinity;
     for (const d of disp.values()) {
-      if (d.fixed || d.kind !== 'unit' || d.hidden) continue;
-      const dist = Math.hypot(at.x - d.pos.x, at.y - d.pos.y);
+      if (d.fixed || d.hidden) continue;
+      // 막대는 길이 어디를 잡아도 된다(가운데에서 막대 반 길이까지는 거리 0)
+      const along = d.kind === 'rod' ? Math.max(0, Math.abs(at.y - d.pos.y) - ROD_LENGTH / 2) : Math.abs(at.y - d.pos.y);
+      const dist = Math.hypot(at.x - d.pos.x, along);
       if (dist <= r && dist < bestD) {
         best = d.id;
         bestD = dist;
@@ -299,14 +302,14 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       for (const [k, v] of centers) slotCenters.set(k, v);
 
       const now = new Set(pieces.map((p) => p.id));
-      const removedUnits = [...disp.values()].filter((d) => !now.has(d.id) && d.kind === 'unit');
+      const removed = [...disp.values()].filter((d) => !now.has(d.id)); // 묶여서 사라진 낱개, 공급대로 돌려보낸 조각
       const fresh = needFresh; // 새 문제인지는 추측하지 않고 reset 신호로만 안다
       needFresh = false;
       if (fresh) {
         blocks.setSlots(slots.map((sl) => sl.center));
         stage.fit(config.bounds(pieces, slots));
       } else {
-        for (const d of removedUnits) {
+        for (const d of removed) {
           ghosts.set(d.id, d);
           disp.delete(d.id);
         }
@@ -315,10 +318,11 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
         const to = center(p, centers);
         const d = disp.get(p.id);
         if (d === undefined) {
-          const bundling = !fresh && p.kind === 'rod';
-          disp.set(p.id, { id: p.id, kind: p.kind, pos: { ...to }, target: { ...to }, anim: null, fixed: p.fixed, hidden: bundling });
+          const bundling = !fresh && p.kind === 'rod' && p.fixed; // 묶여서 생긴 막대는 묶기 효과가 끝나야 보인다
+          disp.set(p.id, { id: p.id, kind: p.kind, pos: { ...to }, target: { ...to }, home: { ...p.home }, anim: null, fixed: p.fixed, hidden: bundling });
         } else {
           d.fixed = p.fixed;
+          d.home = { ...p.home };
           if (tracker?.active() === p.id) d.target = to;
           else moveTo(d, to);
         }
@@ -343,9 +347,16 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
           await until(() => idle(e.pieceId), MOVE_MS);
           return;
         }
-        case 'return':
+        case 'return': {
+          const gone = ghosts.get(e.pieceId); // 매트에서 쫓겨난(상태에서 사라진) 조각은 제 자리로 간 뒤 없어진다
+          if (gone !== undefined) moveTo(gone, gone.home);
           await until(() => idle(e.pieceId), MOVE_MS);
+          if (gone !== undefined && ghosts.get(e.pieceId) === gone) {
+            ghosts.delete(e.pieceId);
+            stage?.invalidate();
+          }
           return;
+        }
         case 'bundle': {
           const rod = disp.get(e.rodId);
           if (rod === undefined) return;

@@ -95,6 +95,10 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
   const stageEl = h('div', { class: 'stage' });
   const cards = h('div', { class: 'cards', attrs: { 'data-testid': 'cards' } });
   const bottom = h('div', { class: 'bottom-bar' });
+  // 만들기(build)는 숫자 카드로 묻지 않고 "다 했어요"로 판정한다. 조작 중일 때만 보인다.
+  const submitButton = button('다 했어요', () => ctl.intent({ t: 'submit' }), 'big-button', { 'data-testid': 'submit' });
+  submitButton.style.display = 'none';
+  bottom.append(submitButton);
   ctx.root.append(
     h('main', { class: 'screen step-screen', attrs: { 'data-screen': 'step', 'data-explain': String(explain) } },
       h('header', { class: 'top-bar' }, button('← 지도', toMap, 'back-button'), h('div', { class: 'step-title', text: step.title })),
@@ -133,6 +137,9 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
         bubble.textContent = l.display;
       },
       setChoices: (spec) => renderChoices(cards, spec, (v) => ctl.answer(v)),
+      onState: (s) => {
+        submitButton.style.display = s.problem.kind === 'build' && s.phase === 'manipulate' ? '' : 'none';
+      },
       requestExplain: () => ctx.go({ name: 'step', profileId, stepId, explain: true }),
       onStepDone: toMap,
       onAuthExpired: () => ctx.gate.trip(),

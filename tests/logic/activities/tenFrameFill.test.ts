@@ -153,6 +153,6 @@ describe('effects 누적', () => {
 describe('registry', () => {
   test('ten-frame-fill이 등록되어 있다', () => {
     expect(def.type).toBe('ten-frame-fill');
-    expect(activities['place-value-build']).toBeUndefined();
+    expect(activities['combine']).toBeUndefined();
   });
 });

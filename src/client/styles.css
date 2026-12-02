@@ -73,6 +73,7 @@ h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .bubble { min-height: 64px; padding: 14px 20px; border-radius: 20px; background: #fff; border: 2px solid var(--line); font-size: 1.4rem; }
 .stage { flex: 1; min-height: 160px; position: relative; overflow: hidden; border-radius: 20px; background: #fbf9f4; border: 2px solid var(--line); touch-action: none; }
 .stage-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.picture-overlay { position: absolute; inset: 0; width: 100%; height: 100%; background: #fbf9f4; pointer-events: none; }
 .stage-error { padding: 24px; text-align: center; color: var(--muted); }
 .cards { display: flex; flex-direction: column; gap: 10px; align-items: center; min-height: 0; }
 .card-row { display: flex; gap: 14px; align-items: center; }

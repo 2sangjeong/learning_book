@@ -47,7 +47,7 @@ function fmtEffects(s: BaseState): string {
   return s.effects.length === 0 ? '-' : s.effects.map((e) => JSON.stringify(e)).join(' ');
 }
 
-/** 정답(또는 일부러 틀린 답). add·count는 숫자, compare는 쪽, bundle은 막대·낱개 수. 아직 지원하지 않는 문제 종류는 null. */
+/** 정답(또는 일부러 틀린 답). add·count·picture는 숫자, compare는 쪽, bundle은 막대·낱개 수(만들기는 끌어 놓아 만든다). 아직 지원하지 않는 문제 종류는 null. */
 function answerOf(p: Problem, wrong: boolean): Answer | null {
   switch (p.kind) {
     case 'add':
@@ -57,6 +57,7 @@ function answerOf(p: Problem, wrong: boolean): Answer | null {
     case 'bundle':
       return wrong ? { tens: p.tensChoices.find((c) => c !== p.tens) ?? p.tens + 1, ones: p.ones } : { tens: p.tens, ones: p.ones };
     case 'count':
+    case 'picture':
       return wrong ? (p.choices.find((c) => c !== p.n) ?? p.n + 1) : p.n;
     case 'compare': {
       const right = p.left > p.right ? 'left' : 'right';
@@ -67,7 +68,7 @@ function answerOf(p: Problem, wrong: boolean): Answer | null {
   }
 }
 
-// 정답 경로: 낱개를 빈 칸에 끌어 놓고(비교는 바로) 정답을 고른다. 오답 경로: 먼저 틀린 답을 고르고, 같이 세기 뒤 정답을 고른다.
+// 정답 경로: 낱개를 빈 칸에 끌어 놓고(비교·그림은 바로, 만들기는 막대·낱개를 놓고 다 했어요) 정답을 고른다. 오답 경로: 먼저 틀린 답을 고르고, 같이 세기 뒤 정답을 고른다.
 function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean): void {
   const def = activities[step.activity];
   if (def === undefined) {
@@ -85,24 +86,45 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
   };
   log('init');
   s = def.reduce(s, { t: 'effectsConsumed' });
-  while (s.phase === 'manipulate') {
-    const piece = def.pieces(s).find((p) => !p.fixed && p.slot === null);
-    const used = new Set(def.pieces(s).flatMap((p) => (p.slot === null ? [] : [p.slot])));
-    const slot = def.slots(s).find((c) => !used.has(c.id));
-    if (piece === undefined || slot === undefined) break;
-    step1({ t: 'drop', pieceId: piece.id, at: slot.center });
+  if (problem.kind === 'build') {
+    // 만들기: 공급대에서 막대·낱개를 칸에 끌어 놓고 "다 했어요". 오답 경로는 낱개를 하나 더 놓아 보고, 같이 센 뒤 매트 밖으로 빼서 고친다.
+    const put = (kind: 'rod' | 'unit', slotId: string): void => {
+      const piece = def.pieces(s).find((p) => p.kind === kind && p.slot === null && !p.fixed);
+      const slot = def.slots(s).find((c) => c.id === slotId);
+      if (piece === undefined || slot === undefined) throw new Error(`놓을 곳이 없다: ${kind} ${slotId}`);
+      step1({ t: 'drop', pieceId: piece.id, at: slot.center });
+    };
+    const rods = Math.floor(problem.n / 10);
+    const ones = problem.n % 10;
+    for (let i = 0; i < rods; i++) put('rod', `rs${i}`);
+    for (let i = 0; i < ones + (wrong ? 1 : 0); i++) put('unit', `us${i}`);
+    step1({ t: 'submit' });
+    if (wrong) {
+      step1({ t: 'helpDone' });
+      const extra = def.pieces(s).find((p) => p.kind === 'unit' && p.slot === `us${ones}`);
+      if (extra !== undefined) step1({ t: 'drop', pieceId: extra.id, at: { x: 99, y: 99 } }); // 매트 밖: 공급대로 돌아간다
+      step1({ t: 'submit' });
+    }
+  } else {
+    while (s.phase === 'manipulate') {
+      const piece = def.pieces(s).find((p) => !p.fixed && p.slot === null);
+      const used = new Set(def.pieces(s).flatMap((p) => (p.slot === null ? [] : [p.slot])));
+      const slot = def.slots(s).find((c) => !used.has(c.id));
+      if (piece === undefined || slot === undefined) break;
+      step1({ t: 'drop', pieceId: piece.id, at: slot.center });
+    }
+    const right = answerOf(problem, false);
+    const bad = answerOf(problem, true);
+    if (right === null || bad === null || s.phase !== 'ask') {
+      console.error(`이 활동의 자동 진행은 ${problem.kind} 문제를 아직 지원하지 않는다`);
+      process.exit(1);
+    }
+    if (wrong) {
+      step1({ t: 'answer', value: bad });
+      step1({ t: 'helpDone' });
+    }
+    step1({ t: 'answer', value: right });
   }
-  const right = answerOf(problem, false);
-  const bad = answerOf(problem, true);
-  if (right === null || bad === null || s.phase !== 'ask') {
-    console.error(`이 활동의 자동 진행은 ${problem.kind} 문제를 아직 지원하지 않는다`);
-    process.exit(1);
-  }
-  if (wrong) {
-    step1({ t: 'answer', value: bad });
-    step1({ t: 'helpDone' });
-  }
-  step1({ t: 'answer', value: right });
   step1({ t: 'effectsConsumed' });
   console.log(`result clean=${String(s.result?.clean)}`);
 }

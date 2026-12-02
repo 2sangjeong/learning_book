@@ -188,6 +188,6 @@ describe('explain', () => {
 describe('registry', () => {
   test('bundle-ten이 등록되어 있다', () => {
     expect(def.type).toBe('bundle-ten');
-    expect(activities['place-value-build']).toBeUndefined();
+    expect(activities['combine']).toBeUndefined();
   });
 });

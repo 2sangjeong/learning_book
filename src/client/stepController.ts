@@ -1,6 +1,6 @@
 // 단계 화면의 흐름(L9). 활동 reducer를 돌리고, 효과를 view·말풍선·음성에 흘려보내고, 이벤트를 outbox에 남긴다.
 import type { StepDef } from '../content/types.js';
-import type { Action, ActivityDef, BaseState, Effect } from '../logic/activities/contract.js';
+import type { Action, ActivityDef, BaseState, Effect, PieceView } from '../logic/activities/contract.js';
 import type { Generator } from '../logic/generators/index.js';
 import type { Device, Event, EventType } from '../logic/events.js';
 import { renderLine, type RenderedLine } from '../logic/lines.js';
@@ -52,6 +52,13 @@ export interface StepController {
 }
 
 const MAX_REDRAW = 20;
+
+/** 칸에 놓인 막대·낱개 수(만들기의 답) */
+function builtOf(pieces: PieceView[]): { rods: number; ones: number } {
+  const onSlot = pieces.filter((p) => p.slot !== null);
+  const rods = onSlot.filter((p) => p.kind === 'rod').length;
+  return { rods, ones: onSlot.length - rods };
+}
 
 export function createStepController(deps: StepControllerDeps): StepController {
   const { step, activity, generator, view, speaker, outbox, api, profileId, device, now } = deps;
@@ -174,6 +181,17 @@ export function createStepController(deps: StepControllerDeps): StepController {
     }
   }
 
+  function emitAnswer(value: Answer, before: BaseState, next: BaseState): void {
+    emit('answer', {
+      value,
+      correct: before.result === null && next.result !== null,
+      helpShown: before.helpUsed,
+      problemKey: key,
+      msSinceProblemStart: Math.max(0, now() - startedAt),
+    });
+    if (next.phase === 'helping') emit('help_count_together', { problemKey: key });
+  }
+
   function intent(a: Action): void {
     const before = state;
     const next = activity.reduce(before, a);
@@ -186,14 +204,10 @@ export function createStepController(deps: StepControllerDeps): StepController {
       const onSlot = next.effects.slice(before.effects.length).some((e) => e.t === 'snap' && e.pieceId === a.pieceId);
       emit('drag_drop', { pieceId: a.pieceId, onSlot, via: 'tap' });
     } else if (a.t === 'answer') {
-      emit('answer', {
-        value: a.value,
-        correct: before.result === null && next.result !== null,
-        helpShown: before.helpUsed,
-        problemKey: key,
-        msSinceProblemStart: Math.max(0, now() - startedAt),
-      });
-      if (next.phase === 'helping') emit('help_count_together', { problemKey: key });
+      emitAnswer(a.value, before, next);
+    } else if (a.t === 'submit' && before.result === null && (next.result !== null || next.phase === 'helping')) {
+      // 만들기의 "다 했어요": 매트에 놓은 막대·낱개 수가 답이다. 합만 맞아 낱개를 묶어 준 submit은 판정이 아니므로 남기지 않는다.
+      emitAnswer({ built: builtOf(activity.pieces(next)) }, before, next);
     }
     state = next;
     render();
