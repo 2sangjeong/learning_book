@@ -28,7 +28,7 @@ export interface Pin {
 export function registerPin(app: FastifyInstance, db: Db, now: () => number): Pin {
   const tokens = new Map<string, number>(); // token → 만료 시각(ms). 서버를 재시작하면 사라진다.
   const getRow = db.prepare('SELECT pin_hash, pin_salt, fail_count, locked_until FROM household WHERE id = 1');
-  const insertRow = db.prepare('INSERT INTO household (id, pin_hash, pin_salt) VALUES (1, ?, ?)');
+  const insertRow = db.prepare('INSERT OR IGNORE INTO household (id, pin_hash, pin_salt) VALUES (1, ?, ?)');
   const setFails = db.prepare('UPDATE household SET fail_count = ?, locked_until = ? WHERE id = 1');
 
   const pinOf = (body: unknown): string | null => {
@@ -43,31 +43,41 @@ export function registerPin(app: FastifyInstance, db: Db, now: () => number): Pi
     if (pin === null) return reply.code(400).send({ error: 'PIN은 숫자 4자리입니다' });
     if (getRow.get() !== undefined) return reply.code(409).send({ error: 'PIN이 이미 설정되어 있습니다' });
     const salt = randomBytes(16);
-    insertRow.run(await scryptAsync(pin, salt), salt);
+    // 동시에 두 번 와도 PK 충돌 없이 하나만 성공한다.
+    if (insertRow.run(await scryptAsync(pin, salt), salt).changes === 0) {
+      return reply.code(409).send({ error: 'PIN이 이미 설정되어 있습니다' });
+    }
     return reply.code(201).send({});
   });
 
   app.post('/api/pin/verify', async (req, reply) => {
     const pin = pinOf(req.body);
     if (pin === null) return reply.code(400).send({ error: 'PIN은 숫자 4자리입니다' });
-    const row = getRow.get() as HouseholdRow | undefined;
-    if (row === undefined) return reply.code(409).send({ error: 'PIN이 아직 설정되지 않았습니다' });
-    const t = now();
-    if (row.locked_until > t) return reply.code(423).send({ retryAfterSec: Math.ceil((row.locked_until - t) / 1000) });
-    const ok = timingSafeEqual(await scryptAsync(pin, row.pin_salt), row.pin_hash);
-    if (ok) {
-      setFails.run(0, 0);
-      const token = randomBytes(32).toString('hex');
-      tokens.set(token, t + TOKEN_TTL_MS);
-      return { token, expiresInSec: TOKEN_TTL_MS / 1000 };
-    }
-    const fails = row.fail_count + 1;
-    if (fails >= MAX_FAILS) {
-      setFails.run(0, t + LOCK_MS);
-      return reply.code(423).send({ retryAfterSec: LOCK_MS / 1000 });
-    }
-    setFails.run(fails, 0);
-    return reply.code(401).send({ remaining: MAX_FAILS - fails });
+    const first = getRow.get() as HouseholdRow | undefined;
+    if (first === undefined) return reply.code(409).send({ error: 'PIN이 아직 설정되지 않았습니다' });
+    if (first.locked_until > now()) return reply.code(423).send({ retryAfterSec: Math.ceil((first.locked_until - now()) / 1000) });
+    const ok = timingSafeEqual(await scryptAsync(pin, first.pin_salt), first.pin_hash);
+    // scrypt를 기다리는 동안 다른 요청이 상태를 바꿨을 수 있다. 판정은 await 없이 한 번에(동기 트랜잭션) 최신 행으로 한다.
+    const decide = db.transaction((): { code: number; body: unknown } => {
+      const row = getRow.get() as HouseholdRow;
+      const t = now();
+      if (row.locked_until > t) return { code: 423, body: { retryAfterSec: Math.ceil((row.locked_until - t) / 1000) } };
+      if (ok) {
+        setFails.run(0, 0);
+        const token = randomBytes(32).toString('hex');
+        tokens.set(token, t + TOKEN_TTL_MS);
+        return { code: 200, body: { token, expiresInSec: TOKEN_TTL_MS / 1000 } };
+      }
+      const fails = row.fail_count + 1;
+      if (fails >= MAX_FAILS) {
+        setFails.run(0, t + LOCK_MS);
+        return { code: 423, body: { retryAfterSec: LOCK_MS / 1000 } };
+      }
+      setFails.run(fails, 0);
+      return { code: 401, body: { remaining: MAX_FAILS - fails } };
+    });
+    const r = decide.immediate();
+    return reply.code(r.code).send(r.body);
   });
 
   const requireParent: Pin['requireParent'] = async (req, reply) => {

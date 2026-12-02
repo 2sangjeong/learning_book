@@ -60,6 +60,28 @@ test('잠긴 동안에는 맞는 PIN도 423, 60초 뒤 200 + token', async () =>
   await h.app.close();
 });
 
+test('동시에 틀린 PIN 30번 → 401은 4번뿐, 나머지 423, 바로 뒤 맞는 PIN도 423', async () => {
+  const h = await makeApp();
+  await setupPin(h);
+  const rs = await Promise.all(Array.from({ length: 30 }, () => verify(h, '0000')));
+  const codes = rs.map((r) => r.statusCode);
+  expect(codes.filter((c) => c === 401)).toHaveLength(4);
+  expect(codes.filter((c) => c === 423)).toHaveLength(26);
+  expect((await verify(h, '4821')).statusCode).toBe(423);
+  // 틀린 요청과 맞는 요청이 섞여 동시에 와도 잠긴 뒤에는 토큰이 나가지 않는다
+  const mixed = await Promise.all([verify(h, '4821'), verify(h, '0000'), verify(h, '4821')]);
+  expect(mixed.map((r) => r.statusCode)).toEqual([423, 423, 423]);
+  await h.app.close();
+});
+
+test('동시에 PIN setup 두 번 → 201 하나, 409 하나(500 없음)', async () => {
+  const h = await makeApp();
+  const post = (pin: string) => h.app.inject({ method: 'POST', url: '/api/pin/setup', payload: { pin } });
+  const codes = (await Promise.all([post('4821'), post('1111'), post('2222')])).map((r) => r.statusCode).sort();
+  expect(codes).toEqual([201, 409, 409]);
+  await h.app.close();
+});
+
 test('성공하면 실패 횟수가 0으로 돌아간다', async () => {
   const h = await makeApp();
   await setupPin(h);
