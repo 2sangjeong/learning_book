@@ -28,3 +28,4 @@
 | 2026-12-02 | T5 | f3b99d3 | Evaluator(다른 서브에이전트) | test:cov 170 passed, K12 픽스처 14종 거부 | bad-range → exit 1 + 경로, math.json → health contentVersion 2026-12-02.1, /api/content 8단계 | check:site·check:empty-tests 통과 | 통과 |
 | 2026-12-02 | T6 | de0d17d | Evaluator(다른 서브에이전트) | test:cov 202 passed, activities 100%/98%, K4 속성 테스트 | sim play b2.s2 seed 7: 정답 clean=true, 오답 clean=false, 효과 순서 정상 | check:site·check:empty-tests 통과 | 통과 |
 | 2026-12-02 | T7 | b6ef740 | Evaluator(다른 서브에이전트) | test:cov 217 passed, mastery 100%/100%, K16 속성 테스트 | sim progress: math.json b1.s1 complete·b1.s2 open, slice b2.s2 open | check:site·check:empty-tests 통과 | 통과 |
+| 2026-12-02 | T8 | 21d640c | Evaluator(다른 서브에이전트) | test:cov 261 passed, 동시 PIN 오입력 30건 회귀 테스트 | 로컬 서버: PIN·프로필·이벤트·진도·중복 3건·토큰 없는 403, 동시 오입력 30건 → 401×4·423×26 | check:site·check:empty-tests 통과 | 통과(수정 1회 후 재검토: PIN 잠금 경쟁 조건 해소) |
