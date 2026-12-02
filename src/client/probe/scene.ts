@@ -207,10 +207,11 @@ export function createProbeScene(host: HTMLElement, opts: SceneOptions, hooks: S
     const r = canvas.getBoundingClientRect();
     return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
   };
-  (window as unknown as { __probeDebug?: () => unknown }).__probeDebug = () => ({
-    block: toClient(dragBlock.position),
-    slot: toClient(slots[3] as Vector3),
-  });
+  // 주소에 ?e2e=1이 있을 때만 연다. 장면을 다시 만들면 새 것으로 바뀌고, 없앨 때 지운다.
+  const win = window as unknown as { __probeDebug?: () => unknown };
+  const debugFn = (): unknown => ({ block: toClient(dragBlock.position), slot: toClient(slots[3] as Vector3) });
+  const exposeDebug = new URLSearchParams(window.location.search).get('e2e') === '1';
+  if (exposeDebug) win.__probeDebug = debugFn;
 
   let raf = 0;
   let firstFrame: number | null = null;
@@ -233,6 +234,7 @@ export function createProbeScene(host: HTMLElement, opts: SceneOptions, hooks: S
     dragSuccess: () => successes,
     dispose(): void {
       disposed = true;
+      if (win.__probeDebug === debugFn) delete win.__probeDebug;
       cancelAnimationFrame(raf);
       ro.disconnect();
       canvas.removeEventListener('pointerdown', onDown);

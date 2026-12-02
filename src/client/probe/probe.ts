@@ -11,6 +11,9 @@ interface Levers {
 }
 
 interface RunRecord {
+  /** 1부터 세는 측정 순서 */
+  seq: number;
+  startedAt: string;
   label: string;
   levers: Levers;
   effectiveDpr: number;
@@ -40,6 +43,10 @@ let scene: ProbeScene | null = null;
 let meter: FpsMeter | null = null;
 let measuring = false;
 let measureStart = 0;
+let runSeq = 0;
+let runStartedAt = '';
+let voicesReadyMs: number | null = null;
+let audioCtx: AudioContext | null = null;
 let lastPaint = 0;
 let started = false;
 let totalDrags = 0;
@@ -72,7 +79,7 @@ function finishRun(completed: boolean): void {
   if (!measuring || !meter) return;
   measuring = false;
   const summary = meter.summary();
-  runs.push({ label: leverLabel(), levers: { ...levers }, effectiveDpr: scene?.effectiveDpr ?? 0, summary, completed });
+  runs.push({ seq: runSeq, startedAt: runStartedAt, label: leverLabel(), levers: { ...levers }, effectiveDpr: scene?.effectiveDpr ?? 0, summary, completed });
   paintFps(summary, null);
   setStatus(completed ? `측정 끝 (${leverLabel()}): 평균 ${summary.avg.toFixed(1)} fps` : '측정 중단');
 }
@@ -124,6 +131,8 @@ function beginMeasure(): void {
   measureStart = 0;
   lastPaint = 0;
   measuring = true;
+  runSeq++;
+  runStartedAt = new Date().toISOString();
   setStatus(`측정 중 (${leverLabel()}): 30초 동안 블록 하나를 틀에 넣었다 뺐다 하세요`);
 }
 
@@ -138,7 +147,7 @@ async function unlockAudio(): Promise<void> {
     const AC: typeof AudioContext | undefined =
       window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (AC) {
-      const ctx = new AC();
+      const ctx = (audioCtx ??= new AC());
       await ctx.resume();
       const src = ctx.createBufferSource();
       src.buffer = ctx.createBuffer(1, 1, 22050);
@@ -151,8 +160,22 @@ async function unlockAudio(): Promise<void> {
   } catch (e) {
     audioState = `오류: ${e instanceof Error ? e.name : String(e)}`;
   }
-  const voices = koVoices();
-  const first = voices[0];
+  const t0 = performance.now();
+  if (koVoices().length === 0 && 'speechSynthesis' in window) {
+    // 목록이 아직 안 불러와졌을 수 있다: voiceschanged를 최대 1.5초 기다린다
+    await new Promise<void>((resolve) => {
+      const done = (): void => {
+        speechSynthesis.removeEventListener('voiceschanged', onChange);
+        clearTimeout(timer);
+        resolve();
+      };
+      const onChange = (): void => { if (koVoices().length > 0) done(); };
+      const timer = setTimeout(done, 1500);
+      speechSynthesis.addEventListener('voiceschanged', onChange);
+    });
+  }
+  const first = koVoices()[0];
+  voicesReadyMs = first ? Math.round(performance.now() - t0) : null;
   if (first) {
     const u = new SpeechSynthesisUtterance('하나, 둘, 셋');
     u.lang = 'ko-KR';
@@ -205,6 +228,7 @@ function buildReport(): Record<string, unknown> {
       supported: 'speechSynthesis' in window,
       koVoices: voices.map((v) => ({ name: v.name, lang: v.lang, localService: v.localService })),
       spoke,
+      voicesReadyMs,
       audioState,
     },
     soundHeard,
@@ -240,9 +264,12 @@ function setPressed(id: string, on: boolean): void {
   $(id).setAttribute('aria-pressed', String(on));
 }
 
+// 레버는 켜기만 한다. 처음부터 다시 하려면 페이지를 새로고침한다.
 function onLever(key: keyof Levers, id: string): void {
-  levers[key] = !levers[key];
-  setPressed(id, levers[key]);
+  if (levers[key]) return;
+  levers[key] = true;
+  setPressed(id, true);
+  $<HTMLButtonElement>(id).disabled = true;
   buildScene();
   beginMeasure();
 }

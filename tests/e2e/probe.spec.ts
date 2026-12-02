@@ -40,7 +40,7 @@ test('결과 보내기: 성공하면 보냈다고 알리고, 실패하면 JSON�
 });
 
 test('블록을 끌어 틀 칸에 넣으면 성공 횟수가 늘고, 칸 밖에 놓으면 늘지 않는다', async ({ page }) => {
-  await page.goto('/probe.html');
+  await page.goto('/probe.html?e2e=1');
   await page.locator('#start').click();
   await page.waitForTimeout(500);
   const pos = () => page.evaluate(() => (window as unknown as { __probeDebug: () => { block: number[]; slot: number[] } }).__probeDebug());
@@ -62,8 +62,41 @@ test('블록을 끌어 틀 칸에 넣으면 성공 횟수가 늘고, 칸 밖에 
 
   await page.route('**/api/probe-report', (r) => r.abort());
   await page.locator('#send').click();
+  await expect(page.locator('#report-json')).toBeVisible();
   const shown = JSON.parse(await page.locator('#report-json').innerText());
   expect(shown.dragSuccess).toBe(1);
+});
+
+test('디버그 훅은 ?e2e=1에서만 열리고, 장면을 다시 만들어도 하나만 남는다', async ({ page }) => {
+  const has = () => page.evaluate(() => '__probeDebug' in window);
+  await page.goto('/probe.html');
+  expect(await has()).toBe(false);
+  await page.goto('/probe.html?e2e=1');
+  expect(await has()).toBe(true);
+  await page.locator('#start').click();
+  await page.locator('#lever-dpr').click();
+  expect(await has()).toBe(true);
+  const { block } = await page.evaluate(() => (window as unknown as { __probeDebug: () => { block: number[] } }).__probeDebug());
+  expect(block.length).toBe(2);
+});
+
+test('실행마다 순번과 시작 시각이 붙고, 레버는 켜기만 한다', async ({ page }) => {
+  await page.goto('/probe.html');
+  await page.locator('#start').click();
+  await page.waitForTimeout(300);
+  await page.locator('#lever-dpr').click();
+  await expect(page.locator('#lever-dpr')).toBeDisabled();
+  await page.waitForTimeout(300);
+  await page.locator('#start').click();
+  await page.waitForTimeout(300);
+  await page.route('**/api/probe-report', (r) => r.abort());
+  await page.locator('#send').click();
+  await expect(page.locator('#report-json')).toBeVisible();
+  const shown = JSON.parse(await page.locator('#report-json').innerText());
+  expect(shown.runs.map((r: { seq: number }) => r.seq)).toEqual([1, 2, 3]);
+  expect(shown.runs.every((r: { startedAt: string }) => !Number.isNaN(Date.parse(r.startedAt)))).toBe(true);
+  expect(shown.runs[1].levers.dpr15).toBe(true);
+  expect('voicesReadyMs' in shown.speech).toBe(true);
 });
 
 test('레버를 누르면 장면을 다시 만들고 새로 잰다', async ({ page }) => {
