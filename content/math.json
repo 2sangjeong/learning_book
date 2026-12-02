@@ -101,9 +101,10 @@
               { "text": " = ", "say": "은/는 ", "voice": null },
               { "text": "막대 ", "voice": null },
               { "text": "{tens}", "read": "native-counter", "voice": null },
-              { "text": "개, 낱개 ", "voice": null },
-              { "text": "{ones}", "read": "native-counter", "voice": null },
-              { "text": "개", "voice": null }
+              { "text": "개", "voice": null },
+              { "text": ", 낱개 ", "voice": null, "omitIfZero": "ones" },
+              { "text": "{ones}", "read": "native-counter", "voice": null, "omitIfZero": "ones" },
+              { "text": "개", "voice": null, "omitIfZero": "ones" }
             ],
             "help": [
               { "text": "같이 세어 볼까?", "voice": null }
@@ -261,11 +262,11 @@
               { "text": "{b}", "read": "sino", "voice": null },
               { "text": " = ", "say": "은/는 ", "voice": null },
               { "text": "{sum}", "read": "sino", "voice": null },
-              { "text": " (", "say": ", ", "voice": null },
-              { "text": "{tens}", "read": "sino", "voice": null },
-              { "text": "0 + ", "say": "십 더하기 ", "voice": null },
-              { "text": "{ones}", "read": "sino", "voice": null },
-              { "text": ")", "say": "", "voice": null }
+              { "text": " (", "say": ", ", "voice": null, "omitIfZero": "ones" },
+              { "text": "{tens}", "read": "sino", "voice": null, "omitIfZero": "ones" },
+              { "text": "0 + ", "say": "십 더하기 ", "voice": null, "omitIfZero": "ones" },
+              { "text": "{ones}", "read": "sino", "voice": null, "omitIfZero": "ones" },
+              { "text": ")", "say": "", "voice": null, "omitIfZero": "ones" }
             ],
             "help": [
               { "text": "같이 세어 볼까?", "voice": null }

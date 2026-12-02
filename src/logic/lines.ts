@@ -6,6 +6,8 @@ export interface LineFragment {
   say?: string;
   read?: ReadMode;
   voice: string | null;
+  /** 변수 이름. 그 값이 0이면 이 조각을 통째로 건너뛴다(화면·읽기·음성 칸 모두). */
+  omitIfZero?: string;
 }
 export interface RenderedLine {
   display: string;
@@ -27,6 +29,11 @@ export function renderLine(
   const voices: Array<string | null> = [];
 
   for (const frag of frags) {
+    if (frag.omitIfZero !== undefined) {
+      const gate = vars[frag.omitIfZero];
+      if (gate === undefined) throw new Error(`renderLine: 모르는 변수: ${frag.omitIfZero}`);
+      if (gate === 0) continue;
+    }
     const name = PLACEHOLDER.exec(frag.text)?.[1];
     if (name !== undefined) {
       const value = vars[name];

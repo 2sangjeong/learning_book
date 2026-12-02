@@ -113,6 +113,36 @@ describe('lines 검사', () => {
     step(d, 'math.b2.s2').lines.ask = [{ text: ' = ', say: '은/는 ', voice: null }];
     expect(rejected(d).path).toBe('books[1].steps[1].lines.ask');
   });
+  test('omitIfZero가 그 활동의 변수가 아니면 거부, 변수면 통과', () => {
+    const d = real();
+    step(d, 'math.b1.s3').lines.equation[5].omitIfZero = 'sum';
+    expect(rejected(d).path).toBe('books[0].steps[2].lines.equation[5].omitIfZero');
+    expect(() => validateContent(real())).not.toThrow();
+  });
+  test('omitIfZero가 문자열이 아니면 스키마 위반', () => {
+    const d = real();
+    step(d, 'math.b1.s3').lines.equation[5].omitIfZero = 3;
+    expect(rejected(d).reason).toMatch(/스키마 위반/);
+  });
+  test('0일 때 줄어든 문장이 읽을 수 없으면(맨 앞 조사 쌍) 거부', () => {
+    const d = real();
+    step(d, 'math.b1.s3').lines.equation = [
+      { text: '{ones}', read: 'sino', voice: null, omitIfZero: 'ones' },
+      { text: ' = ', say: '은/는 ', voice: null },
+    ];
+    expect(rejected(d).path).toBe('books[0].steps[2].lines.equation');
+  });
+  test('실제 내용: 0이 될 수 있는 줄(bundle-ten ones, cross-ten ones)은 0을 읽지도 보이지도 않는다', () => {
+    const doc = validateContent(real());
+    const eq = (id: string) => doc.books.flatMap((b) => b.steps).find((s) => s.id === id)!.lines.equation as LineFragment[];
+    const b = renderLine(eq('math.b1.s3'), { n: 20, tens: 2, ones: 0 });
+    expect(b.display).toBe('20 = 막대 2개');
+    expect(b.speech).toBe('이십은 막대 두개');
+    const c = renderLine(eq('math.b2.s3'), { a: 25, b: 5, sum: 30, tens: 3, ones: 0 });
+    expect(c.display).toBe('25 + 5 = 30');
+    expect(c.speech).toBe('이십오 더하기 오는 삼십');
+    expect(renderLine(eq('math.b2.s3'), { a: 8, b: 5, sum: 13, tens: 1, ones: 3 }).display).toBe('8 + 5 = 13 (10 + 3)');
+  });
   test('모든 단계에 help 줄이 있다', () => {
     const d = real();
     delete step(d, 'math.b1.s2').lines.help;

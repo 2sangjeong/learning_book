@@ -48,6 +48,9 @@ function checkLines(step: StepDef, path: string): void {
   for (const [key, frags] of Object.entries(step.lines)) {
     frags.forEach((f: LineFragment, i) => {
       const at = `${path}.lines.${key}[${i}]`;
+      if (f.omitIfZero !== undefined && !vars.includes(f.omitIfZero)) {
+        throw new ContentError(`${at}.omitIfZero`, `모르는 변수 ${f.omitIfZero} (쓸 수 있는 변수: ${vars.join(', ')})`);
+      }
       const name = PLACEHOLDER.exec(f.text)?.[1];
       if (name !== undefined) {
         if (!vars.includes(name)) throw new ContentError(`${at}.text`, `모르는 자리표시자 {${name}} (쓸 수 있는 변수: ${vars.join(', ')})`);
@@ -58,6 +61,7 @@ function checkLines(step: StepDef, path: string): void {
     });
     try {
       renderLine(frags, sample);
+      for (const gate of new Set(frags.flatMap((f) => (f.omitIfZero === undefined ? [] : [f.omitIfZero])))) renderLine(frags, { ...sample, [gate]: 0 }); // 0일 때 줄어든 문장도 읽을 수 있어야 한다
     } catch (e) {
       throw new ContentError(`${path}.lines.${key}`, e instanceof Error ? e.message : String(e));
     }

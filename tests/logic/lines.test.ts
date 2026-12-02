@@ -16,6 +16,31 @@ test('세기 문장', () => {
   expect(r.voices).toEqual([null, null, null, null]);
 });
 
+test('omitIfZero: 변수가 0이면 조각(화면·읽기·음성 칸)을 통째로 건너뛴다', () => {
+  const frags = [
+    { text: '{n}', read: 'sino' as const, voice: null },
+    { text: ' = ', say: '은/는 ', voice: null },
+    { text: '막대 ', voice: null },
+    { text: '{tens}', read: 'native-counter' as const, voice: null },
+    { text: '개', voice: 'v1' },
+    { text: ', 낱개 ', voice: null, omitIfZero: 'ones' },
+    { text: '{ones}', read: 'native-counter' as const, voice: null, omitIfZero: 'ones' },
+    { text: '개', voice: 'v2', omitIfZero: 'ones' },
+  ];
+  const zero = renderLine(frags, { n: 20, tens: 2, ones: 0 });
+  expect(zero.display).toBe('20 = 막대 2개');
+  expect(zero.speech).toBe('이십은 막대 두개');
+  expect(zero.voices).toEqual([null, null, null, null, 'v1']); // 건너뛴 조각의 칸도 없다
+  const some = renderLine(frags, { n: 23, tens: 2, ones: 3 });
+  expect(some.display).toBe('23 = 막대 2개, 낱개 3개');
+  expect(some.speech).toBe('이십삼은 막대 두개, 낱개 세개');
+  expect(some.voices).toHaveLength(8); // 건너뛰지 않으면 조각마다 한 칸
+});
+
+test('omitIfZero가 모르는 변수면 Error', () => {
+  expect(() => renderLine([{ text: '가', voice: null, omitIfZero: 'zzz' }], { a: 1 })).toThrow(/모르는 변수: zzz/);
+});
+
 test('식 읽기: 팔 더하기 오는 십삼', () => {
   const r = renderLine(
     [

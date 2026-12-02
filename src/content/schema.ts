@@ -133,6 +133,7 @@ const fragment = {
     say: { type: 'string' },
     read: { enum: ['native', 'native-counter', 'sino'] },
     voice: { type: ['string', 'null'] },
+    omitIfZero: { type: 'string', minLength: 1 },
   },
 };
 
