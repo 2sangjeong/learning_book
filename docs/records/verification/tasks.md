@@ -34,7 +34,7 @@
 
 ## T11 구현자 기록 (2026-12-02, 판정 아님)
 
-- 구현 [확인]: 코드 커밋 66ce11a. T10 검토 반영(ActivityView.reset 새 문제 신호, 필요할 때만 그리기, mountStage 실패 정리, 마우스 button 0만 끌기, 두 엔진 실행, 계획 L10 동기화), slice.spec 5개, deploy.sh --content slice|quick|full.
+- 구현 [확인]: 코드 커밋 5a1aaad. T10 검토 반영(ActivityView.reset 새 문제 신호, 필요할 때만 그리기, mountStage 실패 정리, 마우스 button 0만 끌기, 두 엔진 실행, 계획 L10 동기화), slice.spec 5개, deploy.sh --content slice|quick|full.
 - 시험 [확인]: test:cov 42 파일 355 passed, check:site·check:empty-tests·typecheck exit 0. E2E(개발 PC, headless, SwiftShader): chromium·webkit·insecure 프로젝트 44개 통과. tenFrameAdd.spec은 두 엔진 합쳐 10회 반복 140개 통과(카메라 재맞춤 경쟁을 시험 도우미에서 고친 뒤).
-- 스테이징 [확인]: deploy.sh --content slice 완료, 원격 health version = 66ce11a, 상태 파일 content=slice, 내용 버전 끝이 -slice, /probe.html 200, POST /api/probe-report 204(시험 줄 {"test":true} 한 줄이 쌓였으므로 결과 기록에서 뺀다), 릴리스 묶음에 content/math.quick.json 포함.
+- 스테이징 [확인]: deploy.sh --content slice 완료, 원격 health version = 5a1aaad, 상태 파일 content=slice, 내용 버전 끝이 -slice, /probe.html 200, POST /api/probe-report 204(시험 줄 {"test":true} 한 줄이 쌓였으므로 결과 기록에서 뺀다), 릴리스 묶음에 content/math.quick.json 포함.
 - 미확인: 도메인(Cloudflare Access 뒤) 경유 접속, 태블릿 실기 전부(M1 점검표 docs/records/verification/2026-12-02-m1.md는 비어 있음). 하이퍼바이저 확인은 이 태스크에 필요하지 않아 하지 않았다.
