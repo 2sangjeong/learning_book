@@ -69,7 +69,11 @@ export interface Api {
 export interface ApiOptions {
   fetch?: typeof fetch;
   device?: Device;
+  /** 응답이 이 시간 안에 끝나지 않으면 끊는다(반쯤 열린 연결이 outbox를 영원히 막지 않게). 기본 10초. */
+  timeoutMs?: number;
 }
+
+export const REQUEST_TIMEOUT_MS = 10_000;
 
 const isJson = (res: Response): boolean => /json/i.test(res.headers.get('content-type') ?? '');
 
@@ -82,11 +86,22 @@ export function createApi(baseUrl = '', opts: ApiOptions = {}): Api {
     if (token !== undefined) headers.set('x-parent-token', token);
     if (opts.device !== undefined) headers.set('x-device', opts.device);
     // redirect:'manual' — 로그인 화면으로 가는 리다이렉트를 따라가면 교차 출처 오류(오프라인과 같은 TypeError)로 보인다.
+    const abort = new AbortController();
+    const deadline = setTimeout(() => abort.abort(), opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
+    try {
+      return await exchange<T>(method, path, headers, body, abort.signal);
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
+  async function exchange<T>(method: string, path: string, headers: Headers, body: unknown, signal: AbortSignal): Promise<T> {
     const res = await doFetch(baseUrl + path, {
       method,
       headers,
       redirect: 'manual',
       credentials: 'same-origin',
+      signal,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (res.type === 'opaqueredirect' || res.redirected || (res.status >= 300 && res.status < 400)) throw new AuthExpiredError();

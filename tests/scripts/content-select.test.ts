@@ -62,6 +62,13 @@ describe('deploy.sh --content', () => {
 });
 
 describe('compose.yaml', () => {
+  test('PROFILES_SEED_FILE를 넘기고 비어 있으면 빈 값이다(서버는 빈 값을 쓰지 않는다)', () => {
+    const y = readFileSync(resolve('deploy/compose.yaml'), 'utf8');
+    expect(y).toMatch(/PROFILES_SEED_FILE: "\$\{PROFILES_SEED_FILE:-\}"/);
+  });
+  test('pack.sh는 compose.yaml을 릴리스 묶음에 넣는다', () => {
+    expect(readFileSync(resolve('deploy/pack.sh'), 'utf8')).toMatch(/parts=\(.*deploy\/compose\.yaml/);
+  });
   test('CONTENT_FILE을 컨테이너에 넘기되 비어 있어도(운영 경로) 기본값이 있다', () => {
     const y = readFileSync(resolve('deploy/compose.yaml'), 'utf8');
     expect(y).toMatch(/CONTENT_FILE: "\$\{CONTENT_FILE:-\/app\/content\/math\.json\}"/);

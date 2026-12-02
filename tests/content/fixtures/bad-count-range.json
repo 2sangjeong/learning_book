@@ -1,0 +1,79 @@
+{
+  "subject": "math",
+  "version": "t",
+  "voiceIndex": {},
+  "books": [
+    {
+      "id": "math.b1",
+      "title": "t",
+      "icon": "➕",
+      "available": true,
+      "steps": [
+        {
+          "id": "math.b1.s1",
+          "title": "하나씩 세기와 크기 비교",
+          "activity": "count-objects",
+          "mastery": {
+            "requiredCleanSolves": 3,
+            "parentConfirm": false
+          },
+          "generator": {
+            "n": [
+              1,
+              15
+            ],
+            "noRepeatLast": 3,
+            "choices": {
+              "count": 3,
+              "distractors": [
+                -2,
+                -1,
+                1,
+                2
+              ]
+            }
+          },
+          "lines": {
+            "intro": [
+              {
+                "text": "블록을 하나씩 세어 볼까?",
+                "voice": null
+              }
+            ],
+            "countTick": [
+              {
+                "text": "{k}",
+                "read": "native",
+                "voice": null
+              }
+            ],
+            "ask": [
+              {
+                "text": "모두 몇 개일까?",
+                "voice": null
+              }
+            ],
+            "introCompare": [
+              {
+                "text": "두 쪽을 비교해 볼까?",
+                "voice": null
+              }
+            ],
+            "askCompare": [
+              {
+                "text": "어느 쪽이 더 많을까?",
+                "voice": null
+              }
+            ],
+            "help": [
+              {
+                "text": "같이 세어 볼까?",
+                "voice": null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

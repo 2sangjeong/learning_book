@@ -162,3 +162,18 @@ test('알 수 없는 stepId의 정답 이벤트는 저장만 하고 진도는 �
   expect(Object.keys((r.json() as { progress: object }).progress)).not.toContain('math.zz.s9');
   await h.app.close();
 });
+
+test('events: 그림→식의 식 고르기(stage equation)는 correct여도 풀이로 세지 않고, 합(stage sum)은 센다', async () => {
+  const { h, id } = await fresh();
+  const r = await postEvents(h, id, [
+    answerEvent(S1, 'equation:12+5', { stage: 'equation', correct: true }),
+    answerEvent(S1, 'equation:12+5', { stage: 'sum', correct: true }),
+  ]);
+  expect(r.json()).toMatchObject({ accepted: 2, rejected: 0 });
+  expect((await getProgress(h, id))[S1]?.cleanKeys).toEqual(['equation:12+5']);
+  const only = await fresh();
+  await postEvents(only.h, only.id, [answerEvent(S1, 'equation:1+2', { stage: 'equation', correct: true })]);
+  expect((await getProgress(only.h, only.id))[S1]?.cleanKeys).toEqual([]);
+  await h.app.close();
+  await only.h.app.close();
+});

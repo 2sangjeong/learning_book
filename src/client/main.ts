@@ -17,7 +17,8 @@ import { profilesScreen } from './screens/profiles.js';
 import { settingsScreen } from './screens/settings.js';
 import { setupScreen } from './screens/setup.js';
 import { stepScreen } from './screens/step.js';
-import { createSpeaker, type Speaker } from './speech.js';
+import { createSpeakerCache } from './speakerCache.js';
+import { createSpeaker } from './speech.js';
 import { makeView } from './view3d/views/index.js';
 
 /** localStorage를 쓸 수 없는 환경(일부 사생활 보호 모드)에서는 메모리 저장소로 대신한다. */
@@ -80,7 +81,6 @@ let handoff: { token: string; exp: number } | null = null;
 let scoped = false; // 지금 화면이 어른 화면(부모 보기·설정·첫 설정)이라 토큰을 화면이 열려 있는 동안 쓴다
 let pending: Promise<string | null> | null = null;
 let cancelPin: (() => void) | null = null;
-let speaker: { profileId: string; speaker: Speaker } | null = null;
 
 const go = (r: Route): void => {
   const h2 = formatRoute(r);
@@ -174,10 +174,7 @@ function openAdult(profileId: string): void {
   })();
 }
 
-const speakerFor = (p: ProfileInfo): Speaker => {
-  if (speaker === null || speaker.profileId !== p.id) speaker = { profileId: p.id, speaker: createSpeaker({ enabled: p.settings.voice }) };
-  return speaker.speaker;
-};
+const speakerFor = createSpeakerCache((enabled) => createSpeaker({ enabled }));
 
 function menuShown(): void {
   if (menuReported) return;

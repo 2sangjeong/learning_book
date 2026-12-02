@@ -39,10 +39,12 @@ const BAD_FIXTURES: Array<[string, string]> = [
   ['lines-missing', 'books[0].steps[0].lines.ask'],
   ['clean-solves', 'books[0].steps[0].mastery.requiredCleanSolves'],
   ['norepeat', 'books[0].steps[0].generator.noRepeatLast'],
+  ['count-range', 'books[0].steps[0].generator'], // 활동이 시작하지 못하는 개수(11..15)
+  ['cross-ten-sum', 'books[0].steps[0].generator'], // mustCrossTen 없이 합 13..30: 활동 조건 밖 문제
 ];
 
-describe('잘못된 내용 14종', () => {
-  test('픽스처가 14종이다', () => expect(BAD_FIXTURES).toHaveLength(14));
+describe('잘못된 내용 16종', () => {
+  test('픽스처가 16종이다', () => expect(BAD_FIXTURES).toHaveLength(16));
   test.each(BAD_FIXTURES)('%s 거부, path=%s', (name, path) => {
     expect(rejected(fixture(name)).path).toBe(path);
   });

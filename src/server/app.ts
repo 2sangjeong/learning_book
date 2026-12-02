@@ -26,6 +26,14 @@ export async function buildApp(cfg: ServerConfig): Promise<FastifyInstance> {
     reply.header('content-security-policy', CSP);
   });
 
+  // 실기 프로브는 스테이징 진단용이다. 운영에서는 페이지와 서비스워커도 내주지 않는다(/api/probe-report는 등록하지 않는다).
+  if (cfg.stage !== 'staging') {
+    app.addHook('onRequest', async (req, reply) => {
+      const path = req.url.split('?')[0];
+      if (path === '/probe.html' || path === '/probe-sw.js') return reply.code(404).send({ error: '찾을 수 없습니다' });
+    });
+  }
+
   app.get('/api/health', async () => ({
     ok: true,
     version: cfg.version,

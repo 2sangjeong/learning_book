@@ -26,7 +26,7 @@ PORT=8080 STAGE=prod \
 - `DATA_DIR`: 진행 기록(SQLite)이 쌓이는 폴더. 컨테이너 사용자(1000)가 쓸 수 있어야 한다.
 - `APP_VERSION`(compose가 `RELEASE`로 채운다): `/api/health`가 알려 주는 버전
 - `STAGE`: `staging` 또는 `prod`
-- `PROFILES_SEED_FILE`: 프로필 파일을 미리 넣을 때만(컨테이너 안 경로. 위 예시는 `DATA_DIR`에 둔 파일). 시작할 때 이름·아이콘을 갱신한다. 이 변수는 `deploy/compose.yaml`이 넘겨주지 않으므로 쓰려면 compose의 `environment`에 한 줄을 추가한다.
+- `PROFILES_SEED_FILE`: 프로필 파일을 미리 넣을 때만(컨테이너 안 경로. 위 예시는 `DATA_DIR`에 둔 파일). 시작할 때 이름·아이콘을 갱신한다. `deploy/compose.yaml`이 그대로 컨테이너에 넘겨 주며, 비워 두면 쓰지 않는다.
 - 내용 파일을 바꾸려면 `CONTENT_FILE`(컨테이너 안 경로, 기본 `/app/content/math.json`)을 지정한다.
 
 한 번 띄운 뒤에는 `/api/health`가 `{"version":"<sha>"}`를 돌려주는지 확인한다. 외부 접속(터널·접근 제어)은 각 가정의 네트워크에 맞게 따로 정한다. 이 저장소에는 가정별 주소·포트·이름을 두지 않는다(`config/site.example.env`는 빈 양식이다).

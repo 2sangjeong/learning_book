@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
+import { activities } from '../logic/activities/index.js';
 import { buildProblem, enumerateSpace } from '../logic/generators/index.js';
 import { renderLine, type LineFragment } from '../logic/lines.js';
 import { createRng } from '../logic/rng.js';
-import { problemKey } from '../logic/problem.js';
+import { problemKey, type Problem } from '../logic/problem.js';
 import { ContentError } from './errors.js';
 import { ACTIVITY_VARS, contentSchema } from './schema.js';
 import type { ContentDoc, StepDef } from './types.js';
@@ -73,13 +74,24 @@ function checkGenerator(step: StepDef, path: string): void {
   const space = enumerateSpace(step.activity, step.generator);
   if (space.length === 0) throw new ContentError(`${path}.generator`, '문제 공간이 비어 있음');
   const rng = createRng(1);
+  const activity = activities[step.activity];
   for (const seed of space) {
+    let problem: Problem;
     try {
-      buildProblem(step, seed, rng);
+      problem = buildProblem(step, seed, rng);
     } catch (e) {
       if (!(e instanceof ContentError)) throw e;
       const field = e.path === 'eqChoices' ? 'eqChoices' : step.activity === 'bundle-ten' ? 'placeChoices' : 'choices';
       throw new ContentError(`${path}.generator.${field}`, `${problemKey(seed)}: ${e.reason}`);
+    }
+    // 활동이 실제로 그 문제를 시작할 수 있어야 한다(범위 밖 문제는 화면에서 멈추므로 내용 검사에서 막는다).
+    if (activity === undefined) continue;
+    for (const interaction of activity.supportsTap ? (['drag', 'tap'] as const) : (['drag'] as const)) {
+      try {
+        activity.init(problem, { interaction });
+      } catch (e) {
+        throw new ContentError(`${path}.generator`, `${problemKey(seed)}: 활동이 시작하지 못함(${interaction}): ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
 }

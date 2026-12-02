@@ -98,6 +98,9 @@ describe('promote.sh --dry-run', () => {
     expect(r.stdout).toContain('mathbook-prod');
     expect(r.stdout).toContain('RELEASE=abc1234');
     expect(r.stdout).toContain('compose.prod.yaml');
+    // 운영 compose는 승인된 릴리스 폴더의 것을 복사한다(작업 폴더 파일을 보내지 않는다)
+    expect(r.stdout).toContain('releases/abc1234/deploy/compose.yaml');
+    expect(t.read('stdin.log')).not.toContain('services:');
     // .env.site 값은 이름으로 가려진다
     expect(r.stdout).not.toContain('fake-host-abc');
     expect(r.stdout).not.toContain('45680');

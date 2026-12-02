@@ -71,6 +71,7 @@ function harness(opts: { problems?: Problem[]; progress?: ProgressMap | Error; i
     profileId: 'kid1',
     device: 'ipad',
     now: () => (t += 100),
+    equationHoldMs: 0, // 식을 보여 두는 시간은 stepControllerEquation.test.ts에서 따로 본다
     interaction: opts.interaction ?? 'drag',
     ...(opts.explain === undefined ? {} : { explain: opts.explain }),
     ui,

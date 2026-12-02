@@ -28,7 +28,8 @@ git archive HEAD | tar -x -C "$work/src"
   [ -f content/math.json ] && npx tsx scripts/make-quick-content.ts content/math.json content/math.quick.json >&2
   npm prune --omit=dev --no-audit --no-fund >&2
   printf '{"version":"%s"}\n' "$sha" > release.json
-  parts=(dist node_modules package.json release.json)
+  # compose.yaml도 묶음에 넣는다: 운영 반영(promote.sh)은 승인된 릴리스가 가져온 compose를 쓴다.
+  parts=(dist node_modules package.json release.json deploy/compose.yaml)
   [ -d content ] && parts+=(content)
   tar -czf "$out_dir/mathbook-$sha.tar.gz" "${parts[@]}"
 )

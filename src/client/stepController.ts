@@ -23,6 +23,8 @@ export interface ControllerUi {
   /** 로그인 만료 → "엄마아빠를 불러주세요" 화면 */
   onAuthExpired?(): void;
   onState?(state: BaseState): void;
+  /** 활동이 문제를 시작하지 못함(내용 오류 등): 멈춘 화면 대신 안내를 보인다. 없으면 오류를 그대로 던진다. */
+  onFatal?(error: unknown): void;
 }
 
 export interface StepControllerDeps {
@@ -40,6 +42,8 @@ export interface StepControllerDeps {
   interaction?: 'drag' | 'tap';
   explain?: boolean;
   ui?: ControllerUi;
+  /** 맞힌 뒤 식을 보여 두는 최소 시간(ms). 기본 2500. 읽어 주는 음성이 더 길면 끝날 때까지 기다린다. */
+  equationHoldMs?: number;
 }
 
 export interface StepController {
@@ -52,6 +56,8 @@ export interface StepController {
 }
 
 const MAX_REDRAW = 20;
+export const EQUATION_HOLD_MS = 2500;
+const hold = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** 칸에 놓인 막대·낱개 수(만들기의 답) */
 function builtOf(pieces: PieceView[]): { rods: number; ones: number } {
@@ -65,6 +71,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
   const interaction = deps.interaction ?? 'drag';
   const explain = deps.explain ?? false;
   const ui = deps.ui ?? {};
+  const equationHoldMs = deps.equationHoldMs ?? EQUATION_HOLD_MS;
 
   let state: BaseState;
   let key = '';
@@ -103,7 +110,13 @@ export function createStepController(deps: StepControllerDeps): StepController {
       if (next?.t === 'say') await spoken;
       return;
     }
-    if (e.t === 'showEquation') void say(e.line, e.vars);
+    if (e.t === 'showEquation') {
+      // 맞히면 식을 천천히 보여 준다: 읽기가 끝나고 최소 시간이 지날 때까지 다음 문제로 넘어가지 않는다.
+      const spoken = say(e.line, e.vars);
+      const shown = view.play(e).catch(() => undefined);
+      await Promise.all([spoken, shown, hold(equationHoldMs)]);
+      return;
+    }
     if (e.t === 'countTogether') void speaker.say({ display: '', speech: e.spoken.join(', '), voices: [] });
     try {
       await view.play(e);
@@ -136,6 +149,18 @@ export function createStepController(deps: StepControllerDeps): StepController {
     view.reset(key);
     render();
     kick();
+  }
+
+  /** 다음 문제를 고르고 시작한다. 고르거나 시작하지 못하면 화면에 알린다(멈춘 화면으로 두지 않는다). */
+  function beginNext(pick: () => Problem): void {
+    try {
+      begin(pick());
+    } catch (e) {
+      gen += 1;
+      speaker.cancel();
+      if (ui.onFatal === undefined) throw e;
+      ui.onFatal(e);
+    }
   }
 
   function kick(): void {
@@ -175,16 +200,19 @@ export function createStepController(deps: StepControllerDeps): StepController {
       }
       if (state.phase === 'done') {
         void checkProgress();
-        begin(generator.next());
+        beginNext(() => generator.next());
       }
       return;
     }
   }
 
   function emitAnswer(value: Answer, before: BaseState, next: BaseState): void {
+    // 그림→식 활동의 식 고르기(stage 'equation')는 맞아도 문제를 푼 것이 아니다. correct는 그 단계에서 맞혔는지만 뜻하고, 진도는 서버가 stage 'equation'이 아닌 answer만 센다.
+    const stage = before.askStage;
     emit('answer', {
       value,
-      correct: before.result === null && next.result !== null,
+      ...(stage === undefined ? {} : { stage }),
+      correct: stage === 'equation' ? next.askStage === 'sum' : before.result === null && next.result !== null,
       helpShown: before.helpUsed,
       problemKey: key,
       msSinceProblemStart: Math.max(0, now() - startedAt),
@@ -225,14 +253,16 @@ export function createStepController(deps: StepControllerDeps): StepController {
         started = true;
         emit('step_start');
       }
-      begin(generator.next());
+      beginNext(() => generator.next());
     },
     skip(): void {
       if (disposed || !started) return;
       emit('problem_skip', { problemKey: key });
-      let p = generator.next();
-      for (let i = 0; i < MAX_REDRAW && problemKey(p) === key; i++) p = generator.next();
-      begin(p);
+      beginNext(() => {
+        let p = generator.next();
+        for (let i = 0; i < MAX_REDRAW && problemKey(p) === key; i++) p = generator.next();
+        return p;
+      });
     },
     dispose(): void {
       disposed = true;

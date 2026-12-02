@@ -33,14 +33,18 @@ if ! remote "test -d $REMOTE_DIR/releases/$sha"; then
   echo "promote.sh: 릴리스 폴더가 없습니다: $sha" >&2
   exit 1
 fi
+if ! remote "test -f $REMOTE_DIR/releases/$sha/deploy/compose.yaml"; then
+  echo "promote.sh: 릴리스 $sha 에 deploy/compose.yaml이 없습니다(묶음에 compose를 넣기 전의 릴리스). deploy.sh로 스테이징에 다시 올려 확인한 뒤 반영하세요" >&2
+  exit 1
+fi
 stage_vars prod # 운영 포트(APP_PORT)는 sha 검사를 통과한 뒤에야 필요하다
 
 prev="$(read_state prod cur)"
 prev_content="$(current_content prod)"
 [ "$dry" = 1 ] && enable_dry_run
 
-# 운영 사본 compose는 처음 올릴 때 여기서 만든다(스테이징 배포는 건드리지 않는다). 운영은 항상 전체 내용.
-remote "mkdir -p $REMOTE_DIR/state && cat > $REMOTE_DIR/compose.prod.yaml" < "$ROOT/deploy/compose.yaml"
+# 운영 사본 compose는 작업 폴더가 아니라 승인된 릴리스 폴더에 든 것을 쓴다(스테이징에서 확인한 것과 같은 compose). 운영은 항상 전체 내용.
+remote "mkdir -p $REMOTE_DIR/state && cp $REMOTE_DIR/releases/$sha/deploy/compose.yaml $REMOTE_DIR/compose.prod.yaml"
 
 if remote_up prod "$sha" full && wait_health prod "$sha"; then
   write_state prod content full

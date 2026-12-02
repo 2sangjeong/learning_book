@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -57,6 +57,21 @@ test('prod: probe-report 404, 아무것도 기록하지 않는다', async () => 
   expect(r.statusCode).toBe(404);
   expect(existsSync(join(c.dataDir, 'probe-reports.jsonl'))).toBe(false);
   await app.close();
+});
+
+test('prod: /probe.html·/probe-sw.js는 404, staging은 내주고, 앱(index.html)은 prod에서도 내준다', async () => {
+  const staticDir = mkdtempSync(join(tmpdir(), 'probe-static-'));
+  for (const f of ['probe.html', 'probe-sw.js', 'index.html']) writeFileSync(join(staticDir, f), f);
+  const prod = await buildApp(cfg({ stage: 'prod', staticDir }));
+  expect((await prod.inject({ url: '/probe.html' })).statusCode).toBe(404);
+  expect((await prod.inject({ url: '/probe.html?x=1' })).statusCode).toBe(404);
+  expect((await prod.inject({ url: '/probe-sw.js' })).statusCode).toBe(404);
+  expect((await prod.inject({ url: '/index.html' })).statusCode).toBe(200);
+  await prod.close();
+  const staging = await buildApp(cfg({ staticDir }));
+  expect((await staging.inject({ url: '/probe.html' })).statusCode).toBe(200);
+  expect((await staging.inject({ url: '/probe-sw.js' })).statusCode).toBe(200);
+  await staging.close();
 });
 
 test('16KB 초과 413, 16KB 정확히는 통과', async () => {

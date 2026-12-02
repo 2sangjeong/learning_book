@@ -145,6 +145,14 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
       requestExplain: () => ctx.go({ name: 'step', profileId, stepId, explain: true }),
       onStepDone: toMap,
       onAuthExpired: () => ctx.gate.trip(),
+      onFatal: () => {
+        // 활동이 문제를 시작하지 못했다: 멈춘 무대 대신 안내를 보인다.
+        bubble.textContent = '앗, 문제를 준비하지 못했어요. 지도로 돌아가 볼까요?';
+        clear(cards);
+        clear(stageEl);
+        stageEl.append(h('div', { class: 'stage-error', attrs: { 'data-testid': 'step-error' }, text: '이 문제를 열 수 없어요' }));
+        submitButton.style.display = 'none';
+      },
     },
   });
   ctx.debug.bindStep({ state: ctl.state, intent: ctl.intent, answer: ctl.answer, toClient: (x, y) => stage?.toClient(x, y) ?? [0, 0],

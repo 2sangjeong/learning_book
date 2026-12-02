@@ -113,6 +113,33 @@ test('틀린 카드 → X 표시 없이 같이 세기 → 다시 고르기 → �
   expect(errors).toEqual([]);
 });
 
+test('맞히면 식이 말풍선에 2초 넘게 남고, 그 뒤에 다음 문제로 넘어간다', async ({ page, request }) => {
+  const errors = await openStep(page, request);
+  const { problem } = await state(page);
+  for (let i = 0; i < 10 - problem.a; i++) await dragNextLooseIntoFrame(page);
+  await expect.poll(async () => (await state(page)).phase).toBe('ask');
+  const bubble = page.locator('[data-testid="bubble"]');
+  const equation = `${problem.a} + ${problem.b} = ${problem.sum}`;
+  // 화면에 실제로 보인 시간을 재려고 말풍선이 바뀐 시각을 화면 안에서 적는다(시험 쪽 지연이 섞이지 않게).
+  await page.evaluate(() => {
+    const w = window as unknown as { __bubbleLog: Array<{ at: number; text: string }> };
+    w.__bubbleLog = [];
+    const el = document.querySelector('[data-testid="bubble"]') as HTMLElement;
+    new MutationObserver(() => w.__bubbleLog.push({ at: performance.now(), text: el.textContent ?? '' })).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await page.locator('[data-testid="cards"] .card').filter({ hasText: new RegExp('^' + problem.sum + '$') }).click();
+  await expect(bubble).toContainText(equation);
+  await expect(bubble).not.toContainText('=', { timeout: 8000 }); // 천천히 보여 준 뒤 다음 문제
+  await expect(bubble).toContainText('합쳐 볼까?');
+  const log = await page.evaluate(() => (window as unknown as { __bubbleLog: Array<{ at: number; text: string }> }).__bubbleLog);
+  const shown = log.findIndex((l) => l.text.includes(equation));
+  expect(shown).toBeGreaterThanOrEqual(0);
+  const gone = log.slice(shown + 1).find((l) => !l.text.includes(equation));
+  expect(gone).toBeDefined();
+  expect((gone as { at: number }).at - (log[shown] as { at: number }).at).toBeGreaterThanOrEqual(2000); // 식이 2초 넘게 보였다
+  expect(errors).toEqual([]);
+});
+
 test('확인용 화면의 "50블록 장면"은 실제 무대에서 fps를 잰다', async ({ page, request }) => {
   test.setTimeout(60_000);
   await openStep(page, request);

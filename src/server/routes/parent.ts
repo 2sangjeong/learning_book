@@ -55,6 +55,7 @@ export function registerParentRoutes(app: FastifyInstance, db: Db, content: Cont
       SUM(type = 'answer') AS attempts,
       SUM(type = 'help_count_together') AS helps,
       AVG(CASE WHEN type = 'answer' AND json_extract(payload_json, '$.correct') = 1
+                    AND COALESCE(json_extract(payload_json, '$.stage'), '') <> 'equation'
                THEN json_extract(payload_json, '$.msSinceProblemStart') END) AS avg_ms
     FROM events GROUP BY profile_id, step_id ORDER BY profile_id, step_id`);
   const confirmations = db.prepare("SELECT ts, device FROM parent_log WHERE action = 'confirm' AND profile_id = ? AND step_id = ? ORDER BY id");

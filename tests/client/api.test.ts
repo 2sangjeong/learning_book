@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { ApiError, AuthExpiredError, createApi } from '../../src/client/api.js';
+import { expect, test, vi } from 'vitest';
+import { ApiError, AuthExpiredError, createApi, REQUEST_TIMEOUT_MS } from '../../src/client/api.js';
 
 type Spec = { status?: number; type?: ResponseType; ct?: string | null; body?: string; redirected?: boolean };
 function fakeFetch(spec: Spec, log: Array<{ url: string; init: RequestInit }> = []): typeof fetch {
@@ -103,4 +103,39 @@ test('api: achievements는 GET /api/profiles/:id/achievements', async () => {
   expect(await api.achievements('a b')).toEqual({ bookIds: ['math.b1'] });
   expect(log[0]!.url).toBe('/api/profiles/a%20b/achievements');
   expect(log[0]!.init.method).toBe('GET');
+});
+
+test('api: 응답이 timeoutMs 안에 오지 않으면 요청을 끊고 던진다(AuthExpired 아님), signal을 넘긴다', async () => {
+  vi.useFakeTimers();
+  try {
+    const seen: AbortSignal[] = [];
+    const hanging = ((_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        seen.push(init.signal as AbortSignal);
+        (init.signal as AbortSignal).addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      })) as unknown as typeof fetch;
+    const api = createApi('', { fetch: hanging, timeoutMs: 5000 });
+    const result = api.postEvents('p1', []).catch((x: unknown) => x);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(seen[0]?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const e = await result;
+    expect(seen[0]?.aborted).toBe(true);
+    expect(e).toBeInstanceOf(DOMException);
+    expect(e).not.toBeInstanceOf(AuthExpiredError);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('api: 기본 제한 시간은 10초, 응답이 오면 타이머를 남기지 않는다', async () => {
+  vi.useFakeTimers();
+  try {
+    expect(REQUEST_TIMEOUT_MS).toBe(10_000);
+    const api = createApi('', { fetch: fakeFetch({ body: '[]' }) });
+    await api.profiles();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });

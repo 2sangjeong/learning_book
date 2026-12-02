@@ -1,4 +1,4 @@
-import { AuthExpiredError } from './api.js';
+import { ApiError, AuthExpiredError } from './api.js';
 
 export const CONFIRM_FAILED = '확인을 저장하지 못했어요. 다시 해 주세요.';
 
@@ -16,6 +16,7 @@ export async function confirmUnderstood(d: {
     d.onDone();
   } catch (e) {
     if (e instanceof AuthExpiredError) d.onAuthExpired();
+    else if (e instanceof ApiError && e.status === 409) d.onDone(); // 이미 확인됨(다른 태블릿에서 먼저 눌렀다): 지도에서 진도를 보여 준다
     else d.onError(CONFIRM_FAILED);
   }
 }

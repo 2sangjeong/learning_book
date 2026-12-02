@@ -1,6 +1,6 @@
 # 공식 Node 이미지에 릴리스 묶음을 읽기 전용으로 붙여 실행한다(이미지 빌드 없음).
 # 필요한 환경변수: RELEASE(sha), RELEASE_DIR, DATA_DIR, PORT(호스트 포트), STAGE
-# 선택: CONTENT_FILE(컨테이너 안 내용 파일, 기본 /app/content/math.json)
+# 선택: CONTENT_FILE(컨테이너 안 내용 파일, 기본 /app/content/math.json), PROFILES_SEED_FILE(컨테이너 안 프로필 파일 경로, 기본 없음)
 services:
   app:
     image: node:24-bookworm-slim
@@ -15,6 +15,7 @@ services:
       STAGE: "${STAGE:?STAGE}"
       APP_VERSION: "${RELEASE:?RELEASE}"
       CONTENT_FILE: "${CONTENT_FILE:-/app/content/math.json}"
+      PROFILES_SEED_FILE: "${PROFILES_SEED_FILE:-}" # 비어 있으면 서버가 쓰지 않는다
     ports:
       - "${PORT:?PORT}:8080"
     restart: unless-stopped
