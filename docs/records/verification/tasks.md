@@ -26,3 +26,4 @@
 | 2026-12-02 | T3 | 66e8864 | Evaluator(다른 서브에이전트) | test:cov 92 passed, korean/lines 커버리지 100%/88.6%+ | sim read 23/0/30 정상, read 100 RangeError exit 1 | check:site·check:empty-tests 통과 | 통과 |
 | 2026-12-02 | T4 | b2d18c9 | Evaluator(다른 서브에이전트) | test:cov 133 passed, K5 3.7s, branches 97.9% | sim gen b2.s2/b1.s3/b2.s4 각 5줄 §1.3 규칙 충족 | check:site·check:empty-tests 통과 | 통과 |
 | 2026-12-02 | T5 | f3b99d3 | Evaluator(다른 서브에이전트) | test:cov 170 passed, K12 픽스처 14종 거부 | bad-range → exit 1 + 경로, math.json → health contentVersion 2026-12-02.1, /api/content 8단계 | check:site·check:empty-tests 통과 | 통과 |
+| 2026-12-02 | T6 | de0d17d | Evaluator(다른 서브에이전트) | test:cov 202 passed, activities 100%/98%, K4 속성 테스트 | sim play b2.s2 seed 7: 정답 clean=true, 오답 clean=false, 효과 순서 정상 | check:site·check:empty-tests 통과 | 통과 |
