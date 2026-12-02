@@ -1,0 +1,28 @@
+# 공식 Node 이미지에 릴리스 묶음을 읽기 전용으로 붙여 실행한다(이미지 빌드 없음).
+# 필요한 환경변수: RELEASE(sha), RELEASE_DIR, DATA_DIR, PORT(호스트 포트), STAGE
+services:
+  app:
+    image: node:24-bookworm-slim
+    user: "1000:1000"
+    working_dir: /app
+    command: ["node", "dist/server/main.js"]
+    volumes:
+      - "${RELEASE_DIR:?RELEASE_DIR}:/app:ro"
+      - "${DATA_DIR:?DATA_DIR}:/data"
+    environment:
+      PORT: "8080"
+      STAGE: "${STAGE:?STAGE}"
+      APP_VERSION: "${RELEASE:?RELEASE}"
+    ports:
+      - "${PORT:?PORT}:8080"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

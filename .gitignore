@@ -12,3 +12,6 @@ coverage/
 *.sqlite
 *.sqlite3
 data/
+
+# release bundles
+.release/

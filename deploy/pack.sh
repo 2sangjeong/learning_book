@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# 릴리스 묶음 만들기: HEAD를 임시 디렉터리에 풀고 npm ci → build → prune → mathbook-<sha>.tar.gz
+# 마지막 줄(stdout)에 묶음 경로를 출력한다. 나머지 로그는 stderr.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+major="$(node -v | sed 's/^v\([0-9]*\)\..*/\1/')"
+if [ "$major" != "24" ]; then
+  echo "pack.sh: Node 24가 필요합니다(현재 $(node -v))" >&2
+  exit 1
+fi
+
+sha="$(git rev-parse --short=7 HEAD)"
+out_dir="${PACK_OUT_DIR:-$ROOT/.release}"
+mkdir -p "$out_dir"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+mkdir "$work/src"
+git archive HEAD | tar -x -C "$work/src"
+(
+  cd "$work/src"
+  npm ci --no-audit --no-fund >&2
+  npm run build >&2
+  npm prune --omit=dev --no-audit --no-fund >&2
+  printf '{"version":"%s"}\n' "$sha" > release.json
+  parts=(dist node_modules package.json release.json)
+  [ -d content ] && parts+=(content)
+  tar -czf "$out_dir/mathbook-$sha.tar.gz" "${parts[@]}"
+)
+echo "$out_dir/mathbook-$sha.tar.gz"

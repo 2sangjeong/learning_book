@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# 배포 스크립트 공용 함수. source 해서 쓴다. .env.site 값은 어디에도 출력하지 않는다.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_SITE="$ROOT/.env.site"
+[ -f "$ENV_SITE" ] || { echo "lib.sh: .env.site가 없습니다" >&2; exit 1; }
+set -a
+# shellcheck disable=SC1090
+. "$ENV_SITE"
+set +a
+
+# 미니 PC의 홈 아래 작업 폴더. 작은따옴표라서 원격 셸에서 펼쳐진다.
+REMOTE_DIR='$HOME/mathbook'
+DEPLOY_LOG="$ROOT/docs/records/deploy-log.md"
+KEEP_RELEASES=5
+
+require_keys() {
+  local k
+  for k in "$@"; do
+    [ -n "${!k:-}" ] || { echo "lib.sh: .env.site의 $k 가 비어 있습니다" >&2; exit 1; }
+  done
+}
+
+# 확인된 ssh 경로: 개발 PC에서 미니 PC로 비대화형 직접 연결.
+remote() {
+  ssh -o BatchMode=yes "$HOME_SERVER_HOST" "$@"
+}
+
+# stage_vars <staging|prod> → STAGE_PORT, DATA_SUB, PROJECT
+stage_vars() {
+  case "${1:-}" in
+    staging) require_keys STAGING_PORT; STAGE_PORT="$STAGING_PORT"; DATA_SUB=data-staging ;;
+    prod) require_keys APP_PORT; STAGE_PORT="$APP_PORT"; DATA_SUB=data-prod ;;
+    *) echo "대상은 staging 또는 prod여야 합니다" >&2; exit 1 ;;
+  esac
+  PROJECT="mathbook-$1"
+}
+
+# 상태 파일: $REMOTE_DIR/state/<stage>.cur|.prev (sha 한 줄). 없으면 빈 문자열.
+read_state() {
+  remote "cat $REMOTE_DIR/state/$1.$2 2>/dev/null || true"
+}
+
+write_state() {
+  remote "mkdir -p $REMOTE_DIR/state && printf '%s\n' '$3' > $REMOTE_DIR/state/$1.$2"
+}
+
+# remote_up <stage> <sha>: 그 릴리스로 compose 프로젝트를 (다시) 띄운다.
+remote_up() {
+  stage_vars "$1"
+  remote "bash -s" <<EOF
+set -euo pipefail
+R=$REMOTE_DIR
+mkdir -p "\$R/$DATA_SUB"
+if [ "\$(stat -c %u "\$R/$DATA_SUB")" != 1000 ]; then
+  docker run --rm --user 0 -v "\$R/$DATA_SUB:/d" node:24-bookworm-slim chown 1000:1000 /d >/dev/null
+fi
+test -d "\$R/releases/$2"
+RELEASE=$2 RELEASE_DIR="\$R/releases/$2" DATA_DIR="\$R/$DATA_SUB" PORT=$STAGE_PORT STAGE=$1 \
+  docker compose -f "\$R/compose.yaml" -p $PROJECT up -d --force-recreate >"\$R/last-up.log" 2>&1
+EOF
+}
+
+remote_down() {
+  stage_vars "$1"
+  remote "RELEASE=x RELEASE_DIR=/tmp DATA_DIR=/tmp PORT=$STAGE_PORT STAGE=$1 docker compose -f $REMOTE_DIR/compose.yaml -p $PROJECT down >/dev/null 2>&1 || true"
+}
+
+# health_version <stage>: 원격 localhost의 /api/health에서 version만 꺼낸다(없으면 빈 문자열).
+health_version() {
+  stage_vars "$1"
+  remote "curl -s -m 3 localhost:$STAGE_PORT/api/health" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true
+}
+
+# wait_health <stage> <sha> [초=60]: version이 sha와 같아질 때까지 기다린다.
+wait_health() {
+  local stage="$1" sha="$2" limit="${3:-60}" waited=0 v
+  while [ "$waited" -lt "$limit" ]; do
+    v="$(health_version "$stage")"
+    [ "$v" = "$sha" ] && return 0
+    sleep 2
+    waited=$((waited + 2))
+  done
+  return 1
+}
+
+# log_row <stage> <동작> <sha> <결과>: deploy-log.md에 한 줄 추가(값 없음).
+log_row() {
+  if [ ! -f "$DEPLOY_LOG" ]; then
+    mkdir -p "$(dirname "$DEPLOY_LOG")"
+    printf '| 시각 | 대상 | 동작 | sha | 결과 |\n|---|---|---|---|---|\n' > "$DEPLOY_LOG"
+  fi
+  printf '| %s | %s | %s | %s | %s |\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" "$4" >> "$DEPLOY_LOG"
+}
