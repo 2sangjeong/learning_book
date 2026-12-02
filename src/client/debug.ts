@@ -1,0 +1,157 @@
+// 확인용 화면(L9). localStorage.debug === '1'일 때만 보이고, 켜져 있을 때만 window.__mb를 연다.
+import { h } from './dom.js';
+import type { Action, BaseState } from '../logic/activities/contract.js';
+import type { Event } from '../logic/events.js';
+import type { Answer } from '../logic/problem.js';
+import { createFpsMeter } from './probe/fpsMeter.js';
+import type { Route } from './router.js';
+
+export const DEBUG_KEY = 'debug';
+export const EVENT_LOG_MAX = 20;
+
+export const isDebugOn = (storage: Pick<Storage, 'getItem'>): boolean => storage.getItem(DEBUG_KEY) === '1';
+
+export interface EventLog {
+  add(ev: Event): void;
+  list(): Array<{ type: string; stepId: string; ts: string }>;
+}
+
+/** 최근 이벤트 몇 개만 기억한다. */
+export function createEventLog(max = EVENT_LOG_MAX): EventLog {
+  const items: Array<{ type: string; stepId: string; ts: string }> = [];
+  return {
+    add(ev): void {
+      items.push({ type: ev.type, stepId: ev.stepId, ts: ev.ts });
+      while (items.length > max) items.shift();
+    },
+    list: () => [...items],
+  };
+}
+
+/** 단계 화면이 확인용 화면에 내주는 손잡이 */
+export interface StepHandle {
+  state(): BaseState;
+  intent(a: Action): void;
+  answer(v: Answer): void;
+}
+
+export interface DebugDeps {
+  storage: Storage;
+  loadVersion: () => Promise<string>;
+  getRoute: () => Route;
+}
+
+export interface Debug {
+  enabled(): boolean;
+  setEnabled(on: boolean): void;
+  logEvent(ev: Event): void;
+  bindStep(h: StepHandle | null): void;
+  setMsToMenu(ms: number): void;
+  /** 켜져 있으면 화면 구석에 붙인다. */
+  mount(host: HTMLElement): void;
+}
+
+export function createDebug(deps: DebugDeps): Debug {
+  const log = createEventLog();
+  let step: StepHandle | null = null;
+  let msToMenu: number | null = null;
+  let version = '-';
+  let overlay: HTMLElement | null = null;
+  let host: HTMLElement | null = null;
+  let stopLoop: (() => void) | null = null;
+  let fpsText = '-';
+
+  const hooks = {
+    route: (): Route => deps.getRoute(),
+    state: (): BaseState | null => step?.state() ?? null,
+    pieceCount: (): number => {
+      const s = step?.state() as (BaseState & { pieces?: unknown[] }) | undefined;
+      return s?.pieces?.length ?? 0;
+    },
+    dispatch: (a: Action): void => step?.intent(a),
+    answer: (v: Answer): void => step?.answer(v),
+    events: () => log.list(),
+    fps: (): string => fpsText,
+  };
+  const win = window as unknown as { __mb?: typeof hooks };
+
+  function paint(): void {
+    if (overlay === null) return;
+    const lines = [
+      `fps ${fpsText}`,
+      `조각 ${hooks.pieceCount()}`,
+      `버전 ${version}`,
+      `첫 화면 ${msToMenu === null ? '-' : `${msToMenu}ms`}`,
+      ...log.list().map((e) => `${e.type} ${e.stepId}`),
+    ];
+    overlay.replaceChildren(h('div', { class: 'debug-title', text: '확인용' }), ...lines.map((t) => h('div', { text: t })));
+  }
+
+  function startLoop(): void {
+    let meter = createFpsMeter();
+    let windowStart = 0;
+    let raf = 0;
+    const frame = (now: number): void => {
+      meter.tick(now);
+      if (windowStart === 0) windowStart = now;
+      if (now - windowStart >= 1000) {
+        const s = meter.summary();
+        fpsText = s.frames > 0 ? s.avg.toFixed(1) : '-';
+        meter = createFpsMeter();
+        windowStart = 0;
+        paint();
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    stopLoop = () => cancelAnimationFrame(raf);
+  }
+
+  function apply(): void {
+    const on = isDebugOn(deps.storage);
+    if (on) {
+      win.__mb = hooks;
+      if (overlay === null && host !== null) {
+        overlay = h('div', { class: 'debug-overlay', attrs: { 'data-testid': 'debug' } });
+        host.append(overlay);
+        void deps.loadVersion().then((v) => {
+          version = v;
+          paint();
+        }, () => {});
+        startLoop();
+      }
+      paint();
+    } else {
+      delete win.__mb;
+      stopLoop?.();
+      stopLoop = null;
+      overlay?.remove();
+      overlay = null;
+    }
+  }
+
+  return {
+    enabled: () => isDebugOn(deps.storage),
+    setEnabled(on): void {
+      try {
+        if (on) deps.storage.setItem(DEBUG_KEY, '1');
+        else deps.storage.removeItem(DEBUG_KEY);
+      } catch {
+        // 저장소를 쓸 수 없으면 켜지지 않는다
+      }
+      apply();
+    },
+    logEvent: (ev) => log.add(ev),
+    bindStep: (s) => {
+      step = s;
+    },
+    setMsToMenu(ms): void {
+      msToMenu = ms;
+      paint();
+    },
+    mount(el): void {
+      host = el;
+      apply();
+    },
+  };
+}

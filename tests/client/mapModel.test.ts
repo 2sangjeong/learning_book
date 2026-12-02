@@ -1,0 +1,53 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+import { mapModel, resumeTarget } from '../../src/client/mapModel.js';
+import type { BookDef, ContentDoc, StepDef } from '../../src/content/types.js';
+import type { ProgressMap, StepProgress } from '../../src/logic/mastery.js';
+import { REPO_ROOT } from '../fixtures/paths.js';
+
+const slice = JSON.parse(readFileSync(`${REPO_ROOT}/content/math.slice.json`, 'utf8')) as ContentDoc;
+const step = (id: string): StepDef => ({ ...(slice.books[1]!.steps[0] as StepDef), id });
+const book = (id: string, available: boolean, steps: StepDef[]): BookDef => ({ id, title: id, icon: 'x', available, steps });
+const prog = (stepId: string, state: StepProgress['state']): StepProgress => ({ stepId, cleanKeys: [], state });
+
+test('mapModel: 3·4권 available=false, 완료 동그라미, 권 완료 시 stamp=true', () => {
+  const content: ContentDoc = {
+    ...slice,
+    books: [
+      book('math.b1', true, [step('math.b1.s1'), step('math.b1.s2')]),
+      book('math.b2', true, [step('math.b2.s1')]),
+      book('math.b3', false, []),
+      book('math.b4', false, []),
+    ],
+  };
+  const progress: ProgressMap = {
+    'math.b1.s1': prog('math.b1.s1', 'complete'),
+    'math.b1.s2': prog('math.b1.s2', 'complete'),
+    'math.b2.s1': prog('math.b2.s1', 'open'),
+  };
+  const m = mapModel(content, progress);
+  expect(m.map((r) => r.available)).toEqual([true, true, false, false]);
+  expect(m.map((r) => r.stamp)).toEqual([true, false, false, false]);
+  expect(m[0]!.steps).toEqual([
+    { id: 'math.b1.s1', state: 'complete' },
+    { id: 'math.b1.s2', state: 'complete' },
+  ]);
+  expect(m[1]!.steps).toEqual([{ id: 'math.b2.s1', state: 'open' }]);
+});
+
+test('mapModel: 진도에 없는 단계는 locked, 사용할 수 없는 권은 stamp=false', () => {
+  const m = mapModel(slice, {});
+  expect(m).toHaveLength(4);
+  expect(m.map((r) => r.available)).toEqual([false, true, false, false]); // slice는 1권도 아직 닫혀 있다
+  expect(m.every((r) => !r.stamp)).toBe(true);
+  expect(m[1]!.steps).toEqual([{ id: 'math.b2.s2', state: 'locked' }]);
+});
+
+test('resumeTarget: open이면 play, awaitingConfirm이면 explain, 없으면 null', () => {
+  const content: ContentDoc = { ...slice, books: [book('math.b2', true, [step('math.b2.s2'), step('math.b2.s3')])] };
+  expect(resumeTarget(content, { 'math.b2.s2': prog('math.b2.s2', 'open') }, 'drag')).toEqual({ stepId: 'math.b2.s2', mode: 'play' });
+  expect(resumeTarget(content, { 'math.b2.s2': prog('math.b2.s2', 'awaitingConfirm') }, 'drag')).toEqual({ stepId: 'math.b2.s2', mode: 'explain' });
+  expect(
+    resumeTarget(content, { 'math.b2.s2': prog('math.b2.s2', 'complete'), 'math.b2.s3': prog('math.b2.s3', 'complete') }, 'drag'),
+  ).toBeNull();
+});

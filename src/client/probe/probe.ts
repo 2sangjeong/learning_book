@@ -180,11 +180,11 @@ async function unlockAudio(): Promise<void> {
     await new Promise<void>((resolve) => {
       const done = (): void => {
         speechSynthesis.removeEventListener('voiceschanged', onChange);
-        clearTimeout(timer);
+        clearTimeout(waitId);
         resolve();
       };
       const onChange = (): void => { if (koVoices().length > 0) done(); };
-      const timer = setTimeout(done, 1500);
+      const waitId = setTimeout(done, 1500);
       speechSynthesis.addEventListener('voiceschanged', onChange);
     });
   }

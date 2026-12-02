@@ -1,0 +1,224 @@
+// 단계 화면의 흐름(L9). 활동 reducer를 돌리고, 효과를 view·말풍선·음성에 흘려보내고, 이벤트를 outbox에 남긴다.
+import type { StepDef } from '../content/types.js';
+import type { Action, ActivityDef, BaseState, Effect } from '../logic/activities/contract.js';
+import type { Generator } from '../logic/generators/index.js';
+import type { Device, Event, EventType } from '../logic/events.js';
+import { renderLine, type RenderedLine } from '../logic/lines.js';
+import { problemKey, type Answer, type Problem } from '../logic/problem.js';
+import { AuthExpiredError, type Api } from './api.js';
+import { choiceSpecFor, type ChoiceSpec } from './choiceSpec.js';
+import { newId } from './ids.js';
+import type { Outbox } from './outbox.js';
+import type { Speaker } from './speech.js';
+import type { ActivityView } from './view3d/contract.js';
+
+/** 화면이 구현하는 알림. 모두 선택이다. */
+export interface ControllerUi {
+  setLine?(line: RenderedLine): void;
+  setChoices?(spec: ChoiceSpec | null): void;
+  /** 서버 진도가 awaitingConfirm이 됨 → 설명 화면 */
+  requestExplain?(): void;
+  /** 단계를 끝냄(drag 방식) → 지도 */
+  onStepDone?(): void;
+  /** 로그인 만료 → "엄마아빠를 불러주세요" 화면 */
+  onAuthExpired?(): void;
+  onState?(state: BaseState): void;
+}
+
+export interface StepControllerDeps {
+  step: StepDef;
+  activity: ActivityDef;
+  generator: Generator;
+  view: ActivityView;
+  speaker: Speaker;
+  outbox: Pick<Outbox, 'push' | 'flush'>;
+  api: Pick<Api, 'progress'>;
+  profileId: string;
+  device: Device;
+  now: () => number;
+  /** L9 계약에 없던 추가 항목: 조작 방식, 설명 모드, 화면 알림 */
+  interaction?: 'drag' | 'tap';
+  explain?: boolean;
+  ui?: ControllerUi;
+}
+
+export interface StepController {
+  start(): void;
+  skip(): void;
+  dispose(): void;
+  intent(a: Action): void;
+  answer(value: Answer): void;
+  state(): BaseState;
+}
+
+const MAX_REDRAW = 20;
+
+export function createStepController(deps: StepControllerDeps): StepController {
+  const { step, activity, generator, view, speaker, outbox, api, profileId, device, now } = deps;
+  const interaction = deps.interaction ?? 'drag';
+  const explain = deps.explain ?? false;
+  const ui = deps.ui ?? {};
+
+  let state: BaseState;
+  let key = '';
+  let startedAt = 0;
+  let gen = 0; // 문제가 바뀌거나 정리되면 올린다. 이전 문제의 비동기 작업은 이 값이 달라지면 멈춘다.
+  let drainGen = -1;
+  let started = false;
+  let disposed = false;
+  let intentBound = false;
+
+  const emit = (type: EventType, payload: Record<string, unknown> = {}): void => {
+    if (explain) return; // 설명 모드는 진도에 세지 않는다
+    const ev: Event = { eventId: newId(), ts: new Date(now()).toISOString(), device, stepId: step.id, type, ...payload };
+    outbox.push(ev, profileId);
+  };
+
+  const render = (): void => {
+    view.render(activity.pieces(state), activity.slots(state));
+    ui.setChoices?.(state.phase === 'ask' ? choiceSpecFor(state.problem) : null);
+    ui.onState?.(state);
+  };
+
+  const say = (lineKey: string, vars: Record<string, number>): void => {
+    const frags = step.lines[lineKey];
+    if (frags === undefined) return;
+    const rendered = renderLine(frags, vars);
+    ui.setLine?.(rendered);
+    void speaker.say(rendered);
+  };
+
+  async function playEffect(e: Effect): Promise<void> {
+    if (e.t === 'say') {
+      say(e.line, e.vars);
+      return;
+    }
+    if (e.t === 'showEquation') say(e.line, e.vars);
+    if (e.t === 'countTogether') void speaker.say({ display: '', speech: e.spoken.join(', '), voices: [] });
+    try {
+      await view.play(e);
+    } catch {
+      // 그림 재생이 실패해도 흐름은 멈추지 않는다
+    }
+  }
+
+  async function checkProgress(): Promise<void> {
+    try {
+      await outbox.flush();
+      const prog = await api.progress(profileId);
+      if (disposed) return;
+      const st = prog[step.id]?.state;
+      if (st === 'awaitingConfirm') ui.requestExplain?.();
+      else if (st === 'complete' && interaction === 'drag') ui.onStepDone?.();
+    } catch (e) {
+      // 연결이 끊긴 것은 괜찮다(기록은 outbox에 남아 있다). 로그인 만료만 알린다.
+      if (e instanceof AuthExpiredError && !disposed) ui.onAuthExpired?.();
+    }
+  }
+
+  function begin(problem: Problem): void {
+    gen += 1;
+    speaker.cancel();
+    key = problemKey(problem);
+    startedAt = now();
+    state = activity.init(problem, { interaction, explain });
+    emit('problem_start', { problemKey: key });
+    render();
+    kick();
+  }
+
+  function kick(): void {
+    if (drainGen === gen) return;
+    drainGen = gen;
+    void drain(gen);
+  }
+
+  async function drain(g: number): Promise<void> {
+    try {
+      await drainLoop(g);
+    } finally {
+      if (drainGen === g) drainGen = -1; // 끝났으면 다음 입력이 다시 시작할 수 있다
+    }
+  }
+
+  async function drainLoop(g: number): Promise<void> {
+    let played = 0;
+    for (;;) {
+      if (g !== gen) return;
+      if (played < state.effects.length) {
+        await playEffect(state.effects[played++] as Effect);
+        continue;
+      }
+      if (state.effects.length > 0 || state.phase === 'feedback') {
+        state = activity.reduce(state, { t: 'effectsConsumed' });
+        played = 0;
+        render();
+        continue;
+      }
+      if (state.phase === 'helping') {
+        state = activity.reduce(state, { t: 'helpDone' });
+        played = 0;
+        render();
+        continue;
+      }
+      if (state.phase === 'done') {
+        void checkProgress();
+        begin(generator.next());
+      }
+      return;
+    }
+  }
+
+  function intent(a: Action): void {
+    const before = state;
+    const next = activity.reduce(before, a);
+    if (next === before) return;
+    if (a.t === 'drop') {
+      const snapped = next.effects.slice(before.effects.length).some((e) => e.t === 'snap' && e.pieceId === a.pieceId);
+      emit('drag_drop', { pieceId: a.pieceId, x: a.at.x, y: a.at.y, snapped });
+    } else if (a.t === 'answer') {
+      emit('answer', {
+        value: a.value,
+        correct: before.result === null && next.result !== null,
+        helpShown: before.helpUsed,
+        problemKey: key,
+        msSinceProblemStart: Math.max(0, now() - startedAt),
+      });
+      if (next.phase === 'helping') emit('help_count_together', { problemKey: key });
+    }
+    state = next;
+    render();
+    kick();
+  }
+
+  return {
+    start(): void {
+      if (disposed) return;
+      if (!intentBound) {
+        intentBound = true;
+        view.onIntent(intent);
+      }
+      if (!started) {
+        started = true;
+        emit('step_start');
+      }
+      begin(generator.next());
+    },
+    skip(): void {
+      if (disposed || !started) return;
+      emit('problem_skip', { problemKey: key });
+      let p = generator.next();
+      for (let i = 0; i < MAX_REDRAW && problemKey(p) === key; i++) p = generator.next();
+      begin(p);
+    },
+    dispose(): void {
+      disposed = true;
+      gen += 1;
+      speaker.cancel();
+      view.unmount();
+    },
+    intent,
+    answer: (value) => intent({ t: 'answer', value }),
+    state: () => state,
+  };
+}
