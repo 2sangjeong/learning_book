@@ -1,8 +1,9 @@
-// 개발용 시뮬레이터. 사용: npx tsx scripts/sim.ts read <0..99> | gen <stepId> --seed N --count K
+// 개발용 시뮬레이터. 사용: npx tsx scripts/sim.ts read <0..99> | gen <stepId> --seed N --count K | play <stepId> --seed N [--path correct|wrong|both]
 import { readNumber } from '../src/logic/korean.js';
 import { createGenerator } from '../src/logic/generators/index.js';
 import { problemKey, type Problem } from '../src/logic/problem.js';
 import { createRng } from '../src/logic/rng.js';
+import { activities, type Action, type BaseState } from '../src/logic/activities/index.js';
 import { loadContentFile } from '../src/content/loader.js';
 
 const [, , cmd, ...args] = process.argv;
@@ -10,7 +11,7 @@ const contentPath = process.env['CONTENT_FILE'] ?? 'content/math.json';
 const ALL_STEPS = loadContentFile(contentPath).books.flatMap((b) => b.steps);
 
 function usage(): never {
-  console.error('사용법: npx tsx scripts/sim.ts read <0..99> | gen <stepId> --seed N --count K');
+  console.error('사용법: npx tsx scripts/sim.ts read <0..99> | gen <stepId> --seed N --count K | play <stepId> --seed N [--path correct|wrong|both]');
   process.exit(2);
 }
 
@@ -41,6 +42,60 @@ function flag(name: string, fallback: number): number {
   return Number(v);
 }
 
+function fmtEffects(s: BaseState): string {
+  return s.effects.length === 0 ? '-' : s.effects.map((e) => JSON.stringify(e)).join(' ');
+}
+
+// 정답 경로: 낱개를 빈 칸에 끌어 놓고 정답을 고른다. 오답 경로: 먼저 틀린 선택지를 고르고, 같이 세기 뒤 정답을 고른다.
+function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean): void {
+  const def = activities[step.activity];
+  if (def === undefined) {
+    console.error(`아직 구현되지 않은 활동: ${step.activity}`);
+    process.exit(1);
+  }
+  const problem = createGenerator(step, createRng(seed)).next();
+  let s: BaseState = def.init(problem, { interaction: 'drag' });
+  console.log(`== ${wrong ? '오답' : '정답'} 경로: ${describe(problem)}`);
+  const log = (what: string): void => console.log(`phase=${s.phase} ${what} effects: ${fmtEffects(s)}`);
+  const step1 = (a: Action): void => {
+    s = def.reduce(s, a);
+    log(a.t === 'drop' ? `drop ${a.pieceId}` : a.t === 'answer' ? `answer ${JSON.stringify(a.value)}` : a.t);
+  };
+  log('init');
+  while (s.phase === 'manipulate') {
+    const piece = def.pieces(s).find((p) => !p.fixed && p.slot === null);
+    const used = new Set(def.pieces(s).flatMap((p) => (p.slot === null ? [] : [p.slot])));
+    const slot = def.slots(s).find((c) => !used.has(c.id));
+    if (piece === undefined || slot === undefined) break;
+    step1({ t: 'drop', pieceId: piece.id, at: slot.center });
+  }
+  if (problem.kind !== 'add' || s.phase !== 'ask') {
+    console.error('이 활동의 자동 진행은 아직 add 문제의 ask까지만 지원한다');
+    process.exit(1);
+  }
+  if (wrong) {
+    step1({ t: 'answer', value: problem.choices.find((c) => c !== problem.sum) ?? problem.sum + 1 });
+    step1({ t: 'helpDone' });
+  }
+  step1({ t: 'answer', value: problem.sum });
+  step1({ t: 'effectsConsumed' });
+  console.log(`result clean=${String(s.result?.clean)}`);
+}
+
+function play(): void {
+  const step = ALL_STEPS.find((s) => s.id === args[0]);
+  if (step === undefined) {
+    console.error(`알 수 없는 단계: ${args[0] ?? ''}`);
+    process.exit(1);
+  }
+  const seed = flag('--seed', 1);
+  const pi = args.indexOf('--path');
+  const path = pi < 0 ? 'both' : args[pi + 1];
+  if (path !== 'correct' && path !== 'wrong' && path !== 'both') usage();
+  if (path !== 'wrong') playPath(step, seed, false);
+  if (path !== 'correct') playPath(step, seed, true);
+}
+
 if (cmd === 'gen') {
   const step = ALL_STEPS.find((s) => s.id === args[0]);
   if (step === undefined) {
@@ -49,6 +104,8 @@ if (cmd === 'gen') {
   }
   const gen = createGenerator(step, createRng(flag('--seed', 1)));
   for (let i = 0; i < flag('--count', 5); i++) console.log(describe(gen.next()));
+} else if (cmd === 'play') {
+  play();
 } else if (cmd === 'read') {
   const raw = args[0];
   if (raw === undefined || !/^\d+$/.test(raw)) usage();
