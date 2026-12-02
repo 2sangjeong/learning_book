@@ -44,3 +44,4 @@
 | 2026-12-02 | T14 | 122bbb0 | Evaluator(다른 서브에이전트) | test:cov 430 passed, steps.spec b1.s3 chromium·webkit 6/6 | sim play b1.s3 seed 3·6(n=20) 정답·오답 경로, explain→PIN→완료 E2E | check:site·check:empty-tests 통과 | 통과(omitIfZero 판정 반영 후 재검토) |
 | 2026-12-02 | T15 | 4a46efb | Evaluator(다른 서브에이전트) | test:cov 470 passed, steps+tenFrameAdd chromium·webkit 46 passed | sim play b1.s4 seed 6(build)·8(picture) 정답·오답 경로 | check:site·check:empty-tests 통과 | 통과 |
 | 2026-12-02 | T16 | 7ccf925 | Evaluator(다른 서브에이전트) | test:cov 485 passed, steps.spec b2.s1 chromium·webkit 4/4 | sim play b2.s1 seed 3 정답·오답 경로, 전 단계 문장 읽기 렌더 확인(고유어 관형형 정상) | check:site·check:empty-tests 통과 | 통과 |
+| 2026-12-02 | T17 | a742240 | Evaluator(다른 서브에이전트) | test:cov 503 passed, crossTen 문제 공간 전수 시험 | sim play b2.s3 seed 3 both, steps.spec b2.s3·b1.s3 chromium·webkit 12/12(PIN 확인·취소 포함) | check:site·check:empty-tests 통과 | 통과 |
