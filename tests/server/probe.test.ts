@@ -4,13 +4,14 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { buildApp } from '../../src/server/app.js';
 import type { ServerConfig } from '../../src/server/config.js';
+import { REAL_CONTENT } from '../fixtures/paths.js';
 
 const cfg = (extra: Partial<ServerConfig> = {}): ServerConfig => ({
   port: 0,
   stage: 'staging',
   version: 'test',
   dataDir: mkdtempSync(join(tmpdir(), 'probe-test-')),
-  contentFile: '',
+  contentFile: REAL_CONTENT,
   staticDir: join(tmpdir(), 'no-such-static-dir'),
   ...extra,
 });

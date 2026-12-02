@@ -1,0 +1,176 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+import { ContentError } from '../../src/content/errors.js';
+import { loadContentFile, validateContent } from '../../src/content/loader.js';
+import { renderLine, type LineFragment } from '../../src/logic/lines.js';
+import { makeQuickContent } from '../../scripts/make-quick-content.js';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(join(root, 'tests/content/fixtures', `bad-${name}.json`), 'utf8'));
+const real = (): any => JSON.parse(readFileSync(join(root, 'content/math.json'), 'utf8'));
+const step = (doc: any, id: string): any => doc.books.flatMap((b: any) => b.steps).find((s: any) => s.id === id);
+
+/** 오류를 잡아 돌려준다(던지지 않으면 테스트 실패). */
+function rejected(json: unknown): ContentError {
+  try {
+    validateContent(json);
+  } catch (e) {
+    expect(e).toBeInstanceOf(ContentError);
+    return e as ContentError;
+  }
+  throw new Error('거부되지 않았다');
+}
+
+const BAD_FIXTURES: Array<[string, string]> = [
+  ['no-books', 'books'],
+  ['no-activity', 'books[0].steps[0].activity'],
+  ['unknown-activity', 'books[0].steps[0].activity'],
+  ['range', 'books[0].steps[0].generator.a[1]'],
+  ['range-order', 'books[0].steps[0].generator.a'],
+  ['cross-both', 'books[0].steps[0].generator'],
+  ['empty-space', 'books[0].steps[0].generator'],
+  ['choices-count', 'books[0].steps[0].generator.choices'],
+  ['dup-id', 'books[0].steps[1].id'],
+  ['id-prefix', 'books[0].steps[0].id'],
+  ['placeholder', 'books[0].steps[0].lines.intro[0].text'],
+  ['lines-missing', 'books[0].steps[0].lines.ask'],
+  ['clean-solves', 'books[0].steps[0].mastery.requiredCleanSolves'],
+  ['norepeat', 'books[0].steps[0].generator.noRepeatLast'],
+];
+
+describe('잘못된 내용 14종', () => {
+  test('픽스처가 14종이다', () => expect(BAD_FIXTURES).toHaveLength(14));
+  test.each(BAD_FIXTURES)('%s 거부, path=%s', (name, path) => {
+    expect(rejected(fixture(name)).path).toBe(path);
+  });
+});
+
+describe('생성기 모양 검사', () => {
+  test('activity와 다른 모양의 generator는 ContentError(TypeError 아님)', () => {
+    const d = real();
+    step(d, 'math.b2.s1').generator = step(d, 'math.b1.s1').generator;
+    expect(rejected(d).path).toMatch(/^books\[1\]\.steps\[0\]\.generator/);
+  });
+  test('activity가 요구하는 generator 필드가 없으면 그 필드 경로', () => {
+    const d = real();
+    delete step(d, 'math.b2.s2').generator.b;
+    expect(rejected(d).path).toBe('books[1].steps[1].generator.b');
+  });
+  test('모르는 generator 필드(오타)는 거부', () => {
+    const d = real();
+    step(d, 'math.b2.s2').generator.mustCrosTen = true;
+    expect(rejected(d).path).toBe('books[1].steps[1].generator.mustCrosTen');
+  });
+  test('compare가 있으면 compareRate가 필요하다', () => {
+    const d = real();
+    delete step(d, 'math.b1.s1').generator.compareRate;
+    expect(rejected(d).path).toBe('books[0].steps[0].generator.compareRate');
+  });
+  test('compareRate만 있고 compare가 없어도 거부', () => {
+    const d = real();
+    delete step(d, 'math.b1.s1').generator.compare;
+    expect(rejected(d).path).toBe('books[0].steps[0].generator.compare');
+  });
+  test('place-value-build는 pictureRate가 필요하다', () => {
+    const d = real();
+    delete step(d, 'math.b1.s4').generator.pictureRate;
+    expect(rejected(d).path).toBe('books[0].steps[3].generator.pictureRate');
+  });
+  test('cross-ten은 placeChoices가 필요하다', () => {
+    const d = real();
+    delete step(d, 'math.b2.s3').generator.placeChoices;
+    expect(rejected(d).path).toBe('books[1].steps[2].generator.placeChoices');
+  });
+  test('placeChoices의 막대 줄이 [0,3] 안에서 선택지를 못 만들면 거부', () => {
+    const d = real();
+    step(d, 'math.b1.s3').generator.placeChoices.tens.count = 5;
+    const e = rejected(d);
+    expect(e.path).toBe('books[0].steps[2].generator.placeChoices');
+  });
+  test('to-equation의 식 선택지를 못 만들면 eqChoices 경로', () => {
+    const d = real();
+    step(d, 'math.b2.s4').generator.eqChoices.count = 6;
+    expect(rejected(d).path).toBe('books[1].steps[3].generator.eqChoices');
+  });
+});
+
+describe('lines 검사', () => {
+  test('숫자 조각에 read가 없으면 거부', () => {
+    const d = real();
+    delete step(d, 'math.b2.s2').lines.intro[0].read;
+    expect(rejected(d).path).toBe('books[1].steps[1].lines.intro[0].read');
+  });
+  test('{}가 섞인 깨진 자리표시자는 거부', () => {
+    const d = real();
+    step(d, 'math.b2.s2').lines.ask = [{ text: '{a 개', voice: null }];
+    expect(rejected(d).path).toBe('books[1].steps[1].lines.ask[0].text');
+  });
+  test('맨 앞의 조사 쌍(앞 숫자 없음)은 렌더 시험에서 거부', () => {
+    const d = real();
+    step(d, 'math.b2.s2').lines.ask = [{ text: ' = ', say: '은/는 ', voice: null }];
+    expect(rejected(d).path).toBe('books[1].steps[1].lines.ask');
+  });
+  test('모든 단계에 help 줄이 있다', () => {
+    const d = real();
+    delete step(d, 'math.b1.s2').lines.help;
+    expect(rejected(d).path).toBe('books[0].steps[1].lines.help');
+  });
+});
+
+describe('파일 읽기', () => {
+  test('없는 파일은 ContentError', () => {
+    expect(() => loadContentFile('/no/such/content.json')).toThrow(ContentError);
+  });
+  test('JSON이 아니면 ContentError', () => {
+    expect(() => loadContentFile(join(root, 'package.json').replace('package.json', 'tests/setup.ts'))).toThrow(ContentError);
+  });
+});
+
+describe('content/math.json', () => {
+  test('통과, 4권·8단계, 3·4권은 available:false에 단계 0개', () => {
+    const c = loadContentFile(join(root, 'content/math.json'));
+    expect(c.books).toHaveLength(4);
+    expect(c.books.flatMap((b) => b.steps)).toHaveLength(8);
+    expect(c.books.map((b) => [b.id, b.available, b.steps.length])).toEqual([
+      ['math.b1', true, 4],
+      ['math.b2', true, 4],
+      ['math.b3', false, 0],
+      ['math.b4', false, 0],
+    ]);
+  });
+  test('math.b2.s2 문장은 브리프와 같고, 읽는 말이 맞다', () => {
+    const c = loadContentFile(join(root, 'content/math.json'));
+    const s2 = c.books[1]?.steps[1];
+    expect(s2?.id).toBe('math.b2.s2');
+    const lines = (s2 as NonNullable<typeof s2>).lines;
+    const vars = { a: 8, b: 5, sum: 13, fill: 2, rest: 3 };
+    const r = (key: string) => renderLine(lines[key] as LineFragment[], vars);
+    expect(r('intro')).toMatchObject({ display: '8개랑 5개를 합쳐 볼까?', speech: '여덟개랑 다섯개를 합쳐 볼까?' });
+    expect(r('ask').display).toBe('모두 몇 개일까?');
+    expect(r('equation')).toMatchObject({
+      display: '8 + 5 = 13 (10 + 3)',
+      speech: '팔 더하기 오는 십삼, 십 더하기 삼',
+    });
+    expect(r('help').display).toBe('같이 세어 볼까?');
+  });
+  test('math.slice.json 통과: 2권은 s2만, 나머지 권은 available:false 또는 비어 있음', () => {
+    const c = loadContentFile(join(root, 'content/math.slice.json'));
+    expect(c.books.map((b) => [b.id, b.available, b.steps.map((s) => s.id)])).toEqual([
+      ['math.b1', false, []],
+      ['math.b2', true, ['math.b2.s2']],
+      ['math.b3', false, []],
+      ['math.b4', false, []],
+    ]);
+  });
+  test('quick 내용은 모든 requiredCleanSolves가 1이고 원본은 그대로', () => {
+    const c = loadContentFile(join(root, 'content/math.json'));
+    const q = makeQuickContent(c);
+    const solves = (d: typeof c): number[] => d.books.flatMap((b) => b.steps.map((s) => s.mastery.requiredCleanSolves));
+    expect(solves(q)).toEqual(Array(8).fill(1));
+    expect(solves(c)).toEqual(Array(8).fill(3));
+    expect(() => validateContent(q)).not.toThrow();
+  });
+});

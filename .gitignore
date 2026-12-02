@@ -16,5 +16,6 @@ data/
 # release bundles
 .release/
 .e2e-data/
+content/math.quick.json
 test-results/
 playwright-report/

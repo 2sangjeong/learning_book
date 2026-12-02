@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { buildApp } from '../../src/server/app.js';
 import { ConfigError, loadConfig, type ServerConfig } from '../../src/server/config.js';
 import { start } from '../../src/server/main.js';
+import { REAL_CONTENT } from '../fixtures/paths.js';
 
 const tmpDir = (): string => mkdtempSync(join(tmpdir(), 'mathbook-test-'));
 const baseCfg = (extra: Partial<ServerConfig> = {}): ServerConfig => ({
@@ -13,14 +14,14 @@ const baseCfg = (extra: Partial<ServerConfig> = {}): ServerConfig => ({
   stage: 'staging',
   version: 'test',
   dataDir: tmpDir(),
-  contentFile: '',
+  contentFile: REAL_CONTENT,
   ...extra,
 });
 
 test('health는 버전·단계를 돌려주고 CSP를 붙인다', async () => {
   const app = await buildApp(baseCfg());
   const r = await app.inject({ url: '/api/health' });
-  expect(r.json()).toEqual({ ok: true, version: 'test', stage: 'staging', contentVersion: null });
+  expect(r.json()).toEqual({ ok: true, version: 'test', stage: 'staging', contentVersion: '2026-12-02.1' });
   expect(r.headers['content-security-policy']).toContain("default-src 'self'");
   await app.close();
 });
@@ -110,7 +111,7 @@ const freePort = (): Promise<number> =>
 
 test('start는 환경으로 서버를 띄우고 health에 답한다', async () => {
   const port = await freePort();
-  const app = await start({ PORT: String(port), STAGE: 'staging', APP_VERSION: 'boot', DATA_DIR: tmpDir() });
+  const app = await start({ PORT: String(port), STAGE: 'staging', APP_VERSION: 'boot', DATA_DIR: tmpDir(), CONTENT_FILE: REAL_CONTENT });
   const res = await fetch(`http://127.0.0.1:${port}/api/health`);
   expect(await res.json()).toMatchObject({ ok: true, version: 'boot', stage: 'staging' });
   await app.close();

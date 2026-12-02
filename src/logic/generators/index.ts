@@ -38,7 +38,7 @@ function eqChoices(a: number, b: number, count: number, rng: Rng): Array<{ a: nu
   return rng.shuffle([{ a, b }, ...rng.shuffle(wrong).slice(0, count - 1)]);
 }
 
-function build(step: StepDef, seed: ProblemSeed, rng: Rng): Problem {
+export function buildProblem(step: StepDef, seed: ProblemSeed, rng: Rng): Problem {
   const g = step.generator;
   switch (seed.kind) {
     case 'count':
@@ -110,7 +110,7 @@ export function createGenerator(step: StepDef, rng: Rng): Generator {
       const seed = rng.pick(pool);
       recent.push(keys.get(seed) as string);
       while (recent.length > window) recent.shift();
-      return build(step, seed, rng);
+      return buildProblem(step, seed, rng);
     },
   };
 }

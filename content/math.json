@@ -1,0 +1,327 @@
+{
+  "subject": "math",
+  "version": "2026-12-02.1",
+  "voiceIndex": {},
+  "books": [
+    {
+      "id": "math.b1",
+      "title": "1권 · 수 나라",
+      "icon": "🔢",
+      "available": true,
+      "steps": [
+        {
+          "id": "math.b1.s1",
+          "title": "하나씩 세기와 크기 비교",
+          "activity": "count-objects",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "n": [1, 10],
+            "compare": { "left": [1, 10], "right": [1, 10] },
+            "compareRate": 0.3,
+            "noRepeatLast": 3,
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "블록을 하나씩 세어 볼까?", "voice": null }
+            ],
+            "countTick": [
+              { "text": "{k}", "read": "native", "voice": null }
+            ],
+            "ask": [
+              { "text": "모두 몇 개일까?", "voice": null }
+            ],
+            "introCompare": [
+              { "text": "두 쪽을 비교해 볼까?", "voice": null }
+            ],
+            "askCompare": [
+              { "text": "어느 쪽이 더 많을까?", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        },
+        {
+          "id": "math.b1.s2",
+          "title": "10 만들기",
+          "activity": "ten-frame-fill",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "a": [1, 9],
+            "noRepeatLast": 3,
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{a}", "read": "native-counter", "voice": null },
+              { "text": "개가 있어. 10칸을 채워 볼까?", "voice": null }
+            ],
+            "ask": [
+              { "text": "몇 개 더 필요할까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "voice": null },
+              { "text": "{answer}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "10", "say": "십", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        },
+        {
+          "id": "math.b1.s3",
+          "title": "낱개 10개 → 10 막대",
+          "activity": "bundle-ten",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": true },
+          "generator": {
+            "n": [11, 29],
+            "noRepeatLast": 5,
+            "placeChoices": {
+              "tens": { "count": 3, "distractors": [-1, 1, 2] },
+              "ones": { "count": 3, "distractors": [-1, 1, 2] }
+            }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{n}", "read": "native-counter", "voice": null },
+              { "text": "개를 10개씩 묶어 볼까?", "voice": null }
+            ],
+            "askParts": [
+              { "text": "막대가 몇 개, 낱개가 몇 개일까?", "voice": null }
+            ],
+            "explain": [
+              { "text": "낱개 10개를 모으면 막대 하나가 돼.", "voice": null }
+            ],
+            "equation": [
+              { "text": "{n}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "막대 ", "voice": null },
+              { "text": "{tens}", "read": "native-counter", "voice": null },
+              { "text": "개, 낱개 ", "voice": null },
+              { "text": "{ones}", "read": "native-counter", "voice": null },
+              { "text": "개", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        },
+        {
+          "id": "math.b1.s4",
+          "title": "막대와 낱개로 30까지",
+          "activity": "place-value-build",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "n": [10, 30],
+            "pictureRate": 0.5,
+            "noRepeatLast": 5,
+            "choices": { "count": 3, "distractors": [-10, -1, 1, 10] }
+          },
+          "lines": {
+            "introBuild": [
+              { "text": "막대와 낱개로 ", "voice": null },
+              { "text": "{n}", "read": "native-counter", "voice": null },
+              { "text": "개를 만들어 볼까?", "voice": null }
+            ],
+            "tooManyOnes": [
+              { "text": "낱개가 10개가 되면 막대로 바꿔 볼까?", "voice": null }
+            ],
+            "introPicture": [
+              { "text": "그림에는 몇 개가 있을까?", "voice": null }
+            ],
+            "ask": [
+              { "text": "모두 몇 개일까?", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "math.b2",
+      "title": "2권 · 더하기 숲",
+      "icon": "➕",
+      "available": true,
+      "steps": [
+        {
+          "id": "math.b2.s1",
+          "title": "모으기 / 이어 세기",
+          "activity": "combine",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "a": [2, 25],
+            "b": [1, 5],
+            "sum": [3, 29],
+            "noCrossTen": true,
+            "noRepeatLast": 5,
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{a}", "read": "native-counter", "voice": null },
+              { "text": "개랑 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": "개를 합쳐 볼까?", "voice": null }
+            ],
+            "countTick": [
+              { "text": "{k}", "read": "native", "voice": null }
+            ],
+            "ask": [
+              { "text": "모두 몇 개일까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{sum}", "read": "sino", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        },
+        {
+          "id": "math.b2.s2",
+          "title": "10을 만들어 더하기",
+          "activity": "ten-frame-add",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "a": [6, 9],
+            "b": [2, 9],
+            "sum": [11, 18],
+            "mustCrossTen": true,
+            "noRepeatLast": 5,
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{a}", "read": "native-counter", "voice": null },
+              { "text": "개랑 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": "개를 합쳐 볼까?", "voice": null }
+            ],
+            "ask": [
+              { "text": "모두 몇 개일까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{sum}", "read": "sino", "voice": null },
+              { "text": " (10 + ", "say": ", 십 더하기 ", "voice": null },
+              { "text": "{rest}", "read": "sino", "voice": null },
+              { "text": ")", "say": "", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        },
+        {
+          "id": "math.b2.s3",
+          "title": "10 넘어가기",
+          "activity": "cross-ten",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": true },
+          "generator": {
+            "a": [11, 22],
+            "b": [2, 9],
+            "sum": [20, 30],
+            "mustCrossTen": true,
+            "noRepeatLast": 5,
+            "choices": { "count": 3, "distractors": [-1, 1, 2] },
+            "placeChoices": {
+              "tens": { "count": 3, "distractors": [-1, 1, 2] },
+              "ones": { "count": 3, "distractors": [-1, 1, 2] }
+            }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{a}", "read": "native-counter", "voice": null },
+              { "text": "개랑 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": "개를 합쳐 볼까?", "voice": null }
+            ],
+            "askParts": [
+              { "text": "막대가 몇 개, 낱개가 몇 개일까?", "voice": null }
+            ],
+            "explain": [
+              { "text": "10칸이 차면 막대가 돼.", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{sum}", "read": "sino", "voice": null },
+              { "text": " (", "say": ", ", "voice": null },
+              { "text": "{tens}", "read": "sino", "voice": null },
+              { "text": "0 + ", "say": "십 더하기 ", "voice": null },
+              { "text": "{ones}", "read": "sino", "voice": null },
+              { "text": ")", "say": "", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        },
+        {
+          "id": "math.b2.s4",
+          "title": "그림을 식으로",
+          "activity": "to-equation",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "a": [5, 22],
+            "b": [2, 9],
+            "sum": [7, 30],
+            "noRepeatLast": 5,
+            "eqChoices": { "count": 3 },
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "introPicture": [
+              { "text": "그림을 식으로 바꿔 볼까?", "voice": null }
+            ],
+            "askEquation": [
+              { "text": "어떤 식일까?", "voice": null }
+            ],
+            "ask": [
+              { "text": "모두 몇 개일까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{sum}", "read": "sino", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "math.b3",
+      "title": "3권 · 빼기 강",
+      "icon": "➖",
+      "available": false,
+      "steps": []
+    },
+    {
+      "id": "math.b4",
+      "title": "4권 · 곱하기 산",
+      "icon": "✖️",
+      "available": false,
+      "steps": []
+    }
+  ]
+}

@@ -3,9 +3,11 @@ import { readNumber } from '../src/logic/korean.js';
 import { createGenerator } from '../src/logic/generators/index.js';
 import { problemKey, type Problem } from '../src/logic/problem.js';
 import { createRng } from '../src/logic/rng.js';
-import { ALL_STEPS } from '../tests/fixtures/steps.js';
+import { loadContentFile } from '../src/content/loader.js';
 
 const [, , cmd, ...args] = process.argv;
+const contentPath = process.env['CONTENT_FILE'] ?? 'content/math.json';
+const ALL_STEPS = loadContentFile(contentPath).books.flatMap((b) => b.steps);
 
 function usage(): never {
   console.error('사용법: npx tsx scripts/sim.ts read <0..99> | gen <stepId> --seed N --count K');

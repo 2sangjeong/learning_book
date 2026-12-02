@@ -1,0 +1,74 @@
+{
+  "subject": "math",
+  "version": "2026-12-02.1-slice",
+  "voiceIndex": {},
+  "books": [
+    {
+      "id": "math.b1",
+      "title": "1권 · 수 나라",
+      "icon": "🔢",
+      "available": false,
+      "steps": []
+    },
+    {
+      "id": "math.b2",
+      "title": "2권 · 더하기 숲",
+      "icon": "➕",
+      "available": true,
+      "steps": [
+        {
+          "id": "math.b2.s2",
+          "title": "10을 만들어 더하기",
+          "activity": "ten-frame-add",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "a": [6, 9],
+            "b": [2, 9],
+            "sum": [11, 18],
+            "mustCrossTen": true,
+            "noRepeatLast": 5,
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{a}", "read": "native-counter", "voice": null },
+              { "text": "개랑 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": "개를 합쳐 볼까?", "voice": null }
+            ],
+            "ask": [
+              { "text": "모두 몇 개일까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{sum}", "read": "sino", "voice": null },
+              { "text": " (10 + ", "say": ", 십 더하기 ", "voice": null },
+              { "text": "{rest}", "read": "sino", "voice": null },
+              { "text": ")", "say": "", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "math.b3",
+      "title": "3권 · 빼기 강",
+      "icon": "➖",
+      "available": false,
+      "steps": []
+    },
+    {
+      "id": "math.b4",
+      "title": "4권 · 곱하기 산",
+      "icon": "✖️",
+      "available": false,
+      "steps": []
+    }
+  ]
+}
