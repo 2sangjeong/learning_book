@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { isStepLocked, mapModel, resumeTarget } from '../../src/client/mapModel.js';
+import { isStepLocked, mapModel, pendingBookCard, resumeTarget } from '../../src/client/mapModel.js';
 import type { BookDef, ContentDoc, StepDef } from '../../src/content/types.js';
-import type { ProgressMap, StepProgress } from '../../src/logic/mastery.js';
+import { computeUnlocks, type ProgressMap, type StepProgress } from '../../src/logic/mastery.js';
 import { REPO_ROOT } from '../fixtures/paths.js';
 
 const slice = JSON.parse(readFileSync(`${REPO_ROOT}/content/math.slice.json`, 'utf8')) as ContentDoc;
@@ -55,4 +55,37 @@ test('resumeTarget: open이면 play, awaitingConfirm이면 explain, 없으면 nu
   expect(
     resumeTarget(content, { 'math.b2.s2': prog('math.b2.s2', 'complete'), 'math.b2.s3': prog('math.b2.s3', 'complete') }, 'drag'),
   ).toBeNull();
+});
+
+const twoBooks: ContentDoc = {
+  ...slice,
+  books: [
+    book('math.b1', true, [step('math.b1.s1'), step('math.b1.s2')]),
+    book('math.b2', true, [step('math.b2.s1'), step('math.b2.s2')]),
+    book('math.b3', false, []),
+    book('math.b4', false, []),
+  ],
+};
+const done1: ProgressMap = { 'math.b1.s1': prog('math.b1.s1', 'complete'), 'math.b1.s2': prog('math.b1.s2', 'complete') };
+
+test('mapModel: 1권 모두 complete → stamp true + 조형물 경로, 2권 첫 단계 open·나머지 locked', () => {
+  const m = mapModel(twoBooks, computeUnlocks(twoBooks, done1, 'drag'));
+  expect(m.map((r) => r.stamp)).toEqual([true, false, false, false]);
+  expect(m.map((r) => r.sculpture)).toEqual(['/sculptures/math.b1.svg', null, null, null]);
+  expect(m[1]!.steps).toEqual([
+    { id: 'math.b2.s1', state: 'open' },
+    { id: 'math.b2.s2', state: 'locked' },
+  ]);
+});
+
+test('mapModel: 3·4권은 끝낼 수 없어 stamp·조형물이 없다', () => {
+  const m = mapModel(twoBooks, computeUnlocks(twoBooks, done1, 'drag'));
+  expect(m.slice(2).every((r) => !r.stamp && r.sculpture === null && !r.available)).toBe(true);
+});
+
+test('pendingBookCard: 도장이 있고 아직 카드를 보인 적 없는 첫 권만(보인 권·미완료 권은 건너뜀)', () => {
+  const m = mapModel(twoBooks, computeUnlocks(twoBooks, done1, 'drag'));
+  expect(pendingBookCard(m, [])).toBe('math.b1');
+  expect(pendingBookCard(m, ['math.b1'])).toBeNull();
+  expect(pendingBookCard(mapModel(twoBooks, {}), [])).toBeNull();
 });

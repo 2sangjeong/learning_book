@@ -133,6 +133,16 @@ export function registerProfileRoutes(app: FastifyInstance, db: Db, content: Con
     return {};
   });
 
+  // 권 완료 카드를 이미 보인 권. book_complete 이벤트가 서버에 있으면 보인 것이다(기기가 달라도 다시 보이지 않게).
+  const shownBooks = db.prepare(
+    "SELECT DISTINCT json_extract(payload_json, '$.bookId') AS book_id FROM events WHERE profile_id = ? AND type = 'book_complete' ORDER BY book_id",
+  );
+  app.get<{ Params: { id: string } }>('/api/profiles/:id/achievements', async (req, reply) => {
+    const p = loadProfile(db, req.params.id);
+    if (p === undefined) return notFound(reply);
+    return { bookIds: (shownBooks.all(p.id) as Array<{ book_id: string | null }>).flatMap((r) => (r.book_id === null ? [] : [r.book_id])) };
+  });
+
   app.get<{ Params: { id: string } }>('/api/profiles/:id/progress', async (req, reply) => {
     const p = loadProfile(db, req.params.id);
     if (p === undefined) return notFound(reply);

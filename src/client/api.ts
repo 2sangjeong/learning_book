@@ -58,6 +58,8 @@ export interface Api {
   updateProfile(token: string, id: string, patch: { name?: string; icon?: string }): Promise<void>;
   updateSettings(token: string, id: string, patch: Partial<Settings>): Promise<void>;
   progress(id: string): Promise<ProgressMap>;
+  /** 권 완료 카드를 이미 보인 권(book_complete 이벤트가 서버에 있는 권) */
+  achievements(id: string): Promise<{ bookIds: string[] }>;
   postEvents(id: string, events: Event[]): Promise<EventsResult>;
   confirm(token: string, id: string, stepId: string): Promise<ProgressMap>;
   summary(token: string): Promise<SummaryRow[]>;
@@ -111,6 +113,7 @@ export function createApi(baseUrl = '', opts: ApiOptions = {}): Api {
     updateProfile: (token, id, patch) => request('PUT', `/api/profiles/${enc(id)}`, patch, token),
     updateSettings: (token, id, patch) => request('PUT', `/api/profiles/${enc(id)}/settings`, patch, token),
     progress: (id) => request('GET', `/api/profiles/${enc(id)}/progress`),
+    achievements: (id) => request('GET', `/api/profiles/${enc(id)}/achievements`),
     postEvents: (id, events) => request('POST', `/api/profiles/${enc(id)}/events`, events),
     confirm: (token, id, stepId) => request('POST', `/api/profiles/${enc(id)}/steps/${enc(stepId)}/confirm`, undefined, token),
     summary: (token) => request('GET', '/api/parent/summary', undefined, token),

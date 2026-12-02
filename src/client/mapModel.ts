@@ -7,21 +7,32 @@ export interface MapRegion {
   title: string;
   icon: string;
   available: boolean;
-  /** 권을 끝냈을 때 한 번만 보이는 도장 */
+  /** 권을 끝내면 지도에 계속 남는 도장 */
   stamp: boolean;
+  /** 도장이 있는 권의 조형물 그림 경로. 없으면 null */
+  sculpture: string | null;
   steps: Array<{ id: StepId; state: StepState }>;
 }
 
 /** 길 지도 모양. progress는 서버가 잠금 규칙을 적용해 준 값이다. */
 export function mapModel(content: ContentDoc, progress: ProgressMap): MapRegion[] {
-  return content.books.map((b) => ({
-    bookId: b.id,
-    title: b.title,
-    icon: b.icon,
-    available: b.available,
-    stamp: b.available && bookComplete(b, progress),
-    steps: b.steps.map((s) => ({ id: s.id, state: progress[s.id]?.state ?? 'locked' })),
-  }));
+  return content.books.map((b) => {
+    const stamp = b.available && bookComplete(b, progress);
+    return {
+      bookId: b.id,
+      title: b.title,
+      icon: b.icon,
+      available: b.available,
+      stamp,
+      sculpture: stamp ? `/sculptures/${b.id}.svg` : null,
+      steps: b.steps.map((s) => ({ id: s.id, state: progress[s.id]?.state ?? 'locked' })),
+    };
+  });
+}
+
+/** 권 완료 카드를 보여 줄 권: 도장이 있는데 서버에 book_complete가 아직 없는 첫 권. 없으면 null. */
+export function pendingBookCard(regions: MapRegion[], shownBookIds: readonly string[]): string | null {
+  return regions.find((r) => r.stamp && !shownBookIds.includes(r.bookId))?.bookId ?? null;
 }
 
 /** 서버 진도(잠금 규칙 적용)에서 이 단계가 잠겨 있는가. 주소를 직접 쳐서 들어오는 것을 막는 데 쓴다. */

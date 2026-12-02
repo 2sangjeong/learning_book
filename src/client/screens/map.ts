@@ -1,7 +1,33 @@
 import { button, clear, h } from '../dom.js';
 import { iconGlyph } from '../icons.js';
-import { mapModel, resumeTarget } from '../mapModel.js';
+import { newId } from '../ids.js';
+import { mapModel, pendingBookCard, resumeTarget } from '../mapModel.js';
 import type { Ctx, Screen } from './context.js';
+
+/**
+ * 권을 끝낸 뒤 처음 지도에 왔을 때 딱 한 번 조용한 카드(도장 + 조형물)를 보인다. 보인 적이 있는지는 서버의
+ * book_complete 이벤트로 안다(다른 기기에서도, 새로고침해도 다시 뜨지 않는다). 확인하지 못하면 보이지 않는다.
+ */
+async function showBookCard(ctx: Ctx, profileId: string, regions: ReturnType<typeof mapModel>, alive: () => boolean): Promise<void> {
+  if (!regions.some((r) => r.stamp)) return;
+  const { bookIds } = await ctx.api.achievements(profileId).catch(() => ({ bookIds: null }));
+  if (bookIds === null || !alive()) return;
+  const bookId = pendingBookCard(regions, bookIds);
+  const region = regions.find((r) => r.bookId === bookId);
+  if (region === undefined || region.sculpture === null) return;
+  const last = ctx.content.books.find((b) => b.id === region.bookId)?.steps.at(-1);
+  if (last === undefined) return;
+  ctx.outbox.push({ eventId: newId(), ts: new Date().toISOString(), device: ctx.device, stepId: last.id, type: 'book_complete', bookId: region.bookId }, profileId);
+  const card = h('div', { class: 'overlay', attrs: { 'data-testid': 'book-card', role: 'dialog', 'aria-label': region.title } },
+    h('div', { class: 'panel center book-card' },
+      h('img', { class: 'card-stamp', attrs: { src: '/stamp.svg', alt: '완료' } }),
+      h('img', { class: 'card-sculpture', attrs: { src: region.sculpture, alt: '' } }),
+      h('h2', { text: region.title }),
+      button('지도로', () => card.remove(), 'big-button', { 'data-testid': 'book-card-close' }),
+    ),
+  );
+  ctx.root.append(card);
+}
 
 /** 길 지도: 4권. 단계 동그라미는 채움/빈칸뿐이고 움직임도 소리도 없다. */
 export function mapScreen(ctx: Ctx, profileId: string): Screen {
@@ -28,7 +54,8 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
             h('div', { class: 'book-icon', text: r.icon }),
             h('div', { class: 'book-title', text: r.title }),
             r.available ? dots : h('div', { class: 'soon', text: '곧 열려요' }),
-            r.stamp ? h('div', { class: 'stamp', text: '완료' }) : null,
+            r.stamp ? h('img', { class: 'stamp', attrs: { src: '/stamp.svg', alt: '완료', 'data-testid': 'stamp' } }) : null,
+            r.sculpture === null ? null : h('img', { class: 'sculpture', attrs: { src: r.sculpture, alt: '', 'data-testid': 'sculpture' } }),
           ),
         );
       }
@@ -50,6 +77,7 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
         ),
       );
       ctx.menuShown();
+      await showBookCard(ctx, profileId, mapModel(ctx.content, progress), () => alive);
     } catch (e) {
       ctx.fail(e, () => ctx.go({ name: 'map', profileId }));
     }

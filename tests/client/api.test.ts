@@ -96,3 +96,11 @@ test('api: 나머지 경로 주소와 방식', async () => {
   ]);
   expect(new Headers(log[9]!.init.headers).get('x-device')).toBe('android');
 });
+
+test('api: achievements는 GET /api/profiles/:id/achievements', async () => {
+  const log: Array<{ url: string; init: RequestInit }> = [];
+  const api = createApi('', { fetch: fakeFetch({ body: '{"bookIds":["math.b1"]}' }, log) });
+  expect(await api.achievements('a b')).toEqual({ bookIds: ['math.b1'] });
+  expect(log[0]!.url).toBe('/api/profiles/a%20b/achievements');
+  expect(log[0]!.init.method).toBe('GET');
+});

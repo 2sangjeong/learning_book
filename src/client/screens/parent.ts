@@ -1,7 +1,8 @@
 import { button, clear, h } from '../dom.js';
+import { SUMMARY_COLUMNS, summaryRows } from '../summaryModel.js';
 import type { Ctx, Screen } from './context.js';
 
-/** 부모 보기(PIN 뒤). v1에서는 단계별 시도·도움·평균 시간과 확인 기록을 표로 보여 준다. */
+/** 부모 보기(PIN 뒤). 아이·단계별 시도 수, 같이 세기 횟수, 평균 소요 시간, 완료일, 부모 확인 기록(시각·기기)을 표로 보여 준다. */
 export function parentScreen(ctx: Ctx): Screen {
   let alive = true;
   clear(ctx.root);
@@ -22,20 +23,16 @@ export function parentScreen(ctx: Ctx): Screen {
       if (rows.length === 0) body.append(h('p', { text: '아직 기록이 없어요' }));
       else {
         const table = h('table', { class: 'summary' },
-          h('thead', {}, h('tr', {}, ...['아이', '단계', '시도', '도움', '평균(초)', '완료', '확인'].map((t) => h('th', { text: t })))),
+          h('thead', {}, h('tr', {}, ...SUMMARY_COLUMNS.map((t) => h('th', { text: t })))),
         );
         const tb = h('tbody');
-        for (const r of rows) {
+        for (const cells of summaryRows(rows, title, name)) {
+          const log = cells.pop() as string[];
           tb.append(
-            h('tr', {}, ...[
-              name.get(r.profileId) ?? r.profileId,
-              title.get(r.stepId) ?? r.stepId,
-              String(r.attempts),
-              String(r.helps),
-              r.avgMs === null ? '-' : (r.avgMs / 1000).toFixed(1),
-              r.completedAt === null ? '-' : r.completedAt.slice(0, 10),
-              String(r.confirmations.length),
-            ].map((t) => h('td', { text: t }))),
+            h('tr', { attrs: { 'data-testid': 'summary-row' } },
+              ...(cells as string[]).map((t) => h('td', { text: t })),
+              h('td', { class: 'log' }, ...log.map((t) => h('div', { text: t }))),
+            ),
           );
         }
         table.append(tb);

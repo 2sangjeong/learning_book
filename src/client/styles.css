@@ -67,7 +67,11 @@ h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .dots { display: flex; gap: 10px; }
 .dot { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--accent); background: transparent; }
 .dot.filled { background: var(--accent); }
-.stamp { position: absolute; top: 10px; right: 10px; padding: 4px 10px; border: 2px solid var(--accent); border-radius: 10px; color: var(--accent); }
+.stamp { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; }
+.sculpture { width: 88px; height: 88px; }
+.book-card { padding: 24px; gap: 16px; }
+.card-stamp { width: 72px; height: 72px; }
+.card-sculpture { width: min(60vw, 260px); height: auto; }
 
 .step-screen { gap: 12px; }
 .bubble { min-height: 64px; padding: 14px 20px; border-radius: 20px; background: #fff; border: 2px solid var(--line); font-size: 1.4rem; }
