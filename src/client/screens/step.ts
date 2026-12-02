@@ -2,7 +2,9 @@ import { activities } from '../../logic/activities/index.js';
 import { createGenerator } from '../../logic/generators/index.js';
 import { createRng } from '../../logic/rng.js';
 import type { Answer } from '../../logic/problem.js';
-import { ApiError } from '../api.js';
+import { AuthExpiredError } from '../api.js';
+import { confirmUnderstood } from '../confirmFlow.js';
+import { isStepLocked } from '../mapModel.js';
 import { button, clear, h } from '../dom.js';
 import type { ChoiceSpec } from '../choiceSpec.js';
 import { createStepController } from '../stepController.js';
@@ -46,7 +48,33 @@ function renderChoices(host: HTMLElement, spec: ChoiceSpec | null, answer: (v: A
   }
 }
 
+/** 주소로 들어온 단계가 서버 진도에서 잠겨 있으면 지도로 돌려보낸다. 연결이 끊겨 확인하지 못하면 그대로 연다. */
 export function stepScreen(ctx: Ctx, profileId: string, stepId: string, explain: boolean): Screen {
+  let inner: Screen = {};
+  let alive = true;
+  clear(ctx.root);
+  void (async () => {
+    try {
+      const progress = await ctx.api.progress(profileId);
+      if (!alive) return;
+      if (isStepLocked(progress, stepId)) {
+        ctx.go({ name: 'map', profileId });
+        return;
+      }
+    } catch (e) {
+      if (e instanceof AuthExpiredError) return ctx.gate.trip();
+    }
+    if (alive) inner = buildStep(ctx, profileId, stepId, explain);
+  })();
+  return {
+    unmount: () => {
+      alive = false;
+      inner.unmount?.();
+    },
+  };
+}
+
+function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean): Screen {
   const profile = ctx.profiles.find((p) => p.id === profileId);
   const step = ctx.content.books.flatMap((b) => b.steps).find((s) => s.id === stepId);
   if (profile === undefined || step === undefined) {
@@ -107,16 +135,19 @@ export function stepScreen(ctx: Ctx, profileId: string, stepId: string, explain:
 
   if (explain) {
     bubble.textContent = '블록을 움직이면서 설명해 볼까?';
+    const confirmError = h('div', { class: 'form-error', attrs: { role: 'status', 'data-testid': 'confirm-error' } });
     bottom.append(
+      confirmError,
       button('이해했어요', () => {
-        void (async () => {
-          try {
-            await ctx.withParent((token) => ctx.api.confirm(token, profileId, stepId));
-          } catch (e) {
-            if (!(e instanceof ApiError)) return ctx.fail(e, () => ctx.go({ name: 'step', profileId, stepId, explain: true }));
-          }
-          toMap();
-        })();
+        confirmError.textContent = '';
+        void confirmUnderstood({
+          confirm: () => ctx.withParent((token) => ctx.api.confirm(token, profileId, stepId)),
+          onDone: toMap,
+          onError: (m) => {
+            confirmError.textContent = m;
+          },
+          onAuthExpired: () => ctx.gate.trip(),
+        });
       }, 'big-button', { 'data-testid': 'understood' }),
       button('다음에 다시', toMap, 'choice', { 'data-testid': 'later' }),
     );

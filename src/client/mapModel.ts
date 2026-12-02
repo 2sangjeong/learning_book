@@ -24,6 +24,11 @@ export function mapModel(content: ContentDoc, progress: ProgressMap): MapRegion[
   }));
 }
 
+/** 서버 진도(잠금 규칙 적용)에서 이 단계가 잠겨 있는가. 주소를 직접 쳐서 들어오는 것을 막는 데 쓴다. */
+export function isStepLocked(progress: ProgressMap, stepId: StepId): boolean {
+  return progress[stepId]?.state === 'locked';
+}
+
 /** "이어서 하기"가 갈 곳. 설명 대기(awaitingConfirm) 단계가 있으면 설명 화면, 아니면 nextStep. */
 export function resumeTarget(
   content: ContentDoc,
