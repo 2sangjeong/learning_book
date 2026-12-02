@@ -2,9 +2,8 @@
 import { readNumber } from '../korean.js';
 import type { Answer, Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, Phase, PieceView, SlotView, Vec2 } from './contract.js';
-import { createFrame, isFull } from './frame.js';
-import { consumeEffects, judge, occupiedBy, resumeAsk } from './flow.js';
-import { snapTarget } from './snap.js';
+import { createFrame, fixedUnits, isFull } from './frame.js';
+import { consumeEffects, judge, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
 
 type AddProblem = Extract<Problem, { kind: 'add' }>;
 export interface TenFrameAddState extends BaseState<AddProblem> {
@@ -28,13 +27,7 @@ function init(problem: Problem, opts: { interaction: 'drag' | 'tap'; explain?: b
   if (problem.a < 1 || problem.a > 9 || problem.a + problem.b <= 10) {
     throw new Error(`ten-frame-add: 10을 넘기는 a(1..9)+b가 아니다: ${problem.a}+${problem.b}`);
   }
-  const fixed: PieceView[] = Array.from({ length: problem.a }, (_, i) => ({
-    id: `a${i}`,
-    kind: 'unit',
-    slot: `${FRAME_PREFIX}${i}`,
-    home: { ...(SLOTS[i] as SlotView).center },
-    fixed: true,
-  }));
+  const fixed = fixedUnits('a', SLOTS, problem.a);
   const loose: PieceView[] = Array.from({ length: problem.b }, (_, i) => ({
     id: `l${i}`,
     kind: 'unit',
@@ -58,13 +51,10 @@ function drop(state: TenFrameAddState, pieceId: string, at: Vec2): TenFrameAddSt
   const piece = state.pieces.find((p) => p.id === pieceId);
   if (state.phase !== 'manipulate' || piece === undefined || piece.fixed) return state;
 
-  const target = snapTarget(at, SLOTS, occupiedBy(state.pieces, pieceId));
-  if (target === null) {
-    const pieces = state.pieces.map((p) => (p.id === pieceId ? { ...p, slot: null } : p));
-    return { ...state, pieces, effects: [...state.effects, { t: 'return', pieceId }] };
-  }
-  let pieces = state.pieces.map((p) => (p.id === pieceId ? { ...p, slot: target } : p));
-  const effects: Effect[] = [...state.effects, { t: 'snap', pieceId, slot: target }];
+  const placed = placeOnSlots(state.pieces, SLOTS, pieceId, at);
+  if (placed.effect.t === 'return') return { ...state, pieces: placed.pieces, effects: [...state.effects, placed.effect] };
+  let pieces = placed.pieces;
+  const effects: Effect[] = [...state.effects, placed.effect];
   let rods = state.rods;
   let phase: Phase = state.phase;
 

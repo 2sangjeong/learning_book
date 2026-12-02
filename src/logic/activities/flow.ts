@@ -1,12 +1,20 @@
 // 활동 reducer가 함께 쓰는 흐름 부품: 칸 점유, 효과 소비, 답 판정과 도움, 도움 뒤 다시 묻기.
 import type { Answer, Problem } from '../problem.js';
 import { judgeAnswer } from '../problem.js';
-import type { BaseState, Effect, PieceView } from './contract.js';
+import type { BaseState, Effect, PieceView, SlotView, Vec2 } from './contract.js';
+import { snapTarget } from './snap.js';
 
 export function occupiedBy(pieces: PieceView[], except?: string): Set<string> {
   const s = new Set<string>();
   for (const p of pieces) if (p.slot !== null && p.id !== except) s.add(p.slot);
   return s;
+}
+
+/** 낱개를 놓는다: 가까운 빈 칸이면 그 칸에 들어가고(snap), 아니면 칸을 비우고 제자리로 돌려보낸다(return). */
+export function placeOnSlots(pieces: PieceView[], slots: SlotView[], pieceId: string, at: Vec2): { pieces: PieceView[]; effect: Effect } {
+  const target = snapTarget(at, slots, occupiedBy(pieces, pieceId));
+  const placed = pieces.map((p) => (p.id === pieceId ? { ...p, slot: target } : p));
+  return { pieces: placed, effect: target === null ? { t: 'return', pieceId } : { t: 'snap', pieceId, slot: target } };
 }
 
 /** effectsConsumed: feedback이면 done으로, 아니면 쌓인 효과를 비운다. 비울 것이 없으면 같은 state 객체. */

@@ -52,6 +52,8 @@ function answerOf(p: Problem, wrong: boolean): Answer | null {
   switch (p.kind) {
     case 'add':
       return wrong ? (p.choices.find((c) => c !== p.sum) ?? p.sum + 1) : p.sum;
+    case 'fill':
+      return wrong ? (p.choices.find((c) => c !== p.answer) ?? p.answer + 1) : p.answer;
     case 'count':
       return wrong ? (p.choices.find((c) => c !== p.n) ?? p.n + 1) : p.n;
     case 'compare': {

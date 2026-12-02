@@ -3,10 +3,12 @@ import type { ActivityType } from '../../../logic/problem.js';
 import type { ActivityView } from '../contract.js';
 import { createCountObjectsView } from './countObjects.js';
 import { createTenFrameAddView } from './tenFrameAdd.js';
+import { createTenFrameFillView } from './tenFrameFill.js';
 
 export const viewFactories: Partial<Record<ActivityType, (interaction: 'drag' | 'tap') => ActivityView>> = {
   'count-objects': createCountObjectsView,
   'ten-frame-add': createTenFrameAddView,
+  'ten-frame-fill': createTenFrameFillView,
 };
 
 export function makeView(type: ActivityType, interaction: 'drag' | 'tap'): ActivityView {

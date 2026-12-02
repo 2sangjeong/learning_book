@@ -2,6 +2,7 @@ import type { ActivityType } from '../problem.js';
 import type { ActivityDef } from './contract.js';
 import { countObjects } from './countObjects.js';
 import { tenFrameAdd } from './tenFrameAdd.js';
+import { tenFrameFill } from './tenFrameFill.js';
 
 export type * from './contract.js';
 export { snapTarget } from './snap.js';
@@ -11,4 +12,5 @@ export { createFrame, isFull } from './frame.js';
 export const activities: Partial<Record<ActivityType, ActivityDef>> = {
   'count-objects': countObjects as unknown as ActivityDef,
   'ten-frame-add': tenFrameAdd as unknown as ActivityDef,
+  'ten-frame-fill': tenFrameFill as unknown as ActivityDef,
 };
