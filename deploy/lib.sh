@@ -12,7 +12,7 @@ set +a
 
 # 미니 PC의 홈 아래 작업 폴더. 작은따옴표라서 원격 셸에서 펼쳐진다.
 REMOTE_DIR='$HOME/mathbook'
-DEPLOY_LOG="$ROOT/docs/records/deploy-log.md"
+DEPLOY_LOG="${DEPLOY_LOG:-$ROOT/docs/records/deploy-log.md}"
 KEEP_RELEASES=5
 
 require_keys() {
@@ -31,7 +31,10 @@ remote() {
 stage_vars() {
   case "${1:-}" in
     staging) require_keys STAGING_PORT; STAGE_PORT="$STAGING_PORT"; DATA_SUB=data-staging ;;
-    prod) require_keys APP_PORT; STAGE_PORT="$APP_PORT"; DATA_SUB=data-prod ;;
+    prod)
+      # --dry-run은 포트가 아직 정해지지 않았어도 명령 모양을 보여 줄 수 있어야 한다.
+      if [ "${DRY_RUN:-}" = 1 ] && [ -z "${APP_PORT:-}" ]; then APP_PORT='<APP_PORT>'; fi
+      require_keys APP_PORT; STAGE_PORT="$APP_PORT"; DATA_SUB=data-prod ;;
     *) echo "대상은 staging 또는 prod여야 합니다" >&2; exit 1 ;;
   esac
   PROJECT="mathbook-$1"
@@ -100,7 +103,7 @@ health_version() {
 
 # wait_health <stage> <sha> [초=60]: version이 sha와 같아질 때까지 기다린다.
 wait_health() {
-  local stage="$1" sha="$2" limit="${3:-60}" waited=0 v
+  local stage="$1" sha="$2" limit="${3:-${HEALTH_TIMEOUT:-60}}" waited=0 v
   while [ "$waited" -lt "$limit" ]; do
     v="$(health_version "$stage")"
     [ "$v" = "$sha" ] && return 0
@@ -117,4 +120,39 @@ log_row() {
     printf '| 시각 | 대상 | 동작 | sha | 결과 |\n|---|---|---|---|---|\n' > "$DEPLOY_LOG"
   fi
   printf '| %s | %s | %s | %s | %s |\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" "$4" >> "$DEPLOY_LOG"
+}
+
+# log_promote_row <sha> <stage> <code|content> <승인자 라벨> <결과>: 운영 반영 기록(값 없음).
+# 열: | 날짜 | sha | stage | 종류 | 승인자 | 결과 |  (승인자 열이 있는 표가 없으면 새 표를 시작한다)
+log_promote_row() {
+  mkdir -p "$(dirname "$DEPLOY_LOG")"
+  if ! grep -q '승인자' "$DEPLOY_LOG" 2>/dev/null; then
+    { [ -s "$DEPLOY_LOG" ] && printf '\n'; printf '| 날짜 | sha | stage | 종류 | 승인자 | 결과 |\n|---|---|---|---|---|---|\n'; } >> "$DEPLOY_LOG"
+  fi
+  printf '| %s | %s | %s | %s | %s | %s |\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" "$4" "$5" >> "$DEPLOY_LOG"
+}
+
+# --dry-run: 이 뒤로 remote·health·기록은 실행하지 않고 명령만 출력한다. 읽기(상태 확인)는 이 호출 전에 끝낸다.
+# .env.site 값(호스트·포트)은 출력에서 키 이름으로 가린다.
+dry_mask() {
+  local s k v
+  s="$(cat)"
+  for k in HOME_SERVER_HOST STAGING_PORT APP_PORT; do
+    v="${!k:-}"
+    if [ -n "$v" ]; then s="${s//"$v"/<$k>}"; fi
+  done
+  printf '%s\n' "$s"
+}
+
+enable_dry_run() {
+  DRY_RUN=1
+  remote() {
+    {
+      echo "[dry-run] ssh \"\$HOME_SERVER_HOST\" $*"
+      if [ "${1:-}" = "bash -s" ]; then sed 's/^/[dry-run]   | /'; fi
+    } | dry_mask
+  }
+  wait_health() { echo "[dry-run] health 확인(실행 안 함): $1 /api/health 의 version == $2" | dry_mask; }
+  log_row() { echo "[dry-run] deploy-log 행(쓰지 않음): $*"; }
+  log_promote_row() { echo "[dry-run] deploy-log 행(쓰지 않음): $*"; }
 }

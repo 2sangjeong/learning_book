@@ -1,0 +1,136 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { describe, expect, test } from 'vitest';
+
+const PROMOTE = resolve('deploy/promote.sh');
+const ROLLBACK = resolve('deploy/rollback.sh');
+
+function setup(state: Record<string, string>, health: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'promote-'));
+  mkdirSync(join(dir, 'bin'));
+  mkdirSync(join(dir, 'state'));
+  copyFileSync(resolve('tests/fixtures/fake-ssh.sh'), join(dir, 'bin/ssh'));
+  chmodSync(join(dir, 'bin/ssh'), 0o755);
+  for (const [k, v] of Object.entries(state)) writeFileSync(join(dir, 'state', k), v + '\n');
+  writeFileSync(join(dir, 'health'), health);
+  writeFileSync(join(dir, 'env.site'), 'HOME_SERVER_HOST=fake-host-abc\nSTAGING_PORT=45679\nAPP_PORT=45680\n');
+  const log = join(dir, 'deploy-log.md');
+  const run = (script: string, args: string[]) =>
+    spawnSync('bash', [script, ...args], {
+      encoding: 'utf8',
+      input: '',
+      env: {
+        ...process.env,
+        PATH: `${join(dir, 'bin')}:${process.env['PATH']}`,
+        FAKE_DIR: dir,
+        ENV_SITE: join(dir, 'env.site'),
+        DEPLOY_LOG: log,
+        HEALTH_TIMEOUT: '2',
+      },
+    });
+  const read = (f: string) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : '');
+  return { dir, run, read, log: () => (existsSync(log) ? readFileSync(log, 'utf8') : '') };
+}
+
+describe('promote.sh 인자 검사', () => {
+  test('--sha가 없으면 exit 2, 원격을 건드리지 않는다', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, 'abc1234');
+    const r = t.run(PROMOTE, ['--approved-by', '아빠']);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('--sha');
+    expect(t.read('calls.log')).toBe('');
+  });
+
+  test('--approved-by가 없으면 exit 2', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, 'abc1234');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234']);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('--approved-by');
+    expect(t.read('calls.log')).toBe('');
+  });
+
+  test('값 없는 --sha, 모르는 옵션도 exit 2', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, 'abc1234');
+    expect(t.run(PROMOTE, ['--sha']).status).toBe(2);
+    expect(t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠', '--bogus']).status).toBe(2);
+  });
+
+  test('sha가 스테이징의 현재 릴리스와 다르면 exit 3, 운영 상태는 그대로', () => {
+    const t = setup({ 'staging.cur': 'abc1234', 'prod.cur': 'old0001' }, 'abc1234');
+    const r = t.run(PROMOTE, ['--sha', 'zzz9999', '--approved-by', '아빠']);
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('abc1234');
+    expect(t.read('state/prod.cur')).toBe('old0001\n');
+    expect(t.log()).toBe('');
+  });
+});
+
+describe('promote.sh --dry-run', () => {
+  test('실행할 명령만 출력하고 쓰기는 하지 않는다(상태·로그 그대로)', () => {
+    const t = setup({ 'staging.cur': 'abc1234', 'prod.cur': 'old0001' }, 'abc1234');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠', '--dry-run']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('[dry-run]');
+    expect(r.stdout).toContain('mathbook-prod');
+    expect(r.stdout).toContain('RELEASE=abc1234');
+    expect(r.stdout).toContain('compose.prod.yaml');
+    // .env.site 값은 이름으로 가려진다
+    expect(r.stdout).not.toContain('fake-host-abc');
+    expect(r.stdout).not.toContain('45680');
+    expect(t.read('state/prod.cur')).toBe('old0001\n');
+    expect(t.log()).toBe('');
+    // 가짜 ssh에는 읽기 명령만 갔다
+    expect(t.read('calls.log')).not.toContain('docker compose');
+  });
+});
+
+describe('promote.sh 실제 실행(가짜 ssh)', () => {
+  test('health가 새 sha가 되면 운영 상태를 바꾸고 승인자·종류를 deploy-log에 남긴다', () => {
+    const t = setup({ 'staging.cur': 'abc1234', 'prod.cur': 'old0001' }, 'abc1234');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠', '--kind', 'content']);
+    expect(r.status).toBe(0);
+    expect(t.read('state/prod.cur')).toBe('abc1234\n');
+    expect(t.read('state/prod.prev')).toBe('old0001\n');
+    expect(t.log()).toMatch(/\| \d{4}-\d\d-\d\d \d\d:\d\d \| abc1234 \| prod \| content \| 아빠 \| ok \|/);
+    expect(t.read('stdin.log')).toContain('mathbook-prod');
+  });
+
+  test('health가 실패하면 이전 운영 sha로 복귀하고 "실패→복귀"를 남긴다', () => {
+    const t = setup({ 'staging.cur': 'abc1234', 'prod.cur': 'old0001' }, 'old0001');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠']);
+    expect(r.status).toBe(1);
+    expect(t.read('state/prod.cur')).toBe('old0001\n');
+    expect(t.log()).toMatch(/\| abc1234 \| prod \| code \| 아빠 \| 실패→복귀 \|/);
+  });
+});
+
+describe('rollback.sh prod --dry-run', () => {
+  test('되돌릴 명령만 출력하고 상태를 바꾸지 않는다', () => {
+    const t = setup({ 'prod.cur': 'new0002', 'prod.prev': 'old0001' }, 'new0002');
+    const r = t.run(ROLLBACK, ['prod', '--dry-run']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('[dry-run]');
+    expect(r.stdout).toContain('RELEASE=old0001');
+    expect(r.stdout).toContain('mathbook-prod');
+    expect(r.stdout).not.toContain('45680');
+    expect(t.read('state/prod.cur')).toBe('new0002\n');
+    expect(t.log()).toBe('');
+    expect(t.read('calls.log')).not.toContain('docker compose');
+  });
+
+  test('운영 상태가 아직 없어도 --dry-run은 자리표시자로 명령을 보여 준다', () => {
+    const t = setup({}, 'x');
+    const r = t.run(ROLLBACK, ['prod', '--dry-run']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('<PREV_SHA>');
+  });
+
+  test('--dry-run 없이 이전 버전이 없으면 그대로 exit 1', () => {
+    const t = setup({}, 'x');
+    const r = t.run(ROLLBACK, ['prod']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('.prev');
+  });
+});

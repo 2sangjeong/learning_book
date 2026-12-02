@@ -13,7 +13,12 @@ import type {
 import { createGenerator } from '../../src/logic/generators/index.js';
 import { judgeAnswer, problemKey, type Answer, type Problem } from '../../src/logic/problem.js';
 import { createRng } from '../../src/logic/rng.js';
-import { ALL_STEPS } from '../fixtures/steps.js';
+import { loadContentFile } from '../../src/content/loader.js';
+import { ALL_STEPS as REAL_STEPS } from '../fixtures/steps.js';
+
+// npm run content:check는 검사할 내용 파일을 K5_CONTENT_FILE로 넘긴다. 없으면 content/math.json.
+const K5_FILE = process.env['K5_CONTENT_FILE'];
+const ALL_STEPS: StepDef[] = K5_FILE === undefined ? REAL_STEPS : loadContentFile(K5_FILE).books.flatMap((b) => b.steps);
 
 const N = 10_000;
 const failures: string[] = [];

@@ -15,7 +15,9 @@
     "check:site": "node scripts/check-site-values.mjs",
     "check:empty-tests": "node scripts/check-empty-tests.mjs",
     "test:e2e": "playwright test",
-    "check:size": "node scripts/check-size.mjs"
+    "check:size": "node scripts/check-size.mjs",
+    "content:check": "tsx scripts/content-check.ts",
+    "verify": "npm run test:cov && npm run check:empty-tests && npm run check:site && npm run build && npm run check:size && npm run content:check"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
