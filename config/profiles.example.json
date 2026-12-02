@@ -1,0 +1,20 @@
+[
+  {
+    "id": "child-1",
+    "name": "아이1",
+    "icon": "star",
+    "defaults": {
+      "voice": false,
+      "interaction": "drag"
+    }
+  },
+  {
+    "id": "child-2",
+    "name": "아이2",
+    "icon": "moon",
+    "defaults": {
+      "voice": false,
+      "interaction": "tap"
+    }
+  }
+]

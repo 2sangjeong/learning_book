@@ -5,8 +5,14 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { loadContentFile } from '../content/loader.js';
 import type { ServerConfig } from './config.js';
+import { openDb } from './db.js';
+import { registerPin } from './pin.js';
 import { registerContentRoute } from './routes/content.js';
+import { registerEventRoutes } from './routes/events.js';
+import { registerParentRoutes } from './routes/parent.js';
+import { registerPerfRoute } from './routes/perf.js';
 import { registerProbeRoute } from './routes/probe.js';
+import { registerProfileRoutes, seedProfiles } from './routes/profiles.js';
 
 const CSP = "default-src 'self'";
 
@@ -27,7 +33,19 @@ export async function buildApp(cfg: ServerConfig): Promise<FastifyInstance> {
     contentVersion: content.version,
   }));
 
+  const now = (): number => cfg.now?.() ?? Date.now();
+  const db = openDb(cfg.dataDir);
+  app.addHook('onClose', async () => {
+    db.close();
+  });
+  if (cfg.profilesSeedFile !== undefined) seedProfiles(db, cfg.profilesSeedFile);
+
   registerContentRoute(app, content);
+  const pin = registerPin(app, db, now);
+  registerProfileRoutes(app, db, content, pin);
+  registerEventRoutes(app, db, content, now);
+  registerParentRoutes(app, db, content, pin, now);
+  registerPerfRoute(app, cfg.dataDir);
   registerProbeRoute(app, cfg);
 
   const staticDir = cfg.staticDir ?? resolve(dirname(fileURLToPath(import.meta.url)), '../client');

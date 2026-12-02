@@ -1,0 +1,141 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import type { FastifyInstance } from 'fastify';
+import type { ContentDoc } from '../../content/types.js';
+import { computeUnlocks, type ProgressMap, type StepProgress } from '../../logic/mastery.js';
+import type { Db } from '../db.js';
+import type { Pin } from '../pin.js';
+
+export type Interaction = 'drag' | 'tap';
+export interface Settings {
+  voice: boolean;
+  interaction: Interaction;
+}
+export interface Profile {
+  id: string;
+  name: string;
+  icon: string;
+  settings: Settings;
+}
+
+const MAX_TEXT = 40;
+const isObject = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x);
+const text = (x: unknown): x is string => typeof x === 'string' && x.trim() !== '' && x.length <= MAX_TEXT;
+const isInteraction = (x: unknown): x is Interaction => x === 'drag' || x === 'tap';
+const isSettings = (x: unknown): x is Settings => isObject(x) && typeof x['voice'] === 'boolean' && isInteraction(x['interaction']);
+
+interface Row {
+  id: string;
+  name: string;
+  icon: string;
+  settings_json: string;
+}
+const toProfile = (r: Row): Profile => ({ id: r.id, name: r.name, icon: r.icon, settings: JSON.parse(r.settings_json) as Settings });
+
+export function loadProfile(db: Db, id: string): Profile | undefined {
+  const r = db.prepare('SELECT id, name, icon, settings_json FROM profiles WHERE id = ?').get(id) as Row | undefined;
+  return r === undefined ? undefined : toProfile(r);
+}
+
+export function loadProgress(db: Db, profileId: string): ProgressMap {
+  const rows = db.prepare('SELECT step_id, json FROM progress WHERE profile_id = ?').all(profileId) as Array<{ step_id: string; json: string }>;
+  return Object.fromEntries(rows.map((r) => [r.step_id, JSON.parse(r.json) as StepProgress]));
+}
+
+export function saveProgress(db: Db, profileId: string, p: StepProgress): void {
+  db.prepare(
+    'INSERT INTO progress (profile_id, step_id, json) VALUES (?, ?, ?) ON CONFLICT(profile_id, step_id) DO UPDATE SET json = excluded.json',
+  ).run(profileId, p.stepId, JSON.stringify(p));
+}
+
+export const unlocked = (content: ContentDoc, progress: ProgressMap, interaction: Interaction): ProgressMap =>
+  computeUnlocks(content, progress, interaction);
+
+/** PROFILES_SEED_FILE을 읽어 프로필을 upsert한다(이름·아이콘만 갱신, settings는 유지). */
+export function seedProfiles(db: Db, file: string): void {
+  const fail = (why: string): never => {
+    throw new Error(`PROFILES_SEED_FILE(${file}): ${why}`);
+  };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e));
+  }
+  if (!Array.isArray(raw)) return fail('배열이어야 합니다');
+  const upsert = db.prepare(
+    'INSERT INTO profiles (id, name, icon, settings_json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, icon = excluded.icon',
+  );
+  const entries = raw.map((e: unknown) => {
+    if (!isObject(e) || !text(e['id']) || !text(e['name']) || !text(e['icon']) || !isSettings(e['defaults'])) {
+      return fail('각 항목은 {id,name,icon,defaults:{voice,interaction}}이어야 합니다');
+    }
+    return { id: e['id'] as string, name: e['name'] as string, icon: e['icon'] as string, defaults: e['defaults'] as Settings };
+  });
+  db.transaction(() => {
+    for (const e of entries) upsert.run(e.id, e.name, e.icon, JSON.stringify(e.defaults));
+  })();
+}
+
+export function registerProfileRoutes(app: FastifyInstance, db: Db, content: ContentDoc, pin: Pin): void {
+  const guard = { onRequest: pin.requireParent };
+  const bad = (reply: { code(n: number): { send(b: unknown): unknown } }, error: string) => reply.code(400).send({ error });
+  const notFound = (reply: { code(n: number): { send(b: unknown): unknown } }) => reply.code(404).send({ error: '찾을 수 없습니다' });
+
+  app.get('/api/profiles', async () =>
+    (db.prepare('SELECT id, name, icon, settings_json FROM profiles ORDER BY rowid').all() as Row[]).map(toProfile),
+  );
+
+  app.post('/api/profiles', guard, async (req, reply) => {
+    const b = req.body;
+    if (!isObject(b) || !text(b['name']) || !text(b['icon']) || !isSettings(b['defaults'])) return bad(reply, 'name, icon, defaults가 필요합니다');
+    const id = randomUUID();
+    db.prepare('INSERT INTO profiles (id, name, icon, settings_json) VALUES (?, ?, ?, ?)').run(
+      id,
+      b['name'].trim(),
+      b['icon'],
+      JSON.stringify({ voice: b['defaults']['voice'], interaction: b['defaults']['interaction'] }),
+    );
+    return reply.code(201).send({ id });
+  });
+
+  app.put<{ Params: { id: string } }>('/api/profiles/:id', guard, async (req, reply) => {
+    const b = req.body;
+    const hasName = isObject(b) && b['name'] !== undefined;
+    const hasIcon = isObject(b) && b['icon'] !== undefined;
+    if (!isObject(b) || (!hasName && !hasIcon) || (hasName && !text(b['name'])) || (hasIcon && !text(b['icon']))) {
+      return bad(reply, 'name 또는 icon이 필요합니다');
+    }
+    const cur = loadProfile(db, req.params.id);
+    if (cur === undefined) return notFound(reply);
+    db.prepare('UPDATE profiles SET name = ?, icon = ? WHERE id = ?').run(
+      hasName ? (b['name'] as string).trim() : cur.name,
+      hasIcon ? (b['icon'] as string) : cur.icon,
+      cur.id,
+    );
+    return {};
+  });
+
+  app.put<{ Params: { id: string } }>('/api/profiles/:id/settings', guard, async (req, reply) => {
+    const b = req.body;
+    const hasVoice = isObject(b) && b['voice'] !== undefined;
+    const hasInter = isObject(b) && b['interaction'] !== undefined;
+    if (!isObject(b) || (!hasVoice && !hasInter) || (hasVoice && typeof b['voice'] !== 'boolean') || (hasInter && !isInteraction(b['interaction']))) {
+      return bad(reply, 'voice(boolean) 또는 interaction(drag|tap)이 필요합니다');
+    }
+    const cur = loadProfile(db, req.params.id);
+    if (cur === undefined) return notFound(reply);
+    const next: Settings = {
+      voice: hasVoice ? (b['voice'] as boolean) : cur.settings.voice,
+      interaction: hasInter ? (b['interaction'] as Interaction) : cur.settings.interaction,
+    };
+    db.prepare('UPDATE profiles SET settings_json = ? WHERE id = ?').run(JSON.stringify(next), cur.id);
+    return {};
+  });
+
+  app.get<{ Params: { id: string } }>('/api/profiles/:id/progress', async (req, reply) => {
+    const p = loadProfile(db, req.params.id);
+    if (p === undefined) return notFound(reply);
+    return unlocked(content, loadProgress(db, p.id), p.settings.interaction);
+  });
+}

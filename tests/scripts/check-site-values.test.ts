@@ -10,8 +10,8 @@ let dir = '';
 // 이 파일 자체가 사설 IP 검사에 걸리지 않도록 조각을 이어 붙여 만든다.
 const ip = (...parts: string[]): string => parts.join('.');
 
-const runScript = (cwd: string, files: string[]) =>
-  spawnSync(process.execPath, [SCRIPT, ...files], { cwd, encoding: 'utf8' });
+const runScript = (cwd: string, files: string[], env: Record<string, string> = {}) =>
+  spawnSync(process.execPath, [SCRIPT, ...files], { cwd, encoding: 'utf8', env: { ...process.env, PROFILES_SEED_FILE: '', ...env } });
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'site-values-'));
@@ -65,6 +65,25 @@ describe('check-site-values', () => {
   test.each(['172.32.0.1', '100.128.0.1', '8.8.8.8', '1.2.3'])('공인 주소·버전 %s는 통과', (ip) => {
     writeFileSync(join(dir, 'y.md'), `ip ${ip}\n`);
     expect(runScript(dir, ['y.md']).status).toBe(0);
+  });
+
+  test('PROFILES_SEED_FILE의 프로필 이름도 찾는다(값은 가림)', () => {
+    writeFileSync(join(dir, 'seed.json'), JSON.stringify([{ id: 'c1', name: 'fakechildname', icon: 'x', defaults: {} }]));
+    writeFileSync(join(dir, 'kid.md'), '오늘은 FakeChildName 이 풀었다\n');
+    const hit = runScript(dir, ['kid.md'], { PROFILES_SEED_FILE: join(dir, 'seed.json') });
+    expect(hit.status).toBe(1);
+    expect(hit.stdout).toContain('kid.md:1');
+    expect(hit.stdout.toLowerCase()).not.toContain('fakechildname');
+    // 환경변수가 없거나 없는 파일을 가리키면 이름 검사는 하지 않는다
+    expect(runScript(dir, ['kid.md']).status).toBe(0);
+    expect(runScript(dir, ['kid.md'], { PROFILES_SEED_FILE: join(dir, 'missing.json') }).status).toBe(0);
+  });
+
+  test('PROFILES_SEED_FILE이 JSON이 아니거나 배열이 아니면 exit 2', () => {
+    writeFileSync(join(dir, 'broken.json'), 'not json');
+    writeFileSync(join(dir, 'obj.json'), '{"a":1}');
+    expect(runScript(dir, ['clean.md'], { PROFILES_SEED_FILE: join(dir, 'broken.json') }).status).toBe(2);
+    expect(runScript(dir, ['clean.md'], { PROFILES_SEED_FILE: join(dir, 'obj.json') }).status).toBe(2);
   });
 
   test('.env.site가 없으면 exit 2', () => {

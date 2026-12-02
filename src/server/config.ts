@@ -39,5 +39,6 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     version: required(env, 'APP_VERSION'),
     dataDir: env['DATA_DIR'] || '/data',
     contentFile: env['CONTENT_FILE'] || '/app/content/math.json',
+    ...(env['PROFILES_SEED_FILE'] ? { profilesSeedFile: env['PROFILES_SEED_FILE'] } : {}),
   };
 }
