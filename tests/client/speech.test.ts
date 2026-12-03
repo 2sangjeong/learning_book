@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { createSpeaker } from '../../src/client/speech.js';
+import type { ClipPlayer } from '../../src/client/clipPlayer.js';
+import { createDeviceSpeaker, createSpeaker, type DeviceSpeaker } from '../../src/client/speech.js';
 import type { RenderedLine } from '../../src/logic/lines.js';
 
 const line = (speech: string): RenderedLine => ({ display: speech, speech, voices: [null] });
@@ -20,7 +21,7 @@ function setup(voices: SpeechSynthesisVoice[], finish: 'end' | 'never' = 'end') 
 
 test('speaker: enabled=false면 synth.speak 호출 0', async () => {
   const s = setup([voice('ko-KR', true)]);
-  const sp = createSpeaker({ enabled: false, synth: s.synth, utterance: s.utterance });
+  const sp = createDeviceSpeaker({ enabled: false, synth: s.synth, utterance: s.utterance });
   await sp.say(line('안녕'));
   sp.unlock();
   expect((s.synth.speak as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
@@ -28,11 +29,11 @@ test('speaker: enabled=false면 synth.speak 호출 0', async () => {
 
 test('speaker: ko 음성이 없으면 available=false, say는 바로 끝나고 throw 없음', async () => {
   const s = setup([voice('en-US', true)]);
-  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
+  const sp = createDeviceSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
   expect(sp.available).toBe(false);
   await expect(sp.say(line('안녕'))).resolves.toBeUndefined();
   expect(s.spoken).toHaveLength(0);
-  const none = createSpeaker({ enabled: true, synth: null });
+  const none = createDeviceSpeaker({ enabled: true, synth: null });
   expect(none.available).toBe(false);
   await expect(none.say(line('안녕'))).resolves.toBeUndefined();
 });
@@ -41,7 +42,7 @@ test('speaker: localService 음성을 우선', async () => {
   const remote = voice('ko-KR', false, 'remote');
   const local = voice('ko_KR', true, 'local');
   const s = setup([voice('en-US', true), remote, local]);
-  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
+  const sp = createDeviceSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
   expect(sp.available).toBe(true);
   await sp.say(line('열 하나'));
   expect(s.spoken).toHaveLength(1);
@@ -52,14 +53,14 @@ test('speaker: localService 음성을 우선', async () => {
 
 test('speaker: speak는 say를 부른 같은 동기 구간에서 불린다(사용자 제스처 안)', () => {
   const s = setup([voice('ko-KR', true)]);
-  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
+  const sp = createDeviceSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
   void sp.say(line('안녕'));
   expect(s.spoken).toHaveLength(1); // await 없이 바로 확인
 });
 
 test('speaker: 끝나지 않는 음성도 제한 시간 뒤 끝나고, cancel은 대기 중인 say를 끝낸다', async () => {
   const s = setup([voice('ko-KR', true)], 'never');
-  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance, maxMs: 20 });
+  const sp = createDeviceSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance, maxMs: 20 });
   await expect(sp.say(line('멈춘 음성'))).resolves.toBeUndefined();
   const pending = sp.say(line('또'));
   sp.cancel();
@@ -69,7 +70,7 @@ test('speaker: 끝나지 않는 음성도 제한 시간 뒤 끝나고, cancel은
 
 test('speaker: unlock은 제스처 안에서 소리 없는 발화를 한 번 한다, speak가 던져도 say는 끝난다', async () => {
   const s = setup([voice('ko-KR', true)]);
-  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
+  const sp = createDeviceSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
   sp.unlock();
   expect(s.spoken).toHaveLength(1);
   expect(s.spoken[0]!.volume).toBe(0);
@@ -80,14 +81,14 @@ test('speaker: unlock은 제스처 안에서 소리 없는 발화를 한 번 한
 
 test('speaker: 말할 글자가 없으면 아무것도 하지 않는다', async () => {
   const s = setup([voice('ko-KR', true)]);
-  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
+  const sp = createDeviceSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
   await sp.say(line('  '));
   expect(s.spoken).toHaveLength(0);
 });
 
 test('speaker: 연달아 say해도 앞 말을 끊지 않고 순서대로 줄을 서며, cancel은 그때만 부른다', async () => {
   const s = setup([voice('ko-KR', true)], 'never');
-  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
+  const sp = createDeviceSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
   const order: string[] = [];
   const a = sp.say(line('여덟')).then(() => order.push('a'));
   const b = sp.say(line('모두 몇 개일까?')).then(() => order.push('b'));
@@ -104,8 +105,237 @@ test('speaker: 연달아 say해도 앞 말을 끊지 않고 순서대로 줄을 
 
 test('speaker: cancel은 대기 중인 모든 say를 끝낸다', async () => {
   const s = setup([voice('ko-KR', true)], 'never');
-  const sp = createSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
+  const sp = createDeviceSpeaker({ enabled: true, synth: s.synth, utterance: s.utterance });
   const all = Promise.all([sp.say(line('하나')), sp.say(line('둘')), sp.say(line('셋'))]);
   sp.cancel();
   await expect(all).resolves.toEqual([undefined, undefined, undefined]);
+});
+
+// ---- 목소리 고르기 묶음(createSpeaker) ----
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const tick = async (n = 4): Promise<void> => { for (let i = 0; i < n; i++) await sleep(0); };
+
+function fakeDevice(): DeviceSpeaker & { said: string[]; cancelled: number; unlocked: number; hold: Array<() => void>; holdSay: boolean } {
+  const d = {
+    available: true,
+    said: [] as string[],
+    cancelled: 0,
+    unlocked: 0,
+    hold: [] as Array<() => void>,
+    holdSay: false,
+    say(l: RenderedLine): Promise<void> {
+      d.said.push(l.speech);
+      return d.holdSay ? new Promise<void>((r) => d.hold.push(r)) : Promise.resolve();
+    },
+    cancel(): void { d.cancelled += 1; for (const r of d.hold.splice(0)) r(); },
+    unlock(): void { d.unlocked += 1; },
+  };
+  return d;
+}
+
+interface FakeClips extends ClipPlayer { plays: string[]; loads: string[]; held: Array<{ key: string; end: () => void; fail: (e: Error) => void }>; stops: number; prefetched: string[][]; loadImpl: (key: string) => Promise<void>; playMode: 'hold' | 'instant' }
+function fakeClips(has: string[], playMode: 'hold' | 'instant' = 'instant'): FakeClips {
+  const c: FakeClips = {
+    plays: [], loads: [], held: [], stops: 0, prefetched: [], playMode,
+    loadImpl: () => Promise.resolve(),
+    has: (k) => has.includes(k),
+    load: (k) => { c.loads.push(k); return c.loadImpl(k); },
+    play: (k) => {
+      c.plays.push(k);
+      if (c.playMode === 'instant') return Promise.resolve();
+      return new Promise<void>((resolve, reject) => { c.held.push({ key: k, end: resolve, fail: reject }); });
+    },
+    prefetch: (keys) => { c.prefetched.push(keys); },
+    stop: () => { c.stops += 1; for (const h of c.held.splice(0)) h.end(); },
+    unlock: vi.fn(),
+    lastCacheStatus: () => 'HIT',
+  };
+  return c;
+}
+
+test('speaker off: say·count에서 TTS·클립 호출 0, count 박자는 highlightMs', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['하나']);
+  const sp = createSpeaker({ choice: 'off', device, clips, highlightMs: 15 });
+  await sp.say(line('안녕'));
+  sp.unlock();
+  sp.prefetch(['하나']);
+  const beat = sp.count(['하나', '둘']);
+  const t0 = Date.now();
+  await beat(0);
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(12);
+  await beat(1);
+  expect(device.said).toEqual([]);
+  expect(device.unlocked).toBe(0);
+  expect(clips.plays).toEqual([]);
+  expect(clips.prefetched).toEqual([]);
+  expect(sp.available).toBe(false);
+  expect(sp.lastLatencyMs()).toBeNull();
+});
+
+test('speaker device: say는 같은 동기 구간에서 device.say, count는 첫 박자에 낱말을 ", "로 한 번 읽고 박자는 highlightMs', async () => {
+  const device = fakeDevice();
+  const sp = createSpeaker({ choice: 'device', device, highlightMs: 10 });
+  void sp.say(line('열 하나'));
+  expect(device.said).toEqual(['열 하나']); // await 없이 바로(iOS 제스처)
+  const beat = sp.count(['하나', '둘', '셋']);
+  await beat(0);
+  await beat(1);
+  await beat(2);
+  expect(device.said).toEqual(['열 하나', '하나, 둘, 셋']);
+  expect(sp.available).toBe(true);
+  sp.unlock();
+  sp.cancel();
+  expect(device.unlocked).toBe(1);
+  expect(device.cancelled).toBe(1);
+});
+
+test('speaker: 설치되지 않은 팩 id(clips 없음)면 device로 동작', async () => {
+  const device = fakeDevice();
+  const sp = createSpeaker({ choice: 'ghost-pack', device, clips: null, highlightMs: 5 });
+  await sp.say(line('안녕'));
+  await sp.count(['하나'])(0);
+  expect(device.said).toEqual(['안녕', '하나']);
+});
+
+test('speaker 팩: 키가 있으면 clip.play만, 없으면 TTS (키는 speechKey로 맞춘다)', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['열 하나']);
+  const sp = createSpeaker({ choice: 'mom', device, clips });
+  await sp.say(line('  열   하나 '));
+  expect(clips.plays).toEqual(['열 하나']);
+  expect(device.said).toEqual([]);
+  await sp.say(line('클립 없는 말'));
+  expect(clips.plays).toEqual(['열 하나']);
+  expect(device.said).toEqual(['클립 없는 말']);
+  expect(sp.lastLatencyMs()).not.toBeNull();
+  expect(sp.lastCacheStatus()).toBe('HIT');
+  expect(sp.available).toBe(true);
+});
+
+test('speaker 팩: clip.play가 reject하면 그 문장은 TTS로 읽고 throw 없음, load가 reject해도 같다', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['가', '나'], 'hold');
+  const sp = createSpeaker({ choice: 'mom', device, clips });
+  const a = sp.say(line('가'));
+  await tick();
+  clips.held[0]!.fail(new Error('decode'));
+  await expect(a).resolves.toBeUndefined();
+  expect(device.said).toEqual(['가']);
+  clips.loadImpl = () => Promise.reject(new Error('404'));
+  await expect(sp.say(line('나'))).resolves.toBeUndefined();
+  expect(device.said).toEqual(['가', '나']);
+});
+
+test('speaker 팩: say 두 번 → 두 번째는 첫 번째가 끝난 뒤 시작, cancel은 재생을 멈추고 대기 say를 모두 끝낸다', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['가', '나', '다'], 'hold');
+  const sp = createSpeaker({ choice: 'mom', device, clips });
+  const a = sp.say(line('가'));
+  const b = sp.say(line('나'));
+  const c = sp.say(line('다'));
+  await tick();
+  expect(clips.plays).toEqual(['가']);
+  clips.held[0]!.end();
+  await a;
+  await tick();
+  expect(clips.plays).toEqual(['가', '나']);
+  sp.cancel();
+  await expect(Promise.all([b, c])).resolves.toEqual([undefined, undefined]);
+  await tick();
+  expect(clips.plays).toEqual(['가', '나']); // 취소된 '다'는 시작하지 않는다
+  expect(clips.stops).toBe(1);
+  expect(device.cancelled).toBe(1);
+  void sp.say(line('가')); // cancel 뒤의 새 say는 바로 줄에 선다
+  await tick();
+  expect(clips.plays).toEqual(['가', '나', '가']);
+});
+
+test('speaker 팩: count 박자 i는 낱말 i 클립이 끝나고 wordGapMs 뒤 resolve, say 바로 뒤 count는 겹치지 않는다', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['같이 세어 볼까?', '하나', '둘'], 'hold');
+  const sp = createSpeaker({ choice: 'mom', device, clips, wordGapMs: 30 });
+  const intro = sp.say(line('같이 세어 볼까?'));
+  const beat = sp.count(['하나', '둘']);
+  let b0 = false;
+  const p0 = beat(0).then(() => { b0 = true; });
+  await tick();
+  expect(clips.plays).toEqual(['같이 세어 볼까?']); // 첫 낱말은 say가 끝난 뒤
+  clips.held.at(-1)!.end();
+  await intro;
+  await tick();
+  expect(clips.plays).toEqual(['같이 세어 볼까?', '하나']);
+  expect(b0).toBe(false);
+  const t0 = Date.now();
+  clips.held.at(-1)!.end();
+  await p0;
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(25);
+  const p1 = beat(1);
+  await tick();
+  expect(clips.plays.at(-1)).toBe('둘');
+  clips.held.at(-1)!.end();
+  await p1;
+  expect(device.said).toEqual([]);
+});
+
+test('speaker 팩: 낱말이 하나라도 클립에 없으면 count는 device 방식(첫 박자에 한 번 읽기, 박자는 highlightMs)', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['하나']);
+  const sp = createSpeaker({ choice: 'mom', device, clips, highlightMs: 5, wordGapMs: 500 });
+  const beat = sp.count(['하나', '둘']);
+  const t0 = Date.now();
+  await beat(0);
+  await beat(1);
+  expect(Date.now() - t0).toBeLessThan(400);
+  expect(device.said).toEqual(['하나, 둘']);
+  expect(clips.plays).toEqual([]);
+});
+
+test('speaker 팩: cancel 뒤에는 앞서 만든 박자 함수가 조용하다(클립도 TTS도 없음)', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['하나', '둘'], 'hold');
+  const sp = createSpeaker({ choice: 'mom', device, clips, highlightMs: 5, wordGapMs: 5 });
+  const beat = sp.count(['하나', '둘']);
+  const p0 = beat(0);
+  await tick();
+  sp.cancel();
+  await p0;
+  await beat(1);
+  await tick();
+  expect(clips.plays).toEqual(['하나']);
+  expect(device.said).toEqual([]);
+});
+
+test('speaker 팩: 받는 중인 클립은 loadTimeoutMs까지 기다려 재생, 넘으면 TTS, 늦게 도착한 클립은 재생하지 않는다', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['가', '나']);
+  let release: () => void = () => {};
+  clips.loadImpl = (k) => (k === '가' ? new Promise<void>((r) => { release = r; }) : Promise.resolve());
+  const sp = createSpeaker({ choice: 'mom', device, clips, loadTimeoutMs: 40 });
+  // 시간 안에 도착
+  const a = sp.say(line('가'));
+  await sleep(10);
+  release();
+  await a;
+  expect(clips.plays).toEqual(['가']);
+  expect(device.said).toEqual([]);
+  // 시간 초과
+  clips.loadImpl = () => new Promise<void>((r) => { release = r; });
+  const b = sp.say(line('나'));
+  await b;
+  expect(device.said).toEqual(['나']);
+  release();
+  await tick();
+  expect(clips.plays).toEqual(['가']);
+});
+
+test('speaker 팩: prefetch·unlock·cancel을 클립 쪽과 device 쪽에 전한다', () => {
+  const device = fakeDevice();
+  const clips = fakeClips([]);
+  const sp = createSpeaker({ choice: 'mom', device, clips });
+  sp.prefetch([' 하나 ', '둘']);
+  expect(clips.prefetched).toEqual([['하나', '둘']]);
+  sp.unlock();
+  expect(clips.unlock).toHaveBeenCalledTimes(1);
+  expect(device.unlocked).toBe(1);
 });

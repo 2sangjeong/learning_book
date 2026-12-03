@@ -17,8 +17,10 @@ import { profilesScreen } from './screens/profiles.js';
 import { settingsScreen } from './screens/settings.js';
 import { setupScreen } from './screens/setup.js';
 import { stepScreen } from './screens/step.js';
+import { createSharedAudio } from './clipPlayer.js';
 import { createSpeakerCache } from './speakerCache.js';
-import { createSpeaker } from './speech.js';
+import { createDeviceSpeaker, createSpeaker, type Speaker } from './speech.js';
+import { createVoiceHub } from './voiceHub.js';
 import { makeView } from './view3d/views/index.js';
 
 /** localStorage를 쓸 수 없는 환경(일부 사생활 보호 모드)에서는 메모리 저장소로 대신한다. */
@@ -46,6 +48,7 @@ if (rootEl === null) throw new Error('#app 없음');
 const root: HTMLElement = rootEl;
 
 const storage = pickStorage();
+let lastSpeaker: Speaker | null = null; // 확인용 화면이 마지막 지연·캐시 상태를 읽는다
 const device = detectDevice(navigator);
 const api: Api = createApi('', { device });
 const gate = createAuthGate({ show: (v) => showAuthExpired(root, v), reload: () => location.reload() });
@@ -53,6 +56,7 @@ const debug = createDebug({
   storage,
   loadVersion: async () => (await api.health()).version,
   getRoute: () => parseRoute(location.hash),
+  voiceStats: () => ({ latencyMs: lastSpeaker?.lastLatencyMs() ?? null, cacheStatus: lastSpeaker?.lastCacheStatus() ?? null }),
 });
 const outbox = createOutbox(storage, async (evs, profileId) => {
   await api.postEvents(profileId, evs);
@@ -174,7 +178,22 @@ function openAdult(profileId: string): void {
   })();
 }
 
-const speakerFor = createSpeakerCache((enabled) => createSpeaker({ enabled }));
+// 기기 음성과 앱 오디오는 앱 전체에서 하나씩 쓴다(iOS는 첫 터치 안에서 연 것만 소리를 낸다).
+const deviceVoice = createDeviceSpeaker({ enabled: true });
+const voices = createVoiceHub({ api, audio: createSharedAudio() });
+const makeSpeaker = createSpeakerCache(
+  (choice) => createSpeaker({ choice, device: deviceVoice, clips: voices.clipsFor(choice) }),
+  (voice) => voices.effective(voice),
+);
+const speakerFor = (p: ProfileInfo): Speaker => {
+  lastSpeaker = makeSpeaker(p);
+  return lastSpeaker;
+};
+/** 첫 터치·목소리 고르기 터치 안에서 동기로 부른다: 앱 오디오와 기기 음성을 연다(끔이면 기기 음성은 건드리지 않는다). */
+function unlockVoice(voice: string): void {
+  voices.unlock();
+  if (voice !== 'off') deviceVoice.unlock();
+}
 
 function menuShown(): void {
   if (menuReported) return;
@@ -218,11 +237,9 @@ const ctx: Ctx = {
   gate,
   debug,
   makeView,
-  unlockSpeaker: (p) => {
-    const s = speakerFor(p);
-    s.unlock();
-    return s;
-  },
+  voices,
+  unlockVoice,
+  unlockSpeaker: (p) => unlockVoice(p.settings.voice),
   speakerFor,
   menuShown,
   fail,
@@ -255,6 +272,12 @@ async function render(): Promise<void> {
     parent = { token, exp: fresh(hand) ? (hand as { exp: number }).exp : Date.now() + 590_000 };
     route = parseRoute(location.hash);
   }
+  if (route.name === 'map' || route.name === 'step') {
+    // 부모 목소리 팩이면 색인을 먼저 받아 둔다(못 받으면 기기 음성). 단계 화면은 말하기 도구를 한 번만 잡는다.
+    const voice = profiles.find((p) => p.id === route.profileId)?.settings.voice;
+    if (voice !== undefined) await voices.ensure(voice);
+    if (gen !== renderGen) return;
+  }
   scoped = route.name === 'parent' || route.name === 'settings' || route.name === 'setup';
   switch (route.name) {
     case 'setup': screen = setupScreen(ctx); break;
@@ -269,7 +292,7 @@ async function render(): Promise<void> {
 async function boot(): Promise<void> {
   debug.mount(document.body);
   try {
-    const [c, pin, p] = await Promise.all([api.content(), api.pinStatus(), api.profiles()]);
+    const [c, pin, p] = await Promise.all([api.content(), api.pinStatus(), api.profiles(), voices.refresh()]);
     content = c;
     profiles = p;
     ctx.profiles = p;

@@ -11,6 +11,7 @@ import type { Event } from '../../src/logic/events.js';
 import type { ProgressMap } from '../../src/logic/mastery.js';
 import { renderLine } from '../../src/logic/lines.js';
 import { problemKey, type Problem } from '../../src/logic/problem.js';
+import { speechKey } from '../../src/logic/voice.js';
 import { REPO_ROOT } from '../fixtures/paths.js';
 
 const slice = JSON.parse(readFileSync(`${REPO_ROOT}/content/math.slice.json`, 'utf8')) as ContentDoc;
@@ -33,7 +34,10 @@ function fakeView() {
     mount: () => {},
     render: (p) => { renders.push(p); order.push('render'); },
     reset: (k) => { resets.push(k); order.push('reset:' + k); },
-    play: async (e) => { played.push(e); },
+    play: async (e, pace) => {
+      played.push(e);
+      if (e.t === 'countTogether' && pace !== undefined) for (let i = 0; i < e.highlight.length; i++) await pace(i);
+    },
     onIntent: (cb) => { intent = cb; },
     unmount: vi.fn(),
   };
@@ -45,6 +49,10 @@ function harness(opts: { problems?: Problem[]; progress?: ProgressMap | Error; i
   const problems = [...(opts.problems ?? [P1, P2, P1, P2])];
   const lines: string[] = [];
   const speech: string[] = [];
+  const prefetched: string[][] = [];
+  const counted: string[][] = [];
+  const paced: number[] = [];
+  let draws = 0;
   const api = {
     progress: vi.fn(async () => {
       if (opts.progress instanceof Error) throw opts.progress;
@@ -63,9 +71,18 @@ function harness(opts: { problems?: Problem[]; progress?: ProgressMap | Error; i
   const ctl = createStepController({
     step,
     activity,
-    generator: { next: () => problems.shift() as Problem },
+    generator: { next: () => { draws += 1; return problems.shift() as Problem; } },
     view: fv.view,
-    speaker: { available: true, say: async (l) => { speech.push(l.speech); }, cancel: () => {}, unlock: () => {} },
+    speaker: {
+      available: true,
+      say: async (l) => { speech.push(l.speech); },
+      count: (w) => { counted.push(w); return async (i) => { paced.push(i); }; },
+      prefetch: (k) => { prefetched.push(k); },
+      cancel: () => {},
+      unlock: () => {},
+      lastLatencyMs: () => null,
+      lastCacheStatus: () => null,
+    },
     outbox: { push: (ev: Event) => { sent.push(ev); }, flush: async () => {} },
     api,
     profileId: 'kid1',
@@ -76,7 +93,7 @@ function harness(opts: { problems?: Problem[]; progress?: ProgressMap | Error; i
     ...(opts.explain === undefined ? {} : { explain: opts.explain }),
     ui,
   });
-  return { ctl, sent, ui, api, fv, lines, speech, types: () => sent.map((e) => e.type) };
+  return { ctl, sent, ui, api, fv, lines, speech, prefetched, counted, paced, draws: () => draws, types: () => sent.map((e) => e.type) };
 }
 
 /** 틀을 가득 채워 질문(ask) 단계로 간다: a=8이면 낱개 2개, a=9이면 낱개 1개를 끌어온다. */
@@ -314,5 +331,92 @@ test('controller: "다른 문제"도 reset으로 알리고, 푸는 도중 render
   h.ctl.skip();
   await tick();
   expect(h.fv.resets).toEqual(['add:8+5', 'add:9+4']);
+  h.ctl.dispose();
+});
+
+const keysOf = (p: Problem, explain = false): string[] =>
+  activity.lineVars(p, { explain }).map(({ line, vars }) => speechKey(renderLine(step.lines[line] ?? [], vars).speech));
+
+test('controller: 단계 진입 시 첫 문제 문장, 문제 시작 시 앞서 뽑은 다음 문제 문장을 prefetch(intro 키 포함)', () => {
+  const h = harness({ problems: [P1, P2, P1] });
+  h.ctl.start();
+  const flat = h.prefetched.flat();
+  expect(h.prefetched.length).toBeGreaterThanOrEqual(2);
+  for (const k of keysOf(P1)) expect(flat).toContain(k); // 첫 문제
+  for (const k of keysOf(P2)) expect(flat).toContain(k); // 앞서 뽑은 다음 문제
+  const intro = speechKey(renderLine(step.lines['intro'] ?? [], { a: 9, b: 4 }).speech);
+  expect(flat).toContain(intro);
+  expect(h.prefetched[0]).toEqual(keysOf(P1)); // 첫 문제가 먼저(받는 순서)
+  h.ctl.dispose();
+});
+
+test('controller: 설명 모드는 explain 문장 키를 prefetch한다', () => {
+  const h = harness({ problems: [P1, P2], explain: true });
+  h.ctl.start();
+  for (const k of keysOf(P2, true)) expect(h.prefetched.flat()).toContain(k);
+  h.ctl.dispose();
+});
+
+test('controller: "다른 문제"와 다음 문제는 앞서 뽑아 둔 문제를 쓰고, 다시 하나를 앞서 뽑는다(반복 금지 유지)', async () => {
+  const P3: Problem = { kind: 'add', a: 7, b: 6, sum: 13, choices: [12, 13, 14] };
+  const h = harness({ problems: [P1, P2, P3, P1] });
+  h.ctl.start();
+  expect(h.draws()).toBe(2); // 지금 문제 + 앞서 뽑은 것
+  await tick();
+  h.ctl.skip();
+  await tick();
+  expect(h.draws()).toBe(3); // 다음 문제는 앞서 뽑은 P2, 다시 P3을 앞서 뽑는다
+  const starts = () => h.sent.filter((e) => e.type === 'problem_start').map((e) => e['problemKey']);
+  expect(starts()).toEqual(['add:8+5', 'add:9+4']);
+  expect(h.prefetched.flat()).toContain(keysOf(P3)[0]);
+  h.ctl.skip();
+  await tick();
+  expect(starts()).toEqual(['add:8+5', 'add:9+4', 'add:7+6']);
+  h.ctl.dispose();
+});
+
+test('controller: 앞서 뽑은 문제가 지금 문제와 같으면 "다른 문제"는 다시 뽑는다', async () => {
+  const h = harness({ problems: [P1, P1, P1, P2, P1] });
+  h.ctl.start();
+  await tick();
+  h.ctl.skip();
+  await tick();
+  expect(h.sent.filter((e) => e.type === 'problem_start').map((e) => e['problemKey'])).toEqual(['add:8+5', 'add:9+4']);
+  h.ctl.dispose();
+});
+
+test('controller: 앞서 뽑기가 실패하거나 문제가 바닥나도 지금 문제는 그대로 시작하고 onFatal은 불리지 않는다', async () => {
+  const onFatal = vi.fn();
+  const h = harness({ problems: [P1] }); // 두 번째 draw는 undefined
+  (h.ui as ControllerUi).onFatal = onFatal;
+  h.ctl.start();
+  await tick();
+  expect(h.sent.some((e) => e.type === 'problem_start' && e['problemKey'] === 'add:8+5')).toBe(true);
+  expect(onFatal).not.toHaveBeenCalled();
+  h.ctl.dispose();
+
+  let n = 0;
+  const ctl = createStepController({
+    step, activity, view: fakeView().view,
+    speaker: { available: true, say: async () => {}, count: () => async () => {}, prefetch: () => {}, cancel: () => {}, unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null },
+    generator: { next: () => { n += 1; if (n === 2) throw new Error('드물게 못 뽑음'); return P1; } },
+    outbox: { push: () => {}, flush: async () => {} }, api: { progress: async () => ({}) } as unknown as Api, profileId: 'k', device: 'ipad', now: () => 1,
+  });
+  expect(() => ctl.start()).not.toThrow();
+  ctl.dispose();
+});
+
+test('controller: countTogether → view.play(effect, pace)로 speaker.count 박자를 넘긴다(옛 say(joined)는 부르지 않는다)', async () => {
+  const h = harness();
+  h.ctl.start();
+  fillFrame(h);
+  await tick();
+  h.ctl.answer(12);
+  await tick(12);
+  const ct = h.fv.played.find((e) => e.t === 'countTogether') as Extract<Effect, { t: 'countTogether' }>;
+  expect(ct).toBeDefined();
+  expect(h.counted).toEqual([ct.spoken]);
+  expect(h.paced).toEqual(ct.highlight.map((_, i) => i));
+  expect(h.speech.some((s) => s === ct.spoken.join(', '))).toBe(false);
   h.ctl.dispose();
 });

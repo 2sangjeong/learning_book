@@ -4,6 +4,7 @@ import type { Action, ActivityDef, BaseState, Effect, PieceView } from '../logic
 import type { Generator } from '../logic/generators/index.js';
 import type { Device, Event, EventType } from '../logic/events.js';
 import { renderLine, type RenderedLine } from '../logic/lines.js';
+import { speechKey } from '../logic/voice.js';
 import { problemKey, type Answer, type Problem } from '../logic/problem.js';
 import { AuthExpiredError, type Api } from './api.js';
 import { choiceSpecFor, type ChoiceSpec } from './choiceSpec.js';
@@ -81,6 +82,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
   let started = false;
   let disposed = false;
   let intentBound = false;
+  let upcoming: Problem | null = null; // 한 문제 앞서 뽑아 둔 다음 문제(미리 받기용)
 
   const emit = (type: EventType, payload: Record<string, unknown> = {}): void => {
     if (explain) return; // 설명 모드는 진도에 세지 않는다
@@ -117,9 +119,8 @@ export function createStepController(deps: StepControllerDeps): StepController {
       await Promise.all([spoken, shown, hold(equationHoldMs)]);
       return;
     }
-    if (e.t === 'countTogether') void speaker.say({ display: '', speech: e.spoken.join(', '), voices: [] });
     try {
-      await view.play(e);
+      await view.play(e, e.t === 'countTogether' ? speaker.count(e.spoken) : undefined);
     } catch {
       // 그림 재생이 실패해도 흐름은 멈추지 않는다
     }
@@ -139,6 +140,45 @@ export function createStepController(deps: StepControllerDeps): StepController {
     }
   }
 
+  /** 이 문제에서 나올 수 있는 문장의 키(목소리 클립 찾기용). 없는 줄은 say처럼 건너뛴다. */
+  function speechKeysOf(problem: Problem): string[] {
+    const keys: string[] = [];
+    for (const { line, vars } of activity.lineVars(problem, { explain })) {
+      const frags = step.lines[line];
+      if (frags === undefined) continue;
+      const key = speechKey(renderLine(frags, vars).speech);
+      if (key !== '') keys.push(key);
+    }
+    return keys;
+  }
+
+  /** 미리 받기는 보조다: 실패해도 지금 문제의 흐름에는 영향이 없다. */
+  function prefetchFor(problem: Problem | null | undefined): void {
+    if (problem === null || problem === undefined) return;
+    try {
+      speaker.prefetch(speechKeysOf(problem));
+    } catch {
+      // 무시
+    }
+  }
+
+  /** 다음 문제를 한 문제 앞서 뽑아 두고 그 문장을 미리 받는다. 못 뽑으면 다음에 고를 때 다시 뽑는다. */
+  function drawAhead(): void {
+    try {
+      const p = generator.next();
+      upcoming = p ?? null;
+    } catch {
+      upcoming = null;
+    }
+    prefetchFor(upcoming);
+  }
+
+  function takeNext(): Problem {
+    const p = upcoming ?? generator.next();
+    upcoming = null;
+    return p;
+  }
+
   function begin(problem: Problem): void {
     gen += 1;
     speaker.cancel();
@@ -146,6 +186,8 @@ export function createStepController(deps: StepControllerDeps): StepController {
     startedAt = now();
     state = activity.init(problem, { interaction, explain });
     emit('problem_start', { problemKey: key });
+    prefetchFor(problem); // 단계 첫 문제와, 앞서 뽑았다가 쓰게 된 문제(이미 받았으면 그대로)
+    if (upcoming === null) drawAhead();
     view.reset(key);
     render();
     kick();
@@ -200,7 +242,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
       }
       if (state.phase === 'done') {
         void checkProgress();
-        beginNext(() => generator.next());
+        beginNext(takeNext);
       }
       return;
     }
@@ -253,13 +295,13 @@ export function createStepController(deps: StepControllerDeps): StepController {
         started = true;
         emit('step_start');
       }
-      beginNext(() => generator.next());
+      beginNext(takeNext);
     },
     skip(): void {
       if (disposed || !started) return;
       emit('problem_skip', { problemKey: key });
       beginNext(() => {
-        let p = generator.next();
+        let p = takeNext();
         for (let i = 0; i < MAX_REDRAW && problemKey(p) === key; i++) p = generator.next();
         return p;
       });

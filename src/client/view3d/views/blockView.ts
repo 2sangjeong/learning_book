@@ -2,13 +2,13 @@
 // 활동마다 다른 것(화면 범위, 조작 방식, 더미 누르기)은 BlockViewConfig로 받는다.
 import type { Action, Effect, PieceView, SlotView, Vec2 } from '../../../logic/activities/contract.js';
 import { type BlockItem, type Blocks, createBlocks, PITCH, ROD_LENGTH } from '../blocks.js';
-import type { ActivityView, Bounds, Stage } from '../contract.js';
+import { type ActivityView, type Bounds, HIGHLIGHT_MS, type Stage } from '../contract.js';
 import { createDragTracker, type DragTracker } from '../drag.js';
 import { tween } from '../tween.js';
 
 export const MOVE_MS = 250;
 export const BUNDLE_MS = 400;
-export const HIGHLIGHT_MS = 450;
+export { HIGHLIGHT_MS };
 const EQUATION_MS = 600;
 const FALLBACK_SLACK_MS = 600; // 프레임이 멈춘 탭에서도 흐름이 막히지 않게 하는 여유
 const GRAB_RADIUS_CELLS = 0.75;
@@ -342,7 +342,7 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       stage?.invalidate();
     },
 
-    async play(e: Effect): Promise<void> {
+    async play(e: Effect, pace?: (i: number) => Promise<void>): Promise<void> {
       if (stage === null) return;
       switch (e.t) {
         case 'snap': {
@@ -378,10 +378,10 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
           return;
         }
         case 'countTogether': {
-          for (const id of e.highlight) {
+          for (const [i, id] of e.highlight.entries()) {
             highlighted = id;
             stage.invalidate();
-            await wait(HIGHLIGHT_MS);
+            await (pace === undefined ? wait(HIGHLIGHT_MS) : pace(i));
           }
           highlighted = null;
           stage?.invalidate();

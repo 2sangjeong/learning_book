@@ -32,8 +32,8 @@ export function createPlaceValueBuildView(): ActivityView {
       if (picture) flat.render(pieces, slots);
       else blocks.render(pieces, slots);
     },
-    async play(e: Effect): Promise<void> {
-      return picture ? flat.play(e) : blocks.play(e);
+    async play(e: Effect, pace?: (i: number) => Promise<void>): Promise<void> {
+      return picture ? flat.play(e, pace) : blocks.play(e, pace);
     },
     onIntent: (cb) => blocks.onIntent(cb),
     piecePos: (id) => blocks.piecePos?.(id) ?? null,

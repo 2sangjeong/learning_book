@@ -44,6 +44,8 @@ export interface DebugDeps {
   storage: Storage;
   loadVersion: () => Promise<string>;
   getRoute: () => Route;
+  /** 목소리 확인용: 마지막 클립의 지연(say를 부른 때부터 소리 시작까지, ms)과 cf-cache-status */
+  voiceStats?: () => { latencyMs: number | null; cacheStatus: string | null };
 }
 
 export interface Debug {
@@ -98,15 +100,19 @@ export function createDebug(deps: DebugDeps): Debug {
     toClient: (x: number, y: number): [number, number] | null => step?.toClient?.(x, y) ?? null,
     pieceClient: (id: string): [number, number] | null => step?.pieceClient?.(id) ?? null,
     bench: (): BenchResult | null => benchResult,
+    voice: (): { latencyMs: number | null; cacheStatus: string | null } => deps.voiceStats?.() ?? { latencyMs: null, cacheStatus: null },
   };
   const win = window as unknown as { __mb?: typeof hooks };
 
   function paint(): void {
     if (overlay === null) return;
+    const stats = hooks.voice();
     const lines = [
       `fps ${fpsText}`,
       `조각 ${hooks.pieceCount()}`,
       `50블록 ${benchText}`,
+      `음성 지연 ${stats.latencyMs === null ? '-' : `${stats.latencyMs}ms`}`,
+      `음성 캐시 ${stats.cacheStatus ?? '-'}`,
       `버전 ${version}`,
       `첫 화면 ${msToMenu === null ? '-' : `${msToMenu}ms`}`,
       ...log.list().map((e) => `${e.type} ${e.stepId}`),

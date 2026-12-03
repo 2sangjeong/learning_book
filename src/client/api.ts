@@ -53,6 +53,13 @@ export interface SummaryRow {
   confirmations: Array<{ ts: string; device: string }>;
 }
 
+/** GET /api/voices: 설치된 목소리 팩 */
+export interface VoicePackInfo {
+  id: string;
+  label: string;
+  clipCount: number;
+}
+
 export interface Api {
   health(): Promise<{ ok: boolean; version: string; stage: string; contentVersion: string }>;
   content(): Promise<ContentDoc>;
@@ -65,6 +72,10 @@ export interface Api {
   updateSettings(token: string, id: string, patch: { interaction: Settings['interaction'] }): Promise<void>;
   /** PIN 없이 목소리를 바꾼다(T23). */
   updateVoice(id: string, voice: string): Promise<{ settings: Settings }>;
+  /** 설치된 목소리 팩 목록(없으면 []) */
+  voices(): Promise<VoicePackInfo[]>;
+  /** 팩의 색인: speechKey → 파일 이름 */
+  voiceIndex(id: string): Promise<{ id: string; clips: Record<string, string> }>;
   progress(id: string): Promise<ProgressMap>;
   /** 권 완료 카드를 이미 보인 권(book_complete 이벤트가 서버에 있는 권) */
   achievements(id: string): Promise<{ bookIds: string[] }>;
@@ -135,6 +146,8 @@ export function createApi(baseUrl = '', opts: ApiOptions = {}): Api {
     createProfile: (token, body) => request('POST', '/api/profiles', body, token),
     updateProfile: (token, id, patch) => request('PUT', `/api/profiles/${enc(id)}`, patch, token),
     updateSettings: (token, id, patch) => request('PUT', `/api/profiles/${enc(id)}/settings`, patch, token),
+    voices: () => request('GET', '/api/voices'),
+    voiceIndex: (id) => request('GET', `/api/voices/${enc(id)}/index`),
     updateVoice: (id, voice) => request('PUT', `/api/profiles/${enc(id)}/voice`, { voice }),
     progress: (id) => request('GET', `/api/profiles/${enc(id)}/progress`),
     achievements: (id) => request('GET', `/api/profiles/${enc(id)}/achievements`),

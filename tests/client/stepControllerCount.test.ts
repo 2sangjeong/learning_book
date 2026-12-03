@@ -41,8 +41,12 @@ function setup(problem: Problem, holdSpeech: boolean) {
         said.push(l.speech);
         return holdSpeech ? new Promise<void>((r) => release.push(r)) : Promise.resolve();
       },
+      count: () => async () => {},
+      prefetch: () => {},
       cancel,
       unlock: () => {},
+      lastLatencyMs: () => null,
+      lastCacheStatus: () => null,
     },
     outbox: { push: (ev: Event) => { sent.push(ev); }, flush: async () => {} },
     api: { progress: async () => ({}) },

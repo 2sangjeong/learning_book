@@ -1,0 +1,148 @@
+import { expect, test, vi } from 'vitest';
+import { createClipPlayer, type AudioContextLike } from '../../src/client/clipPlayer.js';
+
+interface FakeSource { buffer: unknown; onended: (() => void) | null; connect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }
+function fakeAudio(opts: { decodeFails?: boolean; hold?: boolean; state?: string; duration?: number } = {}) {
+  const sources: FakeSource[] = [];
+  let decoded = 0;
+  const ctx = {
+    state: opts.state ?? 'running',
+    destination: {},
+    resume: vi.fn(async () => {}),
+    decodeAudioData: vi.fn(async () => {
+      if (opts.decodeFails) throw new Error('bad audio');
+      return { duration: opts.duration ?? 0.01, id: decoded++ };
+    }),
+    createBuffer: vi.fn(() => ({ duration: 0 })),
+    createBufferSource: vi.fn(() => {
+      const s: FakeSource = {
+        buffer: null,
+        onended: null,
+        connect: vi.fn(),
+        start: vi.fn(() => { if (!opts.hold) setTimeout(() => s.onended?.(), 1); }),
+        stop: vi.fn(),
+      };
+      sources.push(s);
+      return s;
+    }),
+  };
+  return { ctx: ctx as unknown as AudioContextLike, raw: ctx, sources };
+}
+
+function fakeFetch(status = 200, cache: string | null = 'HIT') {
+  const calls: string[] = [];
+  const fetchFn = vi.fn(async (url: string) => {
+    calls.push(url);
+    const headers: Record<string, string> = {};
+    if (cache !== null) headers['cf-cache-status'] = cache;
+    return new Response(new Uint8Array([1, 2, 3]), { status, headers });
+  });
+  return { fetch: fetchFn as unknown as typeof fetch, calls };
+}
+
+const INDEX = { 하나: 'aaaaaaaaaaaaaaaa.m4a', 둘: 'bbbbbbbbbbbbbbbb.m4a', 셋: 'cccccccccccccccc.m4a' };
+
+test('clipPlayer: 같은 파일은 fetch 1번(동시 요청도), URL은 /api/voices/<팩>/clips/<파일>, has는 색인 기준', async () => {
+  const a = fakeAudio();
+  const f = fakeFetch();
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: f.fetch, audio: a.ctx });
+  expect(p.has('하나')).toBe(true);
+  expect(p.has('없는 말')).toBe(false);
+  expect(p.has('toString')).toBe(false);
+  await Promise.all([p.play('하나'), p.play('하나'), p.load?.('하나')]);
+  await p.play('하나');
+  expect(f.calls).toEqual(['/api/voices/mom/clips/aaaaaaaaaaaaaaaa.m4a']);
+  expect(a.raw.decodeAudioData).toHaveBeenCalledTimes(1);
+  expect(a.sources.length).toBe(3);
+  expect(a.sources[0]!.connect).toHaveBeenCalledWith(a.raw.destination);
+});
+
+test('clipPlayer: LRU cacheSize를 넘으면 오래된 버퍼를 버린다(다시 쓰면 다시 받는다)', async () => {
+  const a = fakeAudio();
+  const f = fakeFetch();
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: f.fetch, audio: a.ctx, cacheSize: 2 });
+  await p.play('하나');
+  await p.play('둘');
+  await p.play('하나'); // 하나를 최근으로 만든다 → 가장 오래된 것은 둘
+  await p.play('셋'); // 둘을 버린다
+  expect(f.calls).toHaveLength(3);
+  await p.play('하나'); // 아직 있다
+  expect(f.calls).toHaveLength(3);
+  await p.play('둘'); // 버려졌으므로 다시 받는다
+  expect(f.calls).toHaveLength(4);
+});
+
+test('clipPlayer: 디코딩 실패·404·모르는 키 → play reject, 다음에 다시 시도할 수 있다', async () => {
+  const bad = fakeAudio({ decodeFails: true });
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch().fetch, audio: bad.ctx });
+  await expect(p.play('하나')).rejects.toThrow();
+  await expect(p.play('없는 말')).rejects.toThrow();
+  const missing = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch(404).fetch, audio: fakeAudio().ctx });
+  await expect(missing.play('하나')).rejects.toThrow();
+  const f = fakeFetch();
+  const ok = createClipPlayer({ packId: 'mom', index: INDEX, fetch: f.fetch, audio: fakeAudio().ctx });
+  await expect(ok.play('하나')).resolves.toBeUndefined();
+});
+
+test('clipPlayer: 응답의 cf-cache-status를 lastCacheStatus로 기억(없으면 null 유지)', async () => {
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch(200, 'MISS').fetch, audio: fakeAudio().ctx });
+  expect(p.lastCacheStatus?.()).toBeNull();
+  await p.play('하나');
+  expect(p.lastCacheStatus?.()).toBe('MISS');
+  const none = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch(200, null).fetch, audio: fakeAudio().ctx });
+  await none.play('하나');
+  expect(none.lastCacheStatus?.()).toBeNull();
+});
+
+test('clipPlayer: prefetch는 받기만 하고(소리 0) 실패해도 던지지 않으며, 모르는 키는 건너뛴다', async () => {
+  const a = fakeAudio();
+  const f = fakeFetch();
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: f.fetch, audio: a.ctx });
+  p.prefetch(['하나', '둘', '없는 말']);
+  await p.load?.('하나');
+  await p.load?.('둘');
+  expect(f.calls).toHaveLength(2);
+  expect(a.sources).toHaveLength(0);
+  const bad = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch(500).fetch, audio: a.ctx });
+  expect(() => bad.prefetch(['하나'])).not.toThrow();
+  await new Promise((r) => setTimeout(r, 5));
+});
+
+test('clipPlayer: stop은 재생 중인 클립을 멈추고 play를 끝낸다, 받는 도중 stop하면 재생하지 않는다', async () => {
+  const a = fakeAudio({ hold: true });
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch().fetch, audio: a.ctx });
+  const playing = p.play('하나');
+  await vi.waitFor(() => expect(a.sources).toHaveLength(1));
+  p.stop();
+  await playing;
+  expect(a.sources[0]!.stop).toHaveBeenCalled();
+  const early = p.play('둘');
+  p.stop();
+  await early;
+  expect(a.sources).toHaveLength(1);
+});
+
+test('clipPlayer: 끝 알림이 오지 않아도 길이+여유 뒤에는 끝난다(watchdog)', async () => {
+  const a = fakeAudio({ hold: true, duration: 0 });
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch().fetch, audio: a.ctx, deadlineSlackMs: 10 });
+  await expect(p.play('하나')).resolves.toBeUndefined();
+});
+
+test('clipPlayer: 오디오가 잠겨(suspended) 있고 풀리지 않으면 play reject(→ 기기 음성)', async () => {
+  const a = fakeAudio({ state: 'suspended' });
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch().fetch, audio: a.ctx, resumeDeadlineMs: 10 });
+  await expect(p.play('하나')).rejects.toThrow();
+  expect(a.raw.resume).toHaveBeenCalled();
+  expect(a.sources).toHaveLength(0);
+});
+
+test('clipPlayer: unlock은 resume 한 번 + 무음 버퍼 재생, 던지지 않는다', () => {
+  const a = fakeAudio();
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch().fetch, audio: a.ctx });
+  p.unlock();
+  expect(a.raw.resume).toHaveBeenCalledTimes(1);
+  expect(a.sources).toHaveLength(1);
+  expect(a.sources[0]!.start).toHaveBeenCalled();
+  a.raw.resume.mockImplementation(() => { throw new Error('x'); });
+  expect(() => p.unlock()).not.toThrow();
+});
