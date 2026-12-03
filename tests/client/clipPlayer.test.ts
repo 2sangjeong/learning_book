@@ -146,3 +146,34 @@ test('clipPlayer: unlock은 resume 한 번 + 무음 버퍼 재생, 던지지 않
   a.raw.resume.mockImplementation(() => { throw new Error('x'); });
   expect(() => p.unlock()).not.toThrow();
 });
+
+test('clipPlayer: onStart는 받기·오디오 풀기를 마친 뒤 source.start 바로 앞에서 한 번 불리고, 받기가 실패하면 불리지 않는다', async () => {
+  const a = fakeAudio({ state: 'suspended' });
+  a.raw.resume.mockImplementation(async () => { a.raw.state = 'running'; });
+  const order: string[] = [];
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch().fetch, audio: a.ctx });
+  a.raw.createBufferSource.mockImplementationOnce(() => {
+    const s = { buffer: null, onended: null as null | (() => void), connect: vi.fn(), stop: vi.fn(), start: vi.fn(() => { order.push('start'); setTimeout(() => s.onended?.(), 1); }) };
+    return s;
+  });
+  await p.play('하나', () => order.push('onStart'));
+  expect(order).toEqual(['onStart', 'start']);
+  expect(a.raw.resume).toHaveBeenCalled();
+  const bad = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch(404).fetch, audio: fakeAudio().ctx });
+  const started = vi.fn();
+  await expect(bad.play('하나', started)).rejects.toThrow();
+  expect(started).not.toHaveBeenCalled();
+});
+
+test('clipPlayer: WebKit의 interrupted 상태도 suspended처럼 풀어 보고, 풀리지 않으면 reject', async () => {
+  const a = fakeAudio({ state: 'interrupted' });
+  a.raw.resume.mockImplementation(async () => { a.raw.state = 'running'; });
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch().fetch, audio: a.ctx });
+  await expect(p.play('하나')).resolves.toBeUndefined();
+  expect(a.raw.resume).toHaveBeenCalled();
+  expect(a.sources).toHaveLength(1);
+  const stuck = fakeAudio({ state: 'interrupted' });
+  const q = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch().fetch, audio: stuck.ctx, resumeDeadlineMs: 10 });
+  await expect(q.play('하나')).rejects.toThrow();
+  expect(stuck.sources).toHaveLength(0);
+});

@@ -11,7 +11,8 @@ import { renderLine } from '../../src/logic/lines.js';
 import type { Answer, Problem } from '../../src/logic/problem.js';
 import { TAP_SUPPORTED } from '../../src/logic/problem.js';
 import { createRng, type Rng } from '../../src/logic/rng.js';
-import { buildManifest, COUNT_WORDS, speechKey } from '../../src/logic/voice.js';
+import { MAT_CAPACITY } from '../../src/logic/activities/placeValueBuild.js';
+import { buildManifest, COUNT_WORDS, MAX_COUNT, speechKey } from '../../src/logic/voice.js';
 
 const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../content/math.json'));
 const manifestKeys = new Set(buildManifest(content).entries.map((e) => e.key));
@@ -49,6 +50,14 @@ function randomAction(def: ActivityDef, state: BaseState, rng: Rng, interaction:
   if (r < 0.35) return { t: 'helpDone' };
   if (r < 0.4) return { t: 'submit' };
   if (pieces.length === 0) return { t: 'effectsConsumed' };
+  // 만들기는 매트를 넘치게 채우는 경우도 지나가야 한다(센 수가 목표 30을 넘는 도움): 공급대 조각을 빈 칸에 자주 놓는다.
+  if (def.type === 'place-value-build' && state.phase === 'manipulate' && rng.next() < 0.6) {
+    const supply = pieces.filter((p) => !p.fixed && p.slot === null);
+    const piece = supply.length > 0 ? rng.pick(supply) : undefined;
+    const zone = piece?.kind === 'rod' ? 'rod' : 'unit';
+    const free = slots.filter((s) => s.zone === zone && !pieces.some((p) => p.slot === s.id));
+    if (piece !== undefined && free.length > 0) return { t: 'drop', pieceId: piece.id, at: { ...rng.pick(free).center } };
+  }
   const movable = pieces.filter((p) => !p.fixed);
   const piece = rng.pick(movable.length > 0 && rng.next() < 0.9 ? movable : pieces);
   if (interaction === 'tap' && rng.next() < 0.7) return { t: 'tap', pieceId: piece.id };
@@ -91,6 +100,7 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
       const missing = new Set<string>();
       const badWords = new Set<string>();
       let said = 0;
+      let beyondThirty = 0; // 서른을 넘게 센 도움(넘친 매트)에 닿았는지
       let solved = 0;
       for (let i = 0; i < SESSIONS; i++) {
         const ok = session(
@@ -104,7 +114,10 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
             said++;
             if (key !== '' && !manifestKeys.has(key)) missing.add(key);
           },
-          (words) => words.forEach((w) => countWords.has(w) || badWords.add(w)),
+          (words) => words.forEach((w) => {
+            if (!countWords.has(w)) badWords.add(w);
+            if (COUNT_WORDS.indexOf(w) >= 30) beyondThirty++;
+          }),
         );
         if (ok) solved++;
       }
@@ -112,6 +125,52 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
       expect([...badWords]).toEqual([]);
       expect(said).toBeGreaterThan(SESSIONS); // 정책이 실제로 말을 끌어낸다
       expect(solved).toBeGreaterThan(0); // 정책이 풀이 끝까지 가기도 한다
+      if (step.activity === 'place-value-build') expect(beyondThirty).toBeGreaterThan(0); // 넘친 매트까지 실제로 닿는다
     });
   }
+});
+
+describe('K17 넘친 매트(결정적)', () => {
+  const def = activities['place-value-build'] as ActivityDef;
+  const slotZone = (id: string): string => (id.startsWith('rs') ? 'rod' : 'unit');
+
+  /** 막대 칸 rods개, 낱개 칸 ones개를 채워 "다 했어요"를 누른 상태로 만든다. */
+  function overfull(rods: number, ones: number): BaseState {
+    let s = def.init({ kind: 'build', n: 24 }, { interaction: 'drag' });
+    const put = (kind: 'rod' | 'unit', count: number): void => {
+      for (let i = 0; i < count; i++) {
+        const piece = def.pieces(s).find((p) => p.kind === kind && p.slot === null && !p.fixed) as { id: string };
+        const slot = def.slots(s).find((sl) => sl.zone === kind && !def.pieces(s).some((p) => p.slot === sl.id));
+        if (slot === undefined) throw new Error('빈 칸 없음');
+        s = def.reduce(s, { t: 'drop', pieceId: piece.id, at: { ...slot.center } });
+      }
+    };
+    put('rod', rods);
+    put('unit', ones);
+    expect(def.pieces(s).filter((p) => p.slot !== null && slotZone(p.slot) === 'unit')).toHaveLength(ones);
+    return def.reduce(s, { t: 'submit' });
+  }
+
+  test('막대 3 + 낱개 19로 가득 채우면 마흔아홉까지 세고, 모든 낱말이 COUNT_WORDS에 있다', () => {
+    const s = overfull(3, 19);
+    const ct = s.effects.find((e) => e.t === 'countTogether') as { spoken: string[] } | undefined;
+    expect(ct).toBeDefined();
+    expect(ct!.spoken).toHaveLength(22);
+    expect(ct!.spoken.at(-1)).toBe('마흔아홉');
+    for (const w of ct!.spoken) expect(countWords.has(w), w).toBe(true);
+    expect(MAX_COUNT).toBe(MAT_CAPACITY);
+  });
+
+  test('막대 3 + 낱개 5(서른다섯)처럼 서른을 넘는 매트도 낱말이 COUNT_WORDS 안에 있다', () => {
+    const s = overfull(3, 5);
+    const ct = s.effects.find((e) => e.t === 'countTogether') as { spoken: string[] };
+    expect(ct.spoken.slice(-1)).toEqual(['서른다섯']);
+    for (const w of ct.spoken) expect(countWords.has(w), w).toBe(true);
+  });
+
+  test('칸 용량을 넘는 수는 센 낱말이 없다(MAX_COUNT가 상한)', () => {
+    const s = overfull(3, 19);
+    const spoken = (s.effects.find((e) => e.t === 'countTogether') as { spoken: string[] }).spoken;
+    expect(Math.max(...spoken.map((w) => COUNT_WORDS.indexOf(w) + 1))).toBe(MAX_COUNT);
+  });
 });

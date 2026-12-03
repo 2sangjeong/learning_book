@@ -45,7 +45,7 @@ test('voiceHub: ensure는 설치된 팩의 색인을 한 번만 받아 재생기
   expect(hub.clipsFor('mom')?.has('하나')).toBe(true);
   expect(hub.effective('off')).toBe('off');
   expect(hub.effective('device')).toBe('device');
-  expect(COUNT_WORDS.length).toBe(30);
+  expect(COUNT_WORDS.length).toBe(49);
 });
 
 test('voiceHub: 설치되지 않은 팩·색인 받기 실패는 기기 음성으로(던지지 않고), 실패 뒤 다시 시도할 수 있다', async () => {
@@ -65,7 +65,7 @@ test('voiceHub: unlock은 앱 오디오를 resume한다(제스처 안에서 동�
   expect(audio.resume).toHaveBeenCalled();
 });
 
-test('voiceHub: 팩 색인을 받으면 COUNT_WORDS 30개 클립을 미리 받는다(fetch가 낱말 30개를 본다)', async () => {
+test('voiceHub: 팩 색인을 받으면 COUNT_WORDS 49개 클립을 미리 받는다(fetch가 낱말 49개를 본다)', async () => {
   const clips = Object.fromEntries(COUNT_WORDS.map((w, i) => [w, i.toString(16).padStart(16, '0') + '.m4a']));
   const urls: string[] = [];
   const fetchFn = vi.fn(async (u: string) => { urls.push(u); return new Response(new Uint8Array([1])); });
@@ -73,8 +73,8 @@ test('voiceHub: 팩 색인을 받으면 COUNT_WORDS 30개 클립을 미리 받�
   const hub = createVoiceHub({ api: api as never, audio, fetch: fetchFn as unknown as typeof fetch });
   await hub.refresh();
   await hub.ensure('mom');
-  await vi.waitFor(() => expect(urls).toHaveLength(30));
-  expect(new Set(urls).size).toBe(30);
+  await vi.waitFor(() => expect(urls).toHaveLength(COUNT_WORDS.length));
+  expect(new Set(urls).size).toBe(49);
   expect(urls.every((u) => u.startsWith('/api/voices/mom/clips/'))).toBe(true);
 });
 

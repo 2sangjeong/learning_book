@@ -8,7 +8,7 @@ import { buildProblem, enumerateSpace } from '../../src/logic/generators/index.j
 import { renderLine } from '../../src/logic/lines.js';
 import { createRng } from '../../src/logic/rng.js';
 import type { Problem } from '../../src/logic/problem.js';
-import { buildManifest, COUNT_WORDS, speechKey } from '../../src/logic/voice.js';
+import { buildManifest, COUNT_WORDS, MAX_COUNT, speechKey } from '../../src/logic/voice.js';
 
 const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../content/math.json'));
 const steps = content.books.flatMap((b) => b.steps);
@@ -29,13 +29,16 @@ describe('speechKey', () => {
 });
 
 describe('COUNT_WORDS', () => {
-  test('30개, 하나부터 서른까지 고유어', () => {
-    expect(COUNT_WORDS).toHaveLength(30);
+  test('MAX_COUNT는 매트 용량(막대 3×10 + 낱개 19 = 49)이고, 49개 하나부터 마흔아홉까지 고유어', () => {
+    expect(MAX_COUNT).toBe(49);
+    expect(COUNT_WORDS).toHaveLength(MAX_COUNT);
     expect(COUNT_WORDS[0]).toBe('하나');
     expect(COUNT_WORDS[9]).toBe('열');
     expect(COUNT_WORDS[10]).toBe('열하나');
     expect(COUNT_WORDS[29]).toBe('서른');
-    expect(new Set(COUNT_WORDS).size).toBe(30);
+    expect(COUNT_WORDS[30]).toBe('서른하나');
+    expect(COUNT_WORDS[48]).toBe('마흔아홉');
+    expect(new Set(COUNT_WORDS).size).toBe(49);
   });
 });
 
@@ -49,13 +52,13 @@ describe('buildManifest(content/math.json)', () => {
     expect(manifest.entries.every((e) => e.steps.length > 0)).toBe(true);
   });
 
-  test('"모두 몇 개일까?"는 sentence, COUNT_WORDS 30개는 모두 word', () => {
+  test('"모두 몇 개일까?"는 sentence, COUNT_WORDS 49개는 모두 word', () => {
     expect(byKey.get('모두 몇 개일까?')?.kind).toBe('sentence');
     for (const w of COUNT_WORDS) {
       expect(byKey.get(w)?.kind).toBe('word');
       expect(byKey.get(w)?.steps).toEqual(steps.map((s) => s.id).sort());
     }
-    expect(manifest.entries.filter((e) => e.kind === 'word')).toHaveLength(30);
+    expect(manifest.entries.filter((e) => e.kind === 'word')).toHaveLength(MAX_COUNT);
     expect(manifest.entries.filter((e) => e.kind === 'sentence').length).toBeGreaterThan(100);
   });
 

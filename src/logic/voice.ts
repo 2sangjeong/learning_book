@@ -2,6 +2,7 @@
 // 목소리 클립은 말하는 문장 전체를 speechKey로 찾으므로, 이 목록이 만들어 둘 클립의 완전한 명세다.
 import type { ContentDoc, StepDef } from '../content/types.js';
 import { activities } from './activities/index.js';
+import { MAT_CAPACITY } from './activities/placeValueBuild.js';
 import { buildProblem, enumerateSpace } from './generators/index.js';
 import { readNumber } from './korean.js';
 import { renderLine } from './lines.js';
@@ -13,8 +14,15 @@ export function speechKey(speech: string): string {
   return speech.trim().replace(/\s+/g, ' ');
 }
 
-/** 세는 말 낱말: 하나 … 서른(고유어). */
-export const COUNT_WORDS: readonly string[] = Array.from({ length: 30 }, (_, i) => readNumber(i + 1, 'native'));
+/**
+ * 활동이 같이 셀 수 있는 가장 큰 수. place-value-build의 만들기는 아이가 매트를 넘치게 채운 채 "다 했어요"를 누를 수 있고
+ * 그 도움은 놓인 것을 모두 센다: 막대 칸 3 × 10 + 낱개 칸 19 = 49. (목표 n은 30 이하지만 센 수는 아이가 만든 매트의 수다.)
+ * 다른 활동은 이보다 작게만 센다(K17 시험이 무작위 진행으로 확인).
+ */
+export const MAX_COUNT = MAT_CAPACITY;
+
+/** 세는 말 낱말: 하나 … 마흔아홉(고유어, 1..MAX_COUNT). */
+export const COUNT_WORDS: readonly string[] = Array.from({ length: MAX_COUNT }, (_, i) => readNumber(i + 1, 'native'));
 const COUNT_WORD_SET: ReadonlySet<string> = new Set(COUNT_WORDS);
 
 export interface ManifestEntry {

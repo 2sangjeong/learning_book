@@ -181,7 +181,8 @@ function openAdult(profileId: string): void {
 
 // 기기 음성과 앱 오디오는 앱 전체에서 하나씩 쓴다(iOS는 첫 터치 안에서 연 것만 소리를 낸다).
 const deviceVoice = createDeviceSpeaker({ enabled: true });
-const voices = createVoiceHub({ api, audio: createSharedAudio() });
+const sharedAudio = createSharedAudio();
+const voices = createVoiceHub({ api, audio: sharedAudio });
 const makeSpeaker = createSpeakerCache(
   (choice) => createSpeaker({ choice, device: deviceVoice, clips: voices.clipsFor(choice) }),
   (voice) => voices.effective(voice),
@@ -201,7 +202,7 @@ installFirstTouchUnlock(document, () => {
   const route = parseRoute(location.hash);
   const id = route.name === 'map' || route.name === 'step' ? route.profileId : undefined;
   unlockVoice(profiles.find((p) => p.id === id)?.settings.voice ?? 'device');
-});
+}, () => sharedAudio.state === 'running');
 
 function menuShown(): void {
   if (menuReported) return;

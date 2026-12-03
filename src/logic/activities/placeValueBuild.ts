@@ -14,6 +14,8 @@ export const MIN_N = 10;
 export const MAX_N = 30;
 const ROD_SLOTS = 3;
 const UNIT_SLOTS = 19;
+/** 매트에 놓을 수 있는 최대 수(막대 칸 3 × 10 + 낱개 칸 19). 넘치게 만든 매트를 센 도움은 이 수까지 센다. */
+export const MAT_CAPACITY = ROD_SLOTS * 10 + UNIT_SLOTS;
 const UNIT_COLS = 5;
 const MAT_Y = 4.5; // 막대(길이 10)가 y -0.5..9.5에 놓이는 가운데 줄
 const ROD_PITCH = 1.5;

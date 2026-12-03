@@ -161,16 +161,18 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
   }
 
   /** 클립으로 읽고, 받기·디코딩·재생이 안 되면 기기 음성으로 읽는다. */
-  async function speakClip(key: string, line: RenderedLine, g: number, askedAt: number): Promise<void> {
+  async function speakClip(key: string, line: RenderedLine, g: number): Promise<void> {
+    const turnAt = now(); // 이 문장 차례가 시작된 때(앞 클립을 기다린 시간은 넣지 않는다)
     const c = clips as ClipPlayer;
     if (c.load !== undefined && !(await arrivesWithin(c.load(key), loadTimeoutMs))) {
       if (g === gen) await device.say(line);
       return;
     }
     if (g !== gen) return;
-    latency = Math.round(now() - askedAt);
     try {
-      await c.play(key);
+      await c.play(key, () => {
+        latency = Math.round(now() - turnAt); // 받기·디코딩·오디오 풀기를 마치고 소리가 시작되기 직전까지
+      });
     } catch {
       if (g === gen) await device.say(line);
     }
@@ -185,9 +187,8 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
       if (mode === 'device') return device.say(line); // 같은 동기 구간에서 부른다(iOS 제스처)
       const key = speechKey(line.speech);
       if (key === '') return Promise.resolve();
-      const askedAt = now();
       const c = clips as ClipPlayer;
-      return enqueue((g) => (c.has(key) ? speakClip(key, line, g, askedAt) : device.say(line)));
+      return enqueue((g) => (c.has(key) ? speakClip(key, line, g) : device.say(line)));
     },
     count(words): (i: number) => Promise<void> {
       const made = gen;
@@ -196,10 +197,9 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
       if (mode === 'pack' && words.length > 0 && keys.every((k) => (clips as ClipPlayer).has(k))) {
         return (i) => {
           if (made !== gen) return wait(highlightMs); // 취소된 문제의 박자: 소리 없이 시간만 흐른다
-          const askedAt = now();
           const word: RenderedLine = { display: '', speech: words[i] as string, voices: [] };
           return enqueue(async (g) => {
-            await speakClip(keys[i] as string, word, g, askedAt);
+            await speakClip(keys[i] as string, word, g);
             if (g === gen) await wait(wordGapMs);
           });
         };

@@ -14,7 +14,8 @@ export interface AudioContextLike {
 export interface ClipPlayer {
   has(key: string): boolean;
   /** 받아 디코딩하고 재생한다. 끝나면(또는 stop되면) resolve, 받기·디코딩·재생을 못 하면 reject. */
-  play(key: string): Promise<void>;
+  /** onStart는 소리가 실제로 시작되기 직전(받기·디코딩·오디오 풀기가 끝난 뒤, source.start 바로 앞)에 한 번 불린다. */
+  play(key: string, onStart?: () => void): Promise<void>;
   prefetch(keys: string[]): void;
   /** 재생 중인 클립을 멈추고 기다리는 play를 끝낸다. */
   stop(): void;
@@ -136,13 +137,13 @@ export function createClipPlayer(opts: ClipPlayerOptions): ClipPlayer {
   }
 
   async function ensureRunning(): Promise<void> {
-    if (audio.state !== 'suspended') return;
+    if (audio.state === undefined || audio.state === 'running') return; // suspended·interrupted(WebKit)는 풀어 본다
     try {
       await withDeadline(audio.resume(), resumeDeadlineMs);
     } catch {
       // 아래에서 상태로 판단한다
     }
-    if (audio.state === 'suspended') throw new Error('오디오가 잠겨 있다');
+    if (audio.state !== 'running') throw new Error('오디오가 잠겨 있다');
   }
 
   return {
@@ -151,7 +152,7 @@ export function createClipPlayer(opts: ClipPlayerOptions): ClipPlayer {
       await bufferFor(key);
     },
     lastCacheStatus: () => cacheStatus,
-    async play(key): Promise<void> {
+    async play(key, onStart): Promise<void> {
       const gen = stopGen;
       const buf = await bufferFor(key);
       if (gen !== stopGen) return;
@@ -181,6 +182,7 @@ export function createClipPlayer(opts: ClipPlayerOptions): ClipPlayer {
         src.onended = finish;
         active.add(stopIt);
         try {
+          onStart?.();
           src.start(0);
         } catch (e) {
           done = true;

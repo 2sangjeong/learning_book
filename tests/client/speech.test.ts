@@ -140,8 +140,9 @@ function fakeClips(has: string[], playMode: 'hold' | 'instant' = 'instant'): Fak
     loadImpl: () => Promise.resolve(),
     has: (k) => has.includes(k),
     load: (k) => { c.loads.push(k); return c.loadImpl(k); },
-    play: (k) => {
+    play: (k, onStart) => {
       c.plays.push(k);
+      onStart?.();
       if (c.playMode === 'instant') return Promise.resolve();
       return new Promise<void>((resolve, reject) => { c.held.push({ key: k, end: resolve, fail: reject }); });
     },
@@ -338,4 +339,23 @@ test('speaker 팩: prefetch·unlock·cancel을 클립 쪽과 device 쪽에 전�
   sp.unlock();
   expect(clips.unlock).toHaveBeenCalledTimes(1);
   expect(device.unlocked).toBe(1);
+});
+
+test('speaker 팩: lastLatencyMs는 이 문장 차례가 시작된 때부터 소리 시작 직전까지(앞 클립을 기다린 시간은 뺀다)', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['가', '나'], 'hold');
+  const sp = createSpeaker({ choice: 'mom', device, clips });
+  const a = sp.say(line('가'));
+  const b = sp.say(line('나')); // 가가 끝나기를 기다린다
+  await tick();
+  await sleep(80); // 앞 클립이 재생되는 시간
+  clips.held[0]!.end();
+  await a;
+  clips.loadImpl = () => sleep(25); // 나를 받는 데 걸리는 시간
+  await sleep(60);
+  clips.held.at(-1)!.end();
+  await b;
+  const ms = sp.lastLatencyMs()!;
+  expect(ms).toBeGreaterThanOrEqual(0);
+  expect(ms).toBeLessThan(70); // 앞 클립 대기 80ms 이상이 들어가지 않는다
 });
