@@ -15,7 +15,7 @@ export interface Harness {
 }
 
 /** 새 DATA_DIR(또는 지정한 것)과 주입한 시계로 앱을 만든다. */
-export async function makeApp(opts: { dataDir?: string; clock?: { t: number }; profilesSeedFile?: string } = {}): Promise<Harness> {
+export async function makeApp(opts: { dataDir?: string; clock?: { t: number }; profilesSeedFile?: string; voicesDir?: string } = {}): Promise<Harness> {
   const clock = opts.clock ?? { t: 1_800_000_000_000 };
   const cfg: ServerConfig = {
     port: 0,
@@ -26,6 +26,7 @@ export async function makeApp(opts: { dataDir?: string; clock?: { t: number }; p
     staticDir: join(tmpdir(), 'no-such-static-dir'),
     now: () => clock.t,
     ...(opts.profilesSeedFile === undefined ? {} : { profilesSeedFile: opts.profilesSeedFile }),
+    ...(opts.voicesDir === undefined ? {} : { voicesDir: opts.voicesDir }),
   };
   return { app: await buildApp(cfg), cfg, clock };
 }

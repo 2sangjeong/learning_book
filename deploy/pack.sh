@@ -33,4 +33,12 @@ git archive HEAD | tar -x -C "$work/src"
   [ -d content ] && parts+=(content)
   tar -czf "$out_dir/mathbook-$sha.tar.gz" "${parts[@]}"
 )
+# 목소리 파일은 묶음에 넣지 않는다(K14). 의존 패키지(node_modules)의 시험 파일은 제외하고 본다.
+audio="$(tar -tzf "$out_dir/mathbook-$sha.tar.gz" | grep -v '^node_modules/' | grep -Ei '\.(m4a|wav|webm|mp3|ogg|opus)$' || true)"
+if [ -n "$audio" ]; then
+  rm -f "$out_dir/mathbook-$sha.tar.gz"
+  echo "pack.sh: 묶음에 음성 파일이 있어 중단합니다(목소리 팩은 미니 PC에만 둡니다):" >&2
+  echo "$audio" >&2
+  exit 1
+fi
 echo "$out_dir/mathbook-$sha.tar.gz"

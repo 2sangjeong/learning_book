@@ -54,6 +54,36 @@ npm run content:check   # 내용 JSON 스키마·의미 검사 + K5(단계당 10
 
 운영을 처음 띄울 때는 아빠의 승인(G-5)이 먼저 필요하다.
 
+## 목소리 팩 (부모 목소리, M4)
+
+앱은 기본으로 기기 음성(`device`)으로 말한다. 부모 목소리 팩이 설치되어 있으면 아이가 PIN 없이 목소리를 `off` · `device` · 팩 id 중에서 고른다(`PUT /api/profiles/:id/voice`). 팩을 지운 경우 그 팩을 가리키던 설정은 클라이언트가 `device`로 다룬다.
+
+**원본 녹음, 생성한 소리 파일, 팩은 저장소·`dist/`·릴리스 묶음·커밋에 넣지 않는다.** 미니 PC의 `$REMOTE_DIR/voices-staging`, `voices-prod`와 중계 PC의 `~/voice-lab`에만 둔다. `npm run check:site`는 git 추적 파일과 `dist/`의 음성 파일(`.m4a .wav .webm .mp3 .ogg .opus`)을 막고, `deploy/pack.sh`는 묶음에 음성 파일이 있으면 멈춘다. 소리 응답은 `Cache-Control: private`이다.
+
+### 팩 형식
+
+`<id>/` 폴더 하나가 팩 하나다.
+
+```
+<id>/manifest.json   { "id": "<id>", "label": "아빠 목소리", "model": "(선택)", "createdAt": "(선택)", "clips": { "<speechKey>": "<file>" } }
+<id>/<16자리 hex>.m4a   파일 바이트 sha256의 앞 16자리(내용이 같으면 이름도 같다). AAC 32kbps mono
+```
+
+- `id`: `/^[a-z0-9-]{1,32}$/`, 폴더 이름과 같아야 한다. `off`, `device`는 쓸 수 없다. 실명 대신 역할 이름(예: `dad`)을 쓴다.
+- `label`: 1~20자. `clips`의 키는 `npm run voice:manifest`가 만드는 문장 목록의 `key`(speechKey), 값은 폴더 안에 실제로 있는 파일 이름이다.
+- 서버는 시작할 때 한 번 읽는다. 형식이 틀린 팩은 로그를 남기고 건너뛰며(서버는 뜬다), 팩을 바꾸면 컨테이너를 다시 띄운다(`voice.sh`가 한다). 점(`.`)으로 시작하는 폴더는 읽지 않는다.
+- 서버 경로: `GET /api/voices`, `GET /api/voices/:id/index`, `GET /api/voices/:id/clips/:file`. 환경변수 `VOICES_DIR`(기본 `/voices`).
+
+### 검사하고 올리는 법
+
+```
+npm run voice:check -- --pack <팩 폴더> [--content content/math.json] [--strict]   # 형식 검사(틀리면 exit 1), 빠진 키 개수·키 출력. --strict면 빠진 키가 있어도 exit 1
+deploy/voice.sh push <팩 폴더> [--dry-run]                       # 형식 검사 → rsync → 스테이징 재시작 → /api/voices 확인 → deploy-log
+deploy/voice.sh promote <id> --approved-by <라벨> [--dry-run]    # 아빠가 스테이징에서 확인한 뒤: 팩을 운영으로 복사 → 운영 재시작 → health → deploy-log
+```
+
+인자가 빠지면 exit 2다. `promote`가 바꾼 팩의 이전 판은 `voices-prod/.prev-<id>`에 한 벌 남는다. 처음 한 번은 compose에 `/voices` 볼륨이 들어간 릴리스를 `deploy/deploy.sh`(스테이징)와 `deploy/promote.sh`(운영)로 먼저 올려야 한다. 시험용 팩은 실제 목소리 대신 ffmpeg로 만든 합성음으로 만든다.
+
 ## 내용만 바꾸는 길 (설계 §6.7)
 
 문제 범위·대사·단계 설정처럼 `content/math.json`만 바뀌는 변경의 길이다. 코드는 건드리지 않는다.

@@ -3,7 +3,7 @@ import type { ProfileInfo } from '../../src/client/api.js';
 import { createSpeakerCache } from '../../src/client/speakerCache.js';
 import type { Speaker } from '../../src/client/speech.js';
 
-const profile = (id: string, voice: boolean): ProfileInfo => ({ id, name: id, icon: 'star', settings: { voice, interaction: 'drag' } });
+const profile = (id: string, voice: boolean): ProfileInfo => ({ id, name: id, icon: 'star', settings: { voice: voice ? 'device' : 'off', interaction: 'drag' } });
 
 function setup() {
   const made: Array<{ enabled: boolean; speaker: Speaker }> = [];

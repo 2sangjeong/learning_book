@@ -1,11 +1,11 @@
 import { button, h } from '../dom.js';
 import { AGE_BANDS, ICONS, type AgeBand } from '../icons.js';
-import type { Settings } from '../api.js';
+import type { ProfileDefaults } from '../api.js';
 
 export interface ChildFormValue {
   name: string;
   icon: string;
-  defaults: Settings;
+  defaults: ProfileDefaults;
 }
 
 /** 아이 추가 폼: 이름, 그림 아이콘, 나이대(음성·조작 방식의 기본값). */

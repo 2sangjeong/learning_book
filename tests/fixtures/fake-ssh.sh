@@ -14,6 +14,10 @@ if [[ "$cmd" == *"printf '%s"* && "$cmd" == *"/state/"* ]]; then # write_state
   echo "$sha" > "$FAKE_DIR/state/$name"
   exit 0
 fi
+if [[ "$cmd" == *"curl -s"*"/api/voices"* ]]; then # voices_has: FAKE_DIR/voices 내용을 그대로
+  [ -f "$FAKE_DIR/voices" ] && cat "$FAKE_DIR/voices"
+  exit 0
+fi
 if [[ "$cmd" == *"curl -s"* ]]; then # health_version
   printf '{"version":"%s"}' "$(cat "$FAKE_DIR/health")"
   exit 0

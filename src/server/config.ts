@@ -5,6 +5,8 @@ export interface ServerConfig {
   dataDir: string;
   contentFile: string;
   profilesSeedFile?: string;
+  /** 목소리 팩 폴더(VOICES_DIR, 기본 /voices). 없으면 팩 없음. */
+  voicesDir?: string;
   now?: () => number;
   /** 정적 파일 위치. 기본은 실행 파일 옆의 ../client(dist/client). 테스트에서 바꾼다. */
   staticDir?: string;
@@ -39,6 +41,7 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     version: required(env, 'APP_VERSION'),
     dataDir: env['DATA_DIR'] || '/data',
     contentFile: env['CONTENT_FILE'] || '/app/content/math.json',
+    voicesDir: env['VOICES_DIR'] || '/voices',
     ...(env['PROFILES_SEED_FILE'] ? { profilesSeedFile: env['PROFILES_SEED_FILE'] } : {}),
   };
 }

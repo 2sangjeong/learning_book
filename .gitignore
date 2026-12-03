@@ -13,6 +13,9 @@ coverage/
 *.sqlite3
 data/
 
+# 목소리 팩·녹음은 저장소 밖에만 둔다(K14)
+voices/
+
 # release bundles
 .release/
 .e2e-data/

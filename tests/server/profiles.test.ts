@@ -17,7 +17,7 @@ test('POST /api/profiles 🔒: 토큰이 있으면 201, 목록에 나타남', as
   expect(await list(h)).toEqual([]);
   const token = await setupPin(h);
   const id = await createProfile(h, token, '아이1', 'tap');
-  expect(await list(h)).toEqual([{ id, name: '아이1', icon: 'star', settings: { voice: false, interaction: 'tap' } }]);
+  expect(await list(h)).toEqual([{ id, name: '아이1', icon: 'star', settings: { voice: 'device', interaction: 'tap' } }]);
   await h.app.close();
 });
 
@@ -28,7 +28,7 @@ test('POST /api/profiles: 잘못된 본문은 400', async () => {
     {},
     { name: '', icon: 'a', defaults: { voice: false, interaction: 'drag' } },
     { name: 'a', icon: 5, defaults: { voice: false, interaction: 'drag' } },
-    { name: 'a', icon: 'a', defaults: { voice: 'yes', interaction: 'drag' } },
+    { name: 'a', icon: 'a', defaults: { voice: 'ghost', interaction: 'drag' } },
     { name: 'a', icon: 'a', defaults: { voice: false, interaction: 'swipe' } },
     { name: 'a', icon: 'a' },
     { name: 'x'.repeat(41), icon: 'a', defaults: { voice: false, interaction: 'drag' } },
@@ -47,7 +47,7 @@ test('PUT /api/profiles/:id: 이름·아이콘 변경, 400/404', async () => {
   const put = (url: string, payload: unknown) => h.app.inject({ method: 'PUT', url, headers, payload: payload as object });
   expect((await put('/api/profiles/' + id, { name: '새이름' })).statusCode).toBe(200);
   expect((await put('/api/profiles/' + id, { icon: 'moon' })).statusCode).toBe(200);
-  expect(await list(h)).toEqual([{ id, name: '새이름', icon: 'moon', settings: { voice: false, interaction: 'drag' } }]);
+  expect(await list(h)).toEqual([{ id, name: '새이름', icon: 'moon', settings: { voice: 'device', interaction: 'drag' } }]);
   expect((await put('/api/profiles/' + id, {})).statusCode).toBe(400);
   expect((await put('/api/profiles/' + id, { name: '' })).statusCode).toBe(400);
   expect((await put('/api/profiles/' + id, { icon: 3 })).statusCode).toBe(400);
@@ -55,20 +55,18 @@ test('PUT /api/profiles/:id: 이름·아이콘 변경, 400/404', async () => {
   await h.app.close();
 });
 
-test('PUT /api/profiles/:id/settings: 일부만 바꿔도 나머지는 유지, 400/404', async () => {
+test('PUT /api/profiles/:id/settings: interaction만 바꾸고 voice는 유지, 400/404', async () => {
   const h = await makeApp();
   const token = await setupPin(h);
   const headers = { 'x-parent-token': token };
   const id = await createProfile(h, token);
   const put = (url: string, payload: unknown) => h.app.inject({ method: 'PUT', url, headers, payload: payload as object });
-  expect((await put('/api/profiles/' + id + '/settings', { voice: true })).statusCode).toBe(200);
-  expect(((await list(h)) as Array<{ settings: unknown }>)[0]?.settings).toEqual({ voice: true, interaction: 'drag' });
   expect((await put('/api/profiles/' + id + '/settings', { interaction: 'tap' })).statusCode).toBe(200);
-  expect(((await list(h)) as Array<{ settings: unknown }>)[0]?.settings).toEqual({ voice: true, interaction: 'tap' });
+  expect(((await list(h)) as Array<{ settings: unknown }>)[0]?.settings).toEqual({ voice: 'device', interaction: 'tap' });
   expect((await put('/api/profiles/' + id + '/settings', {})).statusCode).toBe(400);
   expect((await put('/api/profiles/' + id + '/settings', { interaction: 'swipe' })).statusCode).toBe(400);
-  expect((await put('/api/profiles/' + id + '/settings', { voice: 1 })).statusCode).toBe(400);
-  expect((await put('/api/profiles/nope/settings', { voice: true })).statusCode).toBe(404);
+  expect((await put('/api/profiles/' + id + '/settings', { voice: 'off' })).statusCode).toBe(400);
+  expect((await put('/api/profiles/nope/settings', { interaction: 'tap' })).statusCode).toBe(404);
   await h.app.close();
 });
 
@@ -82,11 +80,12 @@ test('시드 파일 upsert: 이름 갱신, settings 유지', async () => {
     method: 'PUT',
     url: '/api/profiles/c1/settings',
     headers: { 'x-parent-token': token },
-    payload: { interaction: 'tap', voice: true },
+    payload: { interaction: 'tap' },
   });
+  await first.app.inject({ method: 'PUT', url: '/api/profiles/c1/voice', payload: { voice: 'off' } });
   await first.app.close();
   const second = await makeApp({ dataDir, profilesSeedFile: seed('이름바뀜') });
-  expect(await list(second)).toEqual([{ id: 'c1', name: '이름바뀜', icon: 'star', settings: { voice: true, interaction: 'tap' } }]);
+  expect(await list(second)).toEqual([{ id: 'c1', name: '이름바뀜', icon: 'star', settings: { voice: 'off', interaction: 'tap' } }]);
   await second.app.close();
 });
 

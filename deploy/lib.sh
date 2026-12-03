@@ -12,6 +12,7 @@ set +a
 
 # 미니 PC의 홈 아래 작업 폴더. 작은따옴표라서 원격 셸에서 펼쳐진다.
 REMOTE_DIR='$HOME/mathbook'
+REMOTE_DIR_REL=mathbook # REMOTE_DIR을 홈 기준으로 쓴 것(rsync 대상 경로). 둘은 같은 폴더다.
 DEPLOY_LOG="${DEPLOY_LOG:-$ROOT/docs/records/deploy-log.md}"
 KEEP_RELEASES=5
 
@@ -80,19 +81,19 @@ remote_up() {
   remote "bash -s" <<EOF
 set -euo pipefail
 R=$REMOTE_DIR
-mkdir -p "\$R/$DATA_SUB"
+mkdir -p "\$R/$DATA_SUB" "\$R/voices-$1"
 if [ "\$(stat -c %u "\$R/$DATA_SUB")" != 1000 ]; then
   docker run --rm --user 0 -v "\$R/$DATA_SUB:/d" node:24-bookworm-slim chown 1000:1000 /d >/dev/null
 fi
 test -d "\$R/releases/$2"
-RELEASE=$2 RELEASE_DIR="\$R/releases/$2" DATA_DIR="\$R/$DATA_SUB" PORT=$STAGE_PORT STAGE=$1 CONTENT_FILE=$cf \
+RELEASE=$2 RELEASE_DIR="\$R/releases/$2" DATA_DIR="\$R/$DATA_SUB" VOICES_DIR="\$R/voices-$1" PORT=$STAGE_PORT STAGE=$1 CONTENT_FILE=$cf \
   docker compose -f "\$R/compose.$1.yaml" -p $PROJECT up -d --force-recreate >"\$R/last-up.log" 2>&1
 EOF
 }
 
 remote_down() {
   stage_vars "$1"
-  remote "RELEASE=x RELEASE_DIR=/tmp DATA_DIR=/tmp PORT=$STAGE_PORT STAGE=$1 docker compose -f $REMOTE_DIR/compose.$1.yaml -p $PROJECT down >/dev/null 2>&1 || true"
+  remote "RELEASE=x RELEASE_DIR=/tmp DATA_DIR=/tmp VOICES_DIR=/tmp PORT=$STAGE_PORT STAGE=$1 docker compose -f $REMOTE_DIR/compose.$1.yaml -p $PROJECT down >/dev/null 2>&1 || true"
 }
 
 # health_version <stage>: 원격 localhost의 /api/health에서 version만 꺼낸다(없으면 빈 문자열).

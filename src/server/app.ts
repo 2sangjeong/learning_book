@@ -13,6 +13,8 @@ import { registerParentRoutes } from './routes/parent.js';
 import { registerPerfRoute } from './routes/perf.js';
 import { registerProbeRoute } from './routes/probe.js';
 import { registerProfileRoutes, seedProfiles } from './routes/profiles.js';
+import { registerVoiceRoutes } from './routes/voices.js';
+import { loadVoicePacks } from './voices.js';
 
 const CSP = "default-src 'self'";
 
@@ -48,9 +50,13 @@ export async function buildApp(cfg: ServerConfig): Promise<FastifyInstance> {
   });
   if (cfg.profilesSeedFile !== undefined) seedProfiles(db, cfg.profilesSeedFile);
 
+  // 목소리 팩은 시작할 때 한 번 읽는다(바꾸면 컨테이너를 다시 띄운다). 형식이 틀린 팩은 건너뛰고 로그만 남긴다.
+  const voices = cfg.voicesDir === undefined ? [] : loadVoicePacks(cfg.voicesDir, (m) => console.error(m));
+
   registerContentRoute(app, content);
   const pin = registerPin(app, db, now);
-  registerProfileRoutes(app, db, content, pin);
+  registerProfileRoutes(app, db, content, pin, voices);
+  registerVoiceRoutes(app, voices);
   registerEventRoutes(app, db, content, now);
   registerParentRoutes(app, db, content, pin, now);
   registerPerfRoute(app, cfg.dataDir);

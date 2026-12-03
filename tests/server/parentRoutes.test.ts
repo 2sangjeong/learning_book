@@ -15,6 +15,10 @@ test('PARENT_ROUTES는 API 표의 🔒 경로 5+1개를 담는다', () => {
   expect(PARENT_ROUTES).toHaveLength(5);
 });
 
+test('K15: /voice 경로는 PIN 없이 쓰는 경로라 PARENT_ROUTES에 없다', () => {
+  expect(PARENT_ROUTES.some((r) => r.url.includes('/voice'))).toBe(false);
+});
+
 test.each(PARENT_ROUTES)('K15: %o 토큰 없으면 403', async (r) => {
   const h = await makeApp();
   const url = r.url.replace(':id', 'p1').replace(':stepId', 'math.b1.s1');

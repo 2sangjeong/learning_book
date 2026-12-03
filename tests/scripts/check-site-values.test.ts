@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
@@ -84,6 +84,36 @@ describe('check-site-values', () => {
     writeFileSync(join(dir, 'obj.json'), '{"a":1}');
     expect(runScript(dir, ['clean.md'], { PROFILES_SEED_FILE: join(dir, 'broken.json') }).status).toBe(2);
     expect(runScript(dir, ['clean.md'], { PROFILES_SEED_FILE: join(dir, 'obj.json') }).status).toBe(2);
+  });
+
+  test('git 추적 .m4a 또는 dist/ 안 .wav → exit 1(이름만 출력), 깨끗한 저장소는 exit 0', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'site-values-audio-'));
+    const git = (...a: string[]) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
+    git('init', '-q');
+    writeFileSync(join(repo, '.env.site'), 'STAGING_PORT=45678\n');
+    writeFileSync(join(repo, 'note.md'), '깨끗한 문서\n');
+    git('add', 'note.md');
+    expect(runScript(repo, []).status).toBe(0);
+    writeFileSync(join(repo, 'clip.m4a'), 'bytes');
+    git('add', 'clip.m4a');
+    const tracked = runScript(repo, []);
+    expect(tracked.status).toBe(1);
+    expect(tracked.stdout).toContain('clip.m4a');
+    git('rm', '-q', '--cached', 'clip.m4a');
+    expect(runScript(repo, []).status).toBe(0); // 추적하지 않는 파일은 dist 밖이면 본다
+    mkdirSync(join(repo, 'dist'));
+    writeFileSync(join(repo, 'dist', 'tone.WAV'), 'bytes');
+    const inDist = runScript(repo, []);
+    expect(inDist.status).toBe(1);
+    expect(inDist.stdout).toContain('dist/tone.WAV');
+    // 그 밖의 확장자(.webm .mp3 .ogg .opus)도 같다
+    rmSync(join(repo, 'dist', 'tone.WAV'));
+    for (const ext of ['webm', 'mp3', 'ogg', 'opus']) {
+      writeFileSync(join(repo, 'dist', 'a.' + ext), 'bytes');
+      expect(runScript(repo, []).status).toBe(1);
+      rmSync(join(repo, 'dist', 'a.' + ext));
+    }
+    expect(runScript(repo, []).status).toBe(0);
   });
 
   test('.env.site가 없으면 exit 2', () => {

@@ -2,12 +2,15 @@
 // .env.site의 값, 사설 IPv4(10/8, 172.16/12, 192.168/16)와 100.64/10을 파일에서 찾는다.
 // 찾으면 파일:줄만 출력하고(값은 가림) exit 1. 읽을 수 없는 입력은 exit 2.
 // 인자가 없으면 git 추적 파일과 dist/를 검사한다.
+// 검사하는 파일 중 음성 파일(.m4a .wav .webm .mp3 .ogg .opus)이 있으면 그것도 exit 1(이름만 출력).
 // PROFILES_SEED_FILE이 있는 파일을 가리키면 그 안의 프로필 이름도 같은 방식으로 찾는다(가족 이름은 저장소에 두지 않는다).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ENV_FILE = '.env.site';
+// 목소리 파일은 저장소·dist·릴리스 묶음에 넣지 않는다(K14, 설계 §6.10). 팩은 미니 PC의 폴더에만 둔다.
+const AUDIO_EXT = /\.(?:m4a|wav|webm|mp3|ogg|opus)$/i;
 
 const octet = '(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)';
 const PRIVATE_IP = new RegExp(
@@ -74,8 +77,13 @@ const files = targets().flatMap((p) => {
 });
 
 const hits = [];
+const audio = [];
 for (const file of files) {
   if (file === ENV_FILE) continue;
+  if (AUDIO_EXT.test(file)) {
+    audio.push(file); // 바이트 파일이라 줄 검사는 하지 않는다
+    continue;
+  }
   const lines = readFileSync(file, 'utf8').split('\n');
   lines.forEach((line, i) => {
     if (PRIVATE_IP.test(line) || valueRes.some((re) => re.test(line))) hits.push(`${file}:${i + 1}`);
@@ -85,6 +93,10 @@ for (const file of files) {
 if (hits.length > 0) {
   console.log('집 설정값으로 보이는 문자열(값은 가림):');
   for (const h of hits) console.log(h);
-  process.exit(1);
 }
+if (audio.length > 0) {
+  console.log('음성 파일은 저장소·dist에 둘 수 없습니다(목소리 팩은 미니 PC에만):');
+  for (const a of audio) console.log(a);
+}
+if (hits.length > 0 || audio.length > 0) process.exit(1);
 console.log(`check-site-values: ${files.length}개 파일 통과`);

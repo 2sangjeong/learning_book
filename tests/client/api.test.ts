@@ -78,9 +78,10 @@ test('api: 나머지 경로 주소와 방식', async () => {
   await api.progress('p/1');
   await api.postEvents('p1', []);
   await api.updateProfile('t', 'p1', { name: '나' });
-  await api.updateSettings('t', 'p1', { voice: false });
+  await api.updateSettings('t', 'p1', { interaction: 'tap' });
   await api.confirm('t', 'p1', 'math.b2.s2');
   await api.summary('t');
+  await api.updateVoice('p1', 'off');
   expect(log.map((l) => `${l.init.method ?? 'GET'} ${l.url}`)).toEqual([
     'GET /api/health',
     'GET /api/content',
@@ -93,6 +94,7 @@ test('api: 나머지 경로 주소와 방식', async () => {
     'PUT /api/profiles/p1/settings',
     'POST /api/profiles/p1/steps/math.b2.s2/confirm',
     'GET /api/parent/summary',
+    'PUT /api/profiles/p1/voice',
   ]);
   expect(new Headers(log[9]!.init.headers).get('x-device')).toBe('android');
 });

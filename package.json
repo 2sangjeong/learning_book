@@ -17,6 +17,7 @@
     "test:e2e": "playwright test",
     "check:size": "node scripts/check-size.mjs",
     "voice:manifest": "tsx scripts/voice-manifest.ts",
+    "voice:check": "tsx scripts/voice-check.ts",
     "content:check": "tsx scripts/content-check.ts",
     "verify": "npm run typecheck && npm run test:cov && npm run check:empty-tests && npm run check:site && npm run build && npm run check:size && npm run content:check"
   },

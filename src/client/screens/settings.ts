@@ -51,7 +51,7 @@ export function settingsScreen(ctx: Ctx, profileId: string): Screen {
           h('div', { class: 'icon-grid' }, ...ICONS.map((i) =>
             button(i.glyph, () => void save((t) => ctx.api.updateProfile(t, current.id, { icon: i.key })), `icon-choice${i.key === current.icon ? ' selected' : ''}`, { 'aria-label': i.label }),
           )),
-          toggle('음성', current.settings.voice, () => void save((t) => ctx.api.updateSettings(t, current.id, { voice: !current.settings.voice })), 'voice-toggle'),
+          toggle('음성', current.settings.voice !== 'off', () => void save(() => ctx.api.updateVoice(current.id, current.settings.voice === 'off' ? 'device' : 'off')), 'voice-toggle'),
           h('div', { class: 'setting-row' }, h('span', { text: '조작 방식' }), ...(['drag', 'tap'] as const).map((m) =>
             button(m === 'drag' ? '끌어서' : '눌러서', () => void save((t) => ctx.api.updateSettings(t, current.id, { interaction: m })), `choice${current.settings.interaction === m ? ' selected' : ''}`, { 'data-testid': `mode-${m}` }),
           )),

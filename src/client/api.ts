@@ -21,9 +21,15 @@ export class AuthExpiredError extends Error {
   }
 }
 
+/** voice: 'off' | 'device' | 목소리 팩 id (T23). 예전 boolean은 서버가 'device'로 바꿔 내려준다. */
 export interface Settings {
-  voice: boolean;
+  voice: string;
   interaction: 'drag' | 'tap';
+}
+/** 새 프로필 기본값. voice를 생략하거나 boolean이면 서버가 'device'로 정한다. */
+export interface ProfileDefaults {
+  voice?: boolean | string;
+  interaction: Settings['interaction'];
 }
 export interface ProfileInfo {
   id: string;
@@ -54,9 +60,11 @@ export interface Api {
   pinSetup(pin: string): Promise<void>;
   pinVerify(pin: string): Promise<{ token: string; expiresInSec: number }>;
   profiles(): Promise<ProfileInfo[]>;
-  createProfile(token: string, body: { name: string; icon: string; defaults: Settings }): Promise<{ id: string }>;
+  createProfile(token: string, body: { name: string; icon: string; defaults: ProfileDefaults }): Promise<{ id: string }>;
   updateProfile(token: string, id: string, patch: { name?: string; icon?: string }): Promise<void>;
-  updateSettings(token: string, id: string, patch: Partial<Settings>): Promise<void>;
+  updateSettings(token: string, id: string, patch: { interaction: Settings['interaction'] }): Promise<void>;
+  /** PIN 없이 목소리를 바꾼다(T23). */
+  updateVoice(id: string, voice: string): Promise<{ settings: Settings }>;
   progress(id: string): Promise<ProgressMap>;
   /** 권 완료 카드를 이미 보인 권(book_complete 이벤트가 서버에 있는 권) */
   achievements(id: string): Promise<{ bookIds: string[] }>;
@@ -127,6 +135,7 @@ export function createApi(baseUrl = '', opts: ApiOptions = {}): Api {
     createProfile: (token, body) => request('POST', '/api/profiles', body, token),
     updateProfile: (token, id, patch) => request('PUT', `/api/profiles/${enc(id)}`, patch, token),
     updateSettings: (token, id, patch) => request('PUT', `/api/profiles/${enc(id)}/settings`, patch, token),
+    updateVoice: (id, voice) => request('PUT', `/api/profiles/${enc(id)}/voice`, { voice }),
     progress: (id) => request('GET', `/api/profiles/${enc(id)}/progress`),
     achievements: (id) => request('GET', `/api/profiles/${enc(id)}/achievements`),
     postEvents: (id, events) => request('POST', `/api/profiles/${enc(id)}/events`, events),
