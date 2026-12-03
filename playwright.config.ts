@@ -38,7 +38,7 @@ export default defineConfig({
       : [
           {
             name: 'webkit',
-            testMatch: /(shell|tenFrameAdd|slice|steps)\.spec\.ts/,
+            testMatch: /(shell|tenFrameAdd|slice|steps|voice)\.spec\.ts/,
             grepInvert: INSECURE,
             use: { ...devices['Desktop Safari'], baseURL: `http://127.0.0.1:${WEBKIT_PORT}` },
           },

@@ -1,0 +1,142 @@
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, type Page, test as base } from '@playwright/test';
+import { loadContentFile } from '../../src/content/loader.js';
+import { buildManifest } from '../../src/logic/voice.js';
+import { REPO_ROOT } from '../fixtures/paths.js';
+import { typePin } from './helpers.js';
+import { type App, startApp } from './server.js';
+import { makeTonePack, removePack, type TonePack } from './tonePack.js';
+
+// 목소리 고르기(T24): 지도의 목소리 버튼(PIN 없음), 합성음 팩 재생 요청, 확인용 화면의 지연·캐시 칸.
+// 팩은 ffmpeg 사인파로 만든 합성음이다(실제 목소리 아님). 시험마다 자기 서버를 띄운다.
+const PIN = '1234';
+const SLICE = join(REPO_ROOT, 'content/math.slice.json');
+const SHOTS = join(REPO_ROOT, '.e2e-shots');
+
+let pack: TonePack;
+let packRoot = '';
+base.beforeAll(async () => {
+  packRoot = mkdtempSync(join(tmpdir(), 'mb-tone-'));
+  const manifest = buildManifest(loadContentFile(SLICE));
+  pack = await makeTonePack(packRoot, 'e2e-tone', '시험 음', manifest.entries.map((e) => e.key));
+  mkdirSync(SHOTS, { recursive: true });
+});
+base.afterAll(() => removePack(packRoot));
+
+const test = base.extend<{ app: App; childId: string }>({
+  app: [
+    async ({}, use) => {
+      const { app, stop } = await startApp(SLICE, null, { VOICES_DIR: packRoot });
+      await use(app);
+      stop();
+    },
+    { scope: 'test' },
+  ],
+  childId: async ({ app, request }, use) => {
+    expect((await request.post(`${app.origin}/api/pin/setup`, { data: { pin: PIN } })).status()).toBe(201);
+    const { token } = await (await request.post(`${app.origin}/api/pin/verify`, { data: { pin: PIN } })).json();
+    const created = await request.post(`${app.origin}/api/profiles`, { headers: { 'x-parent-token': token }, data: { name: '시험아이', icon: 'bear', defaults: { interaction: 'drag' } } });
+    expect(created.status()).toBe(201);
+    await use((await created.json()).id);
+  },
+});
+
+async function openMap(page: Page, app: App, childId: string): Promise<void> {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`${app.origin}/`);
+  await page.locator(`[data-profile="${childId}"]`).click();
+  await expect(page.locator('[data-testid="voice-button"]')).toBeVisible();
+}
+
+const voiceOf = async (page: Page, app: App, childId: string): Promise<string> => {
+  const list = (await (await page.request.get(`${app.origin}/api/profiles`)).json()) as Array<{ id: string; settings: { voice: string } }>;
+  return list.find((p) => p.id === childId)!.settings.voice;
+};
+
+test('지도에서 PIN 없이 목소리를 "끔"으로 바꾸면 새로고침 뒤에도 끔', async ({ page, app, childId }, info) => {
+  await openMap(page, app, childId);
+  const button = page.locator('[data-testid="voice-button"]');
+  await expect(button).toHaveText('🔊 기기 음성'); // 기본값
+  await expect(page.locator('[data-testid="voice-options"]')).toBeHidden();
+  await page.screenshot({ path: join(SHOTS, `voice-${info.project.name}-1-button.png`) });
+  await button.click();
+  const options = page.locator('[data-testid="voice-options"] button');
+  await expect(options).toHaveText(['시험 음', '기기 음성', '끔']); // 팩 label, 기기 음성, 끔 순서
+  await page.screenshot({ path: join(SHOTS, `voice-${info.project.name}-2-open.png`) });
+  await page.locator('[data-voice="off"]').click();
+  await expect(button).toHaveText('🔊 끔');
+  await expect(page.locator('.pin-pad')).toHaveCount(0); // PIN을 묻지 않는다
+  expect(await voiceOf(page, app, childId)).toBe('off');
+  await page.reload();
+  await expect(page.locator('[data-testid="voice-button"]')).toHaveText('🔊 끔');
+  await page.locator('[data-testid="voice-button"]').click();
+  await expect(page.locator('[data-voice="off"]')).toHaveClass(/selected/);
+});
+
+test('설정(PIN) 화면과 아이 추가 폼에 음성 항목이 없다', async ({ page, app, childId }) => {
+  await openMap(page, app, childId);
+  await page.locator('[data-testid="adult"]').click();
+  await typePin(page, PIN);
+  await page.locator('[data-testid="to-settings"]').click();
+  const settings = page.locator('[data-screen="settings"]');
+  await expect(settings).toBeVisible();
+  await expect(page.locator('[data-testid="child-name"]')).toBeVisible(); // 아이 추가 폼이 같은 화면에 있다
+  await expect(page.locator('[data-testid="voice-toggle"]')).toHaveCount(0);
+  await expect(settings).not.toContainText('음성');
+  await expect(settings).not.toContainText('목소리');
+  await expect(page.locator('[data-testid="mode-drag"]')).toBeVisible(); // 조작 방식은 그대로
+});
+
+test('합성음 팩을 고르면 문제 시작 때 /api/voices/<id>/clips/ 요청이 나가고, 모든 요청 host는 앱 host(K7)', async ({ page, app, childId }) => {
+  const hosts = new Set<string>();
+  const clipUrls: string[] = [];
+  let entered = false;
+  page.on('request', (req) => {
+    const u = new URL(req.url());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
+    hosts.add(u.host);
+    if (entered && u.pathname.startsWith(`/api/voices/${pack.id}/clips/`)) clipUrls.push(u.pathname.split('/').pop() as string);
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('debug', '1');
+    // 실제로 디코딩된 클립이 재생됐는지 센다(무음 열기용 1샘플 버퍼는 뺀다)
+    const w = window as unknown as { __clipStarts: number };
+    w.__clipStarts = 0;
+    const orig = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...a: Parameters<typeof orig>): void {
+      if (this.buffer !== null && this.buffer.duration > 0.1) w.__clipStarts += 1;
+      return orig.apply(this, a);
+    };
+  });
+  await openMap(page, app, childId);
+  await page.locator('[data-testid="voice-button"]').click();
+  await page.locator(`[data-voice="${pack.id}"]`).click();
+  await expect(page.locator('[data-testid="voice-button"]')).toHaveText(`🔊 ${pack.label}`);
+  expect(await voiceOf(page, app, childId)).toBe(pack.id);
+  entered = true;
+  await page.locator('[data-testid="resume"]').click();
+  await expect(page.locator('[data-testid="stage-canvas"]')).toBeVisible();
+  const sentenceFiles = new Set(
+    buildManifest(loadContentFile(SLICE)).entries.filter((e) => e.kind === 'sentence').map((e) => pack.clips[e.key] as string),
+  );
+  // 문제 시작 때 읽을 문장(소개)의 클립 요청이 나간다
+  await expect.poll(() => clipUrls.some((f) => sentenceFiles.has(f)), { timeout: 10_000 }).toBe(true);
+  // 받은 클립이 디코딩되어 실제로 재생된다(기기 음성으로 떨어지지 않았다)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __clipStarts: number }).__clipStarts), { timeout: 10_000 }).toBeGreaterThan(0);
+  // 확인용 화면: 지연 ms가 채워진다(소리 시작까지)
+  await expect(page.locator('[data-testid="debug"]')).toContainText(/음성 지연 \d+ms/, { timeout: 10_000 });
+  expect(hosts).toEqual(new Set([new URL(app.origin).host]));
+});
+
+test('확인용 화면에 마지막 지연 ms와 cf-cache-status 칸이 보인다', async ({ page, app, childId }) => {
+  await page.addInitScript(() => localStorage.setItem('debug', '1'));
+  await openMap(page, app, childId);
+  const overlay = page.locator('[data-testid="debug"]');
+  await expect(overlay).toContainText('음성 지연');
+  await expect(overlay).toContainText('음성 캐시');
+  await expect(overlay).toContainText(/음성 지연 -/); // 아직 읽은 문장이 없다
+  const hook = await page.evaluate(() => (window as unknown as { __mb: { voice(): { latencyMs: number | null; cacheStatus: string | null } } }).__mb.voice());
+  expect(hook).toEqual({ latencyMs: null, cacheStatus: null });
+});

@@ -1,8 +1,10 @@
+import { AuthExpiredError } from '../api.js';
 import { button, clear, h } from '../dom.js';
 import { iconGlyph } from '../icons.js';
 import { newId } from '../ids.js';
 import { mapModel, pendingBookCard, resumeTarget } from '../mapModel.js';
 import type { Ctx, Screen } from './context.js';
+import { createVoicePicker } from './voicePicker.js';
 
 /**
  * 권을 끝낸 뒤 처음 지도에 왔을 때 딱 한 번 조용한 카드(도장 + 조형물)를 보인다. 보인 적이 있는지는 서버의
@@ -59,6 +61,28 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
           ),
         );
       }
+      const current = (): string => ctx.profiles.find((p) => p.id === profileId)?.settings.voice ?? profile.settings.voice;
+      const picker = createVoicePicker({
+        options: () => ctx.voices.options(),
+        current,
+        labelOf: (v) => ctx.voices.labelOf(v),
+        onPick: (value) => {
+          ctx.unlockVoice(value); // 터치 안에서 동기로: 앱 오디오와 기기 음성을 연다
+          void (async () => {
+            try {
+              await ctx.api.updateVoice(profileId, value);
+              await ctx.voices.ensure(value);
+              await ctx.refreshProfiles();
+              if (!alive) return;
+              picker.setStatus('');
+              picker.refresh();
+            } catch (e) {
+              if (e instanceof AuthExpiredError) ctx.gate.trip();
+              else if (alive) picker.setStatus('목소리가 바뀌지 않았어요');
+            }
+          })();
+        },
+      });
       const target = resumeTarget(ctx.content, progress, profile.settings.interaction);
       const resume = button('이어서 하기', () => {
         if (target !== null) ctx.go({ name: 'step', profileId, stepId: target.stepId, explain: target.mode === 'explain' });
@@ -71,6 +95,7 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
             h('div', { class: 'who' }, h('span', { text: iconGlyph(profile.icon) }), h('span', { text: profile.name })),
             button('어른', () => ctx.openAdult(profileId), 'adult-button', { 'data-testid': 'adult' }),
           ),
+          picker.el,
           books,
           target === null ? h('p', { class: 'hint', text: '다음 길이 곧 열려요' }) : null,
           resume,

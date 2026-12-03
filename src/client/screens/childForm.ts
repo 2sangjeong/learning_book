@@ -8,7 +8,7 @@ export interface ChildFormValue {
   defaults: ProfileDefaults;
 }
 
-/** 아이 추가 폼: 이름, 그림 아이콘, 나이대(음성·조작 방식의 기본값). */
+/** 아이 추가 폼: 이름, 그림 아이콘, 나이대(조작 방식의 기본값). 목소리는 묻지 않는다(기본 기기 음성, 지도에서 고른다). */
 export function createChildForm(onSubmit: (v: ChildFormValue) => void | Promise<void>, submitLabel = '추가'): HTMLElement {
   let icon = ICONS[0]!.key;
   let band: AgeBand = AGE_BANDS[1] as AgeBand;

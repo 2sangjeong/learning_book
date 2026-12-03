@@ -104,6 +104,10 @@ h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .icon-grid { display: flex; flex-wrap: wrap; gap: 10px; }
 .icon-choice { width: 72px; height: 72px; font-size: 2.2rem; border-radius: 18px; border: 2px solid var(--line); background: #fff; }
 .choice-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.voice-picker { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.voice-options { justify-content: center; }
+.voice-options[hidden] { display: none; }
+.voice-button { min-height: 48px; font-size: 1rem; }
 .setting-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .form-error { color: #9a4a2a; min-height: 1.4rem; }
 .summary { border-collapse: collapse; width: 100%; font-size: 0.9rem; }

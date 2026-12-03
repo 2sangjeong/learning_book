@@ -15,11 +15,11 @@ export const iconGlyph = (key: string): string => ICONS.find((i) => i.key === ke
 export interface AgeBand {
   key: string;
   label: string;
-  defaults: { voice: boolean; interaction: 'drag' | 'tap' };
+  defaults: { interaction: 'drag' | 'tap' };
 }
-/** 나이대에 따른 기본값(음성·조작 방식). 나중에 설정에서 바꿀 수 있다. */
+/** 나이대에 따른 기본값(조작 방식). 나중에 설정에서 바꿀 수 있다. */
 export const AGE_BANDS: readonly AgeBand[] = [
-  { key: 'young', label: '5살 이하', defaults: { voice: true, interaction: 'tap' } },
-  { key: 'mid', label: '6~7살', defaults: { voice: true, interaction: 'drag' } },
-  { key: 'older', label: '8살 이상', defaults: { voice: false, interaction: 'drag' } },
+  { key: 'young', label: '5살 이하', defaults: { interaction: 'tap' } },
+  { key: 'mid', label: '6~7살', defaults: { interaction: 'drag' } },
+  { key: 'older', label: '8살 이상', defaults: { interaction: 'drag' } },
 ];

@@ -3,7 +3,7 @@ import { ICONS, iconGlyph } from '../icons.js';
 import { createChildForm } from './childForm.js';
 import type { Ctx, Screen } from './context.js';
 
-/** 설정(PIN 뒤): 아이 추가·이름·그림 변경, 음성 켬/끔, 조작 방식, 확인용 화면 켬/끔. */
+/** 설정(PIN 뒤): 아이 추가·이름·그림 변경, 조작 방식, 확인용 화면 켬/끔. 목소리는 지도 화면에서 아이가 고른다(PIN 없음). */
 export function settingsScreen(ctx: Ctx, profileId: string): Screen {
   let alive = true;
   const profile = ctx.profiles.find((p) => p.id === profileId) ?? ctx.profiles[0];
@@ -51,7 +51,6 @@ export function settingsScreen(ctx: Ctx, profileId: string): Screen {
           h('div', { class: 'icon-grid' }, ...ICONS.map((i) =>
             button(i.glyph, () => void save((t) => ctx.api.updateProfile(t, current.id, { icon: i.key })), `icon-choice${i.key === current.icon ? ' selected' : ''}`, { 'aria-label': i.label }),
           )),
-          toggle('음성', current.settings.voice !== 'off', () => void save(() => ctx.api.updateVoice(current.id, current.settings.voice === 'off' ? 'device' : 'off')), 'voice-toggle'),
           h('div', { class: 'setting-row' }, h('span', { text: '조작 방식' }), ...(['drag', 'tap'] as const).map((m) =>
             button(m === 'drag' ? '끌어서' : '눌러서', () => void save((t) => ctx.api.updateSettings(t, current.id, { interaction: m })), `choice${current.settings.interaction === m ? ' selected' : ''}`, { 'data-testid': `mode-${m}` }),
           )),

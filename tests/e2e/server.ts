@@ -22,13 +22,13 @@ async function freePort(): Promise<number> {
 }
 
 /** dist/server를 빈 데이터 폴더로 띄우고 /api/health가 열릴 때까지 기다린다. host를 주지 않으면 루프백. */
-export async function startApp(contentFile: string, lan: string | null = null): Promise<{ app: App; stop(): void }> {
+export async function startApp(contentFile: string, lan: string | null = null, extraEnv: Record<string, string> = {}): Promise<{ app: App; stop(): void }> {
   const host = lan ?? '127.0.0.1';
   const port = await freePort();
   const dataDir = mkdtempSync(join(tmpdir(), 'mb-e2e-'));
   let log = '';
   const child: ChildProcess = spawn(process.execPath, ['dist/server/main.js'], {
-    env: { ...process.env, PORT: String(port), STAGE: 'staging', APP_VERSION: 'e2e', DATA_DIR: dataDir, CONTENT_FILE: contentFile },
+    env: { ...process.env, PORT: String(port), STAGE: 'staging', APP_VERSION: 'e2e', DATA_DIR: dataDir, CONTENT_FILE: contentFile, ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout?.on('data', (d: Buffer) => (log += d.toString()));

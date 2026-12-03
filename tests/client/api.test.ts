@@ -82,6 +82,8 @@ test('api: 나머지 경로 주소와 방식', async () => {
   await api.confirm('t', 'p1', 'math.b2.s2');
   await api.summary('t');
   await api.updateVoice('p1', 'off');
+  await api.voices();
+  await api.voiceIndex('mom/1');
   expect(log.map((l) => `${l.init.method ?? 'GET'} ${l.url}`)).toEqual([
     'GET /api/health',
     'GET /api/content',
@@ -95,6 +97,8 @@ test('api: 나머지 경로 주소와 방식', async () => {
     'POST /api/profiles/p1/steps/math.b2.s2/confirm',
     'GET /api/parent/summary',
     'PUT /api/profiles/p1/voice',
+    'GET /api/voices',
+    'GET /api/voices/mom%2F1/index',
   ]);
   expect(new Headers(log[9]!.init.headers).get('x-device')).toBe('android');
 });
