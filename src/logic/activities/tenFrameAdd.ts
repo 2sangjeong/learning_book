@@ -1,8 +1,8 @@
 // ten-frame-add (math.b2.s2): 10칸 틀에 a개가 채워져 있고, 낱개 b개를 끌어 10을 만든 뒤 합을 묻는다.
 import type { Answer, Problem } from '../problem.js';
-import type { Action, ActivityDef, BaseState, Effect, Phase, PieceView, SlotView, Vec2 } from './contract.js';
+import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, Phase, PieceView, SlotView, Vec2 } from './contract.js';
 import { bundleFrame, createFrame, fixedUnits, isFull } from './frame.js';
-import { consumeEffects, judgeByCounting, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
+import { consumeEffects, judgeByCounting, linesOf, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
 
 type AddProblem = Extract<Problem, { kind: 'add' }>;
 export interface TenFrameAddState extends BaseState<AddProblem> {
@@ -89,11 +89,17 @@ function reduce(state: TenFrameAddState, action: Action): TenFrameAddState {
   }
 }
 
+function lineVars(problem: Problem, opts: { explain: boolean }): LineVarsEntry[] {
+  if (problem.kind !== 'add') throw new Error(`ten-frame-add: add 문제가 아니다: ${problem.kind}`);
+  return linesOf(varsOf(problem), 'intro', ...(opts.explain ? [] : ['ask', 'equation', 'help']));
+}
+
 export const tenFrameAdd: ActivityDef<TenFrameAddState> = {
   type: 'ten-frame-add',
   supportsTap: false,
   init,
   reduce,
+  lineVars,
   pieces: (s) => s.pieces,
   slots: () => SLOTS,
 };

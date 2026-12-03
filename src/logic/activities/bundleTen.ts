@@ -1,7 +1,7 @@
 // bundle-ten (math.b1.s3): 낱개 n개를 10칸 틀에 10개씩 채워 막대로 묶고, 막대 몇 개·낱개 몇 개인지 묻는다.
 import type { Answer, Problem } from '../problem.js';
-import type { Action, ActivityDef, BaseState, Effect, Phase, PieceView, SlotView, Vec2 } from './contract.js';
-import { consumeEffects, judgeByCounting, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
+import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, Phase, PieceView, SlotView, Vec2 } from './contract.js';
+import { consumeEffects, judgeByCounting, linesOf, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
 import { bundleFrame, createFrame, FRAME_SIZE, isFull, looseHome, rodHome } from './frame.js';
 
 export { rodHome }; // 뷰가 화면 범위를 잡을 때 쓴다(공통 부품은 frame.ts)
@@ -85,11 +85,17 @@ function reduce(state: BundleTenState, action: Action): BundleTenState {
   }
 }
 
+function lineVars(problem: Problem, opts: { explain: boolean }): LineVarsEntry[] {
+  if (problem.kind !== 'bundle') throw new Error(`bundle-ten: bundle 문제가 아니다: ${problem.kind}`);
+  return linesOf(varsOf(problem), ...(opts.explain ? ['explain'] : ['intro', 'askParts', 'equation', 'help']));
+}
+
 export const bundleTen: ActivityDef<BundleTenState> = {
   type: 'bundle-ten',
   supportsTap: false,
   init,
   reduce,
+  lineVars,
   pieces: (s) => s.pieces,
   slots: () => SLOTS,
 };

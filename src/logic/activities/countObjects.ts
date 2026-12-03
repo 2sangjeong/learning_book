@@ -2,8 +2,8 @@
 // 두 더미 중 더 많은 쪽을 누른다(compare). 줄 놓기는 drag(drop)와 tap(다음 빈 칸으로 자동 이동)을 모두 받는다.
 import { readNumber } from '../korean.js';
 import type { Problem } from '../problem.js';
-import type { Action, ActivityDef, BaseState, Effect, PieceView, SlotView, Vec2 } from './contract.js';
-import { consumeEffects, judge, occupiedBy, resumeAsk } from './flow.js';
+import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, PieceView, SlotView, Vec2 } from './contract.js';
+import { consumeEffects, judge, linesOf, occupiedBy, resumeAsk } from './flow.js';
 import { createFrame, FRAME_SIZE } from './frame.js';
 import { snapTarget } from './snap.js';
 
@@ -35,6 +35,9 @@ export function pileOf(pieceId: string): 'left' | 'right' | null {
 
 const varsOf = (p: CountProblem | CompareProblem): Record<string, number> =>
   p.kind === 'count' ? { n: p.n } : { left: p.left, right: p.right };
+
+/** countTick 줄의 vars: 줄에 k번째로 놓았다. */
+const tickVars = (n: number, k: number): Record<string, number> => ({ k, n });
 
 const inRange = (n: number): boolean => Number.isInteger(n) && n >= MIN && n <= MAX;
 
@@ -95,7 +98,7 @@ function place(state: CountObjectsState, piece: PieceView, slot: string): CountO
   if (piece.slot === null) {
     // 칸만 옮긴 경우는 새로 센 것이 아니다. 말을 먼저 내야 낱개가 움직이는 동안 읽힌다.
     const k = pieces.filter((p) => p.slot !== null).length;
-    effects.push({ t: 'say', line: 'countTick', vars: { k, n: (state.problem as CountProblem).n } });
+    effects.push({ t: 'say', line: 'countTick', vars: tickVars((state.problem as CountProblem).n, k) });
   }
   effects.push({ t: 'snap', pieceId: piece.id, slot });
   const done = pieces.every((p) => p.slot !== null);
@@ -164,11 +167,22 @@ function reduce(state: CountObjectsState, action: Action): CountObjectsState {
   }
 }
 
+function lineVars(problem: Problem, opts: { explain: boolean }): LineVarsEntry[] {
+  if (problem.kind === 'count') {
+    const ticks = Array.from({ length: problem.n }, (_, i) => ({ line: 'countTick', vars: tickVars(problem.n, i + 1) }));
+    const vars = varsOf(problem);
+    return [...linesOf(vars, 'intro'), ...ticks, ...(opts.explain ? [] : linesOf(vars, 'ask', 'help'))];
+  }
+  if (problem.kind !== 'compare') throw new Error(`count-objects: count·compare 문제가 아니다: ${problem.kind}`);
+  return linesOf(varsOf(problem), 'introCompare', ...(opts.explain ? [] : ['askCompare', 'help']));
+}
+
 export const countObjects: ActivityDef<CountObjectsState> = {
   type: 'count-objects',
   supportsTap: true,
   init,
   reduce,
+  lineVars,
   pieces: (s) => s.pieces,
   slots: (s) => (s.problem.kind === 'count' ? SLOTS : []),
 };

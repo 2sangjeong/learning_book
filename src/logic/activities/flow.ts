@@ -2,8 +2,13 @@
 import { readNumber } from '../korean.js';
 import type { Answer, Problem } from '../problem.js';
 import { judgeAnswer } from '../problem.js';
-import type { BaseState, Effect, PieceView, SlotView, Vec2 } from './contract.js';
+import type { BaseState, Effect, LineVarsEntry, PieceView, SlotView, Vec2 } from './contract.js';
 import { snapTarget } from './snap.js';
+
+/** lineVars 부품: 같은 vars로 낼 줄 이름들을 (line, vars) 목록으로 만든다. */
+export function linesOf(vars: Record<string, number>, ...lines: string[]): LineVarsEntry[] {
+  return lines.map((line) => ({ line, vars }));
+}
 
 export function occupiedBy(pieces: PieceView[], except?: string): Set<string> {
   const s = new Set<string>();

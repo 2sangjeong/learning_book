@@ -1,8 +1,8 @@
 // to-equation (math.b2.s4): 그림(왼쪽 a = 막대 + 낱개, 오른쪽 b = 낱개)을 보고 식 카드를 고른 뒤 합 카드를 고른다.
 // 조작할 블록은 없다. 묻는 단계(askStage)가 식 → 합으로 바뀌며 phase는 계속 ask다.
 import type { Answer, Problem } from '../problem.js';
-import type { Action, ActivityDef, BaseState, PieceView, SlotView, Vec2 } from './contract.js';
-import { consumeEffects, countTwoGroups, judge, resumeAsk } from './flow.js';
+import type { Action, ActivityDef, BaseState, LineVarsEntry, PieceView, SlotView, Vec2 } from './contract.js';
+import { consumeEffects, countTwoGroups, judge, linesOf, resumeAsk } from './flow.js';
 import { judgeAnswer } from '../problem.js';
 
 type EqProblem = Extract<Problem, { kind: 'equation' }>;
@@ -80,11 +80,18 @@ function reduce(state: ToEquationState, action: Action): ToEquationState {
   }
 }
 
+/** explain 여부와 상관없다: 처음부터 ask다. */
+function lineVars(problem: Problem): LineVarsEntry[] {
+  if (problem.kind !== 'equation') throw new Error(`to-equation: equation 문제가 아니다: ${problem.kind}`);
+  return linesOf(varsOf(problem), 'introPicture', 'askEquation', 'ask', 'equation', 'help');
+}
+
 export const toEquation: ActivityDef<ToEquationState> = {
   type: 'to-equation',
   supportsTap: false,
   init,
   reduce,
+  lineVars,
   pieces: (s) => s.pieces,
   slots: (): SlotView[] => [],
 };

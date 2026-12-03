@@ -1,7 +1,7 @@
 // place-value-build (math.b1.s4): 막대와 낱개로 목표 수를 만들거나(build), 그림의 수를 읽는다(picture).
 import type { Answer, Problem } from '../problem.js';
-import type { Action, ActivityDef, BaseState, Effect, PieceView, SlotView, Vec2 } from './contract.js';
-import { consumeEffects, countRodsThenUnits, judge, placeOnSlots, resumeAsk } from './flow.js';
+import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, PieceView, SlotView, Vec2 } from './contract.js';
+import { consumeEffects, countRodsThenUnits, judge, linesOf, placeOnSlots, resumeAsk } from './flow.js';
 import { snapTarget } from './snap.js';
 
 type PlaceProblem = Extract<Problem, { kind: 'build' | 'picture' }>;
@@ -159,11 +159,19 @@ function reduce(state: PlaceValueState, action: Action): PlaceValueState {
   }
 }
 
+/** explain 여부와 상관없다: 만들기는 다 했어요(submit)가, 그림 읽기는 처음부터 ask가 묻는 순간이다. */
+function lineVars(problem: Problem): LineVarsEntry[] {
+  if (problem.kind !== 'build' && problem.kind !== 'picture') throw new Error(`place-value-build: build·picture 문제가 아니다: ${problem.kind}`);
+  const vars = varsOf(problem);
+  return problem.kind === 'build' ? linesOf(vars, 'introBuild', 'tooManyOnes', 'help') : linesOf(vars, 'introPicture', 'ask', 'help');
+}
+
 export const placeValueBuild: ActivityDef<PlaceValueState> = {
   type: 'place-value-build',
   supportsTap: false,
   init,
   reduce,
+  lineVars,
   pieces: (s) => s.pieces,
   slots: (s) => (s.problem.kind === 'build' ? SLOTS : []),
 };

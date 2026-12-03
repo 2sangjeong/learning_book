@@ -43,6 +43,12 @@ export type Effect =
   | { t: 'countTogether'; spoken: string[]; highlight: string[] } // 같은 길이. 하나씩 강조하며 읽음
   | { t: 'showEquation'; line: string; vars: Record<string, number> };
 
+/** 활동이 낼 수 있는 한 줄: say·showEquation의 (line, vars). 목소리 문장 목록(voice.ts)이 쓴다. */
+export interface LineVarsEntry {
+  line: string;
+  vars: Record<string, number>;
+}
+
 export interface ActivityDef<S extends BaseState = BaseState> {
   type: ActivityType;
   supportsTap: boolean;
@@ -51,4 +57,9 @@ export interface ActivityDef<S extends BaseState = BaseState> {
   reduce(state: S, action: Action): S;
   pieces(state: S): PieceView[];
   slots(state: S): SlotView[];
+  /**
+   * 그 문제에서 활동이 낼 수 있는 모든 say·showEquation의 (line, vars). countTick처럼 k가 들어가는 줄은 가능한 k 전부.
+   * reduce가 쓰는 varsOf에서 만든다(따로 계산하지 않는다). 문제 종류가 맞지 않으면 init처럼 던진다.
+   */
+  lineVars(problem: Problem, opts: { explain: boolean }): LineVarsEntry[];
 }

@@ -1,8 +1,8 @@
 // ten-frame-fill (math.b1.s2): 10칸 틀에 a개가 채워져 있고, 낱개를 끌어 틀을 채운 뒤 몇 개를 더 넣었는지 묻는다.
 import { readNumber } from '../korean.js';
 import type { Answer, Problem } from '../problem.js';
-import type { Action, ActivityDef, BaseState, Effect, PieceView, SlotView, Vec2 } from './contract.js';
-import { consumeEffects, judge, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
+import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, PieceView, SlotView, Vec2 } from './contract.js';
+import { consumeEffects, judge, linesOf, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
 import { createFrame, fixedUnits, isFull } from './frame.js';
 
 type FillProblem = Extract<Problem, { kind: 'fill' }>;
@@ -81,11 +81,17 @@ function reduce(state: TenFrameFillState, action: Action): TenFrameFillState {
   }
 }
 
+function lineVars(problem: Problem, opts: { explain: boolean }): LineVarsEntry[] {
+  if (problem.kind !== 'fill') throw new Error(`ten-frame-fill: fill 문제가 아니다: ${problem.kind}`);
+  return linesOf(varsOf(problem), 'intro', ...(opts.explain ? [] : ['ask', 'equation', 'help']));
+}
+
 export const tenFrameFill: ActivityDef<TenFrameFillState> = {
   type: 'ten-frame-fill',
   supportsTap: false,
   init,
   reduce,
+  lineVars,
   pieces: (s) => s.pieces,
   slots: () => SLOTS,
 };

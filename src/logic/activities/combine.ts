@@ -2,9 +2,9 @@
 // 놓을 때마다 a에서 이어 센다(12+3: 열셋, 열넷, 열다섯). 다 놓으면 합을 묻는다.
 // noCrossTen 문제만 온다(a의 낱개 + b ≤ 9): 낱개 칸 10개가 넘치거나 막대로 묶일 일이 없다.
 import type { Answer, Problem } from '../problem.js';
-import type { Action, ActivityDef, BaseState, Effect, Phase, PieceView, SlotView, Vec2 } from './contract.js';
+import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, Phase, PieceView, SlotView, Vec2 } from './contract.js';
 import { createFrame, fixedUnits } from './frame.js';
-import { consumeEffects, countRodsThenUnits, judge, placeOnSlots, resumeAsk } from './flow.js';
+import { consumeEffects, countRodsThenUnits, judge, linesOf, placeOnSlots, resumeAsk } from './flow.js';
 
 type AddProblem = Extract<Problem, { kind: 'add' }>;
 export interface CombineState extends BaseState<AddProblem> {
@@ -93,11 +93,19 @@ function reduce(state: CombineState, action: Action): CombineState {
   }
 }
 
+function lineVars(problem: Problem, opts: { explain: boolean }): LineVarsEntry[] {
+  if (problem.kind !== 'add') throw new Error(`combine: add 문제가 아니다: ${problem.kind}`);
+  const ticks = Array.from({ length: problem.b }, (_, i) => ({ line: 'countTick', vars: varsOf(problem, problem.a + i + 1) }));
+  const vars = varsOf(problem);
+  return [...linesOf(vars, 'intro'), ...ticks, ...(opts.explain ? [] : linesOf(vars, 'ask', 'equation', 'help'))];
+}
+
 export const combine: ActivityDef<CombineState> = {
   type: 'combine',
   supportsTap: false,
   init,
   reduce,
+  lineVars,
   pieces: (s) => s.pieces,
   slots: () => SLOTS,
 };

@@ -1,8 +1,8 @@
 // cross-ten (math.b2.s3): a = 막대 ⌊a/10⌋개 + 10칸 틀에 낱개 a mod 10개, b = 낱개 더미. b를 틀로 끌어 10을 넘기면
 // 막대로 묶이고 틀이 비며, 남은 낱개를 이어 놓으면 합이 막대 몇 개·낱개 몇 개인지 묻는다.
 import type { Problem } from '../problem.js';
-import type { Action, ActivityDef, BaseState, Effect, Phase, PieceView, SlotView, Vec2 } from './contract.js';
-import { consumeEffects, judgeByCounting, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
+import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, Phase, PieceView, SlotView, Vec2 } from './contract.js';
+import { consumeEffects, judgeByCounting, linesOf, occupiedBy, placeOnSlots, resumeAsk } from './flow.js';
 import { bundleFrame, createFrame, fixedUnits, FRAME_SIZE, isFull, looseHome, rodHome } from './frame.js';
 
 type AddProblem = Extract<Problem, { kind: 'add' }>;
@@ -78,11 +78,17 @@ function reduce(state: CrossTenState, action: Action): CrossTenState {
   }
 }
 
+function lineVars(problem: Problem, opts: { explain: boolean }): LineVarsEntry[] {
+  if (problem.kind !== 'add') throw new Error(`cross-ten: add 문제가 아니다: ${problem.kind}`);
+  return linesOf(varsOf(problem), ...(opts.explain ? ['explain'] : ['intro', 'askParts', 'equation', 'help']));
+}
+
 export const crossTen: ActivityDef<CrossTenState> = {
   type: 'cross-ten',
   supportsTap: false,
   init,
   reduce,
+  lineVars,
   pieces: (s) => s.pieces,
   slots: () => SLOTS,
 };
