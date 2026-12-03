@@ -162,3 +162,47 @@ test('새로고침·복원처럼 #/map을 바로 열어도 첫 터치 안에서 
   await page.locator('.who').click();
   expect(await resumes()).toBe(after); // 한 번만
 });
+
+test('확인용 화면에 쉼 조절 두 칸과 들어 보기 버튼, 값이 새로고침 뒤에도 유지', async ({ page, app, childId }, info) => {
+  await page.addInitScript(() => localStorage.setItem('debug', '1'));
+  await openMap(page, app, childId);
+  const sentence = page.locator('[data-testid="gap-sentence"]');
+  const word = page.locator('[data-testid="gap-word"]');
+  await expect(sentence).toBeVisible();
+  await expect(word).toBeVisible();
+  await expect(sentence).toHaveValue('400'); // 기본값
+  await expect(word).toHaveValue('300');
+  await expect(sentence).toHaveAttribute('max', '1500');
+  await expect(word).toHaveAttribute('max', '1000');
+  await expect(page.locator('[data-testid="gap-preview"]')).toBeHidden(); // 팩을 고르지 않았다
+  await sentence.fill('800');
+  await word.fill('150');
+  await expect(page.locator('[data-testid="gap-controls"]')).toContainText('800');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('voice.gaps.v1') as string))).toEqual({ sentenceGapMs: 800, wordGapMs: 150 });
+  // 1초마다 다시 그려도 칸은 그대로(끄는 도중 끊기지 않는다)
+  const handle = await sentence.elementHandle();
+  await page.waitForTimeout(1200);
+  expect(await sentence.elementHandle().then((h2) => h2!.evaluate((a, b) => a === b, handle))).toBe(true);
+  // 팩을 고르면 들어 보기가 보이고, 누르면 문장 두 개와 숫자 다섯 클립이 순서대로 재생된다
+  await page.locator('[data-testid="voice-button"]').click();
+  await page.locator(`[data-voice="${pack.id}"]`).click();
+  const preview = page.locator('[data-testid="gap-preview"]');
+  await expect(preview).toBeVisible({ timeout: 10_000 });
+  await page.evaluate(() => {
+    const w = window as unknown as { __starts: number[] };
+    w.__starts = [];
+    const orig = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...a: Parameters<typeof orig>): void {
+      if (this.buffer !== null && this.buffer.duration > 0.1) w.__starts.push(performance.now());
+      return orig.apply(this, a);
+    };
+  });
+  await preview.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __starts: number[] }).__starts.length), { timeout: 15_000 }).toBe(7);
+  const starts = await page.evaluate(() => (window as unknown as { __starts: number[] }).__starts);
+  expect(starts[1]! - starts[0]!).toBeGreaterThan(500); // 클립 길이 + 문장 쉼 800
+  await page.screenshot({ path: join(SHOTS, `debug-gaps-${info.project.name}.png` ) });
+  await page.reload();
+  await expect(page.locator('[data-testid="gap-sentence"]')).toHaveValue('800');
+  await expect(page.locator('[data-testid="gap-word"]')).toHaveValue('150');
+});

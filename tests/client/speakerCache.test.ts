@@ -10,7 +10,7 @@ function setup(resolve?: (voice: string) => string) {
   const speakerFor = createSpeakerCache((choice) => {
     const speaker: Speaker = {
       available: choice !== 'off', say: async () => {}, count: () => async () => {}, prefetch: () => {},
-      cancel: vi.fn(), unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null,
+      cancel: vi.fn(), unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null, setGaps: () => undefined, hasClips: () => false,
     };
     made.push({ choice, speaker });
     return speaker;

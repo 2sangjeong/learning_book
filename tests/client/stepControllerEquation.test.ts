@@ -38,7 +38,7 @@ function build(opts: { step: StepDef; activity: ActivityDef; problems: Problem[]
     activity: opts.activity,
     generator: { next: () => problems.shift() as Problem },
     view,
-    speaker: { available: true, say: async (l) => { await (opts.say?.(l.display) ?? Promise.resolve()); }, count: () => async () => {}, prefetch: () => {}, cancel: () => {}, unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null },
+    speaker: { available: true, say: async (l) => { await (opts.say?.(l.display) ?? Promise.resolve()); }, count: () => async () => {}, prefetch: () => {}, cancel: () => {}, unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null, setGaps: () => undefined, hasClips: () => false },
     outbox: { push: (ev: Event) => { sent.push(ev); }, flush: async () => {} },
     api: { progress: async () => ({}) } as unknown as Api,
     profileId: 'kid1',

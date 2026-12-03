@@ -81,7 +81,7 @@ function harness(opts: { problems?: Problem[]; progress?: ProgressMap | Error; i
       cancel: () => {},
       unlock: () => {},
       lastLatencyMs: () => null,
-      lastCacheStatus: () => null,
+      lastCacheStatus: () => null, setGaps: () => undefined, hasClips: () => false,
     },
     outbox: { push: (ev: Event) => { sent.push(ev); }, flush: async () => {} },
     api,
@@ -398,7 +398,7 @@ test('controller: 앞서 뽑기가 실패하거나 문제가 바닥나도 지금
   let n = 0;
   const ctl = createStepController({
     step, activity, view: fakeView().view,
-    speaker: { available: true, say: async () => {}, count: () => async () => {}, prefetch: () => {}, cancel: () => {}, unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null },
+    speaker: { available: true, say: async () => {}, count: () => async () => {}, prefetch: () => {}, cancel: () => {}, unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null, setGaps: () => undefined, hasClips: () => false },
     generator: { next: () => { n += 1; if (n === 2) throw new Error('드물게 못 뽑음'); return P1; } },
     outbox: { push: () => {}, flush: async () => {} }, api: { progress: async () => ({}) } as unknown as Api, profileId: 'k', device: 'ipad', now: () => 1,
   });

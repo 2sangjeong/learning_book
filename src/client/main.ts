@@ -22,6 +22,8 @@ import { createSharedAudio } from './clipPlayer.js';
 import { createSpeakerCache } from './speakerCache.js';
 import { createDeviceSpeaker, createSpeaker, type Speaker } from './speech.js';
 import { createVoiceHub } from './voiceHub.js';
+import { createGapSettings } from './voiceGaps.js';
+import { COUNT_WORDS } from '../logic/voice.js';
 import { makeView } from './view3d/views/index.js';
 
 /** localStorage를 쓸 수 없는 환경(일부 사생활 보호 모드)에서는 메모리 저장소로 대신한다. */
@@ -53,7 +55,33 @@ let lastSpeaker: Speaker | null = null; // 확인용 화면이 마지막 지연�
 const device = detectDevice(navigator);
 const api: Api = createApi('', { device });
 const gate = createAuthGate({ show: (v) => showAuthExpired(root, v), reload: () => location.reload() });
+const gaps = createGapSettings(storage);
+// 확인용 화면의 "들어 보기": 팩에 있는 문장 둘과 하나~다섯 세기를 지금 쉼 값으로 읽는다.
+const PREVIEW_LINES = ['모두 몇 개일까?', '같이 세어 볼까?'];
+const PREVIEW_COUNT = COUNT_WORDS.slice(0, 5);
+/** 지금 화면(지도·단계)의 아이 speaker. 지도에서는 아직 만들어지지 않았을 수 있어 여기서 만든다(같은 선택이면 캐시를 쓴다). */
+function previewSpeaker(): Speaker | null {
+  const route = parseRoute(location.hash);
+  if (route.name !== 'map' && route.name !== 'step') return null;
+  const p = profiles.find((x) => x.id === route.profileId);
+  return p === undefined ? null : speakerFor(p);
+}
+const previewReady = (): boolean => previewSpeaker()?.hasClips([...PREVIEW_LINES, ...PREVIEW_COUNT]) ?? false;
 const debug = createDebug({
+  gaps,
+  preview: {
+    available: previewReady,
+    play(): void {
+      const sp = previewSpeaker();
+      if (sp === null || !sp.hasClips([...PREVIEW_LINES, ...PREVIEW_COUNT])) return;
+      sp.cancel();
+      for (const speech of PREVIEW_LINES) void sp.say({ display: speech, speech, voices: [] });
+      const beat = sp.count([...PREVIEW_COUNT]);
+      void (async () => {
+        for (let i = 0; i < PREVIEW_COUNT.length; i++) await beat(i);
+      })();
+    },
+  },
   storage,
   loadVersion: async () => (await api.health()).version,
   getRoute: () => parseRoute(location.hash),
@@ -184,9 +212,10 @@ const deviceVoice = createDeviceSpeaker({ enabled: true });
 const sharedAudio = createSharedAudio();
 const voices = createVoiceHub({ api, audio: sharedAudio });
 const makeSpeaker = createSpeakerCache(
-  (choice) => createSpeaker({ choice, device: deviceVoice, clips: voices.clipsFor(choice) }),
+  (choice) => createSpeaker({ choice, device: deviceVoice, clips: voices.clipsFor(choice), ...gaps.get() }),
   (voice) => voices.effective(voice),
 );
+gaps.subscribe((g) => lastSpeaker?.setGaps(g)); // 확인용 화면에서 바꾸면 지금 speaker에 바로 반영
 const speakerFor = (p: ProfileInfo): Speaker => {
   lastSpeaker = makeSpeaker(p);
   return lastSpeaker;

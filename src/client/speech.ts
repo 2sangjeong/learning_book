@@ -105,6 +105,10 @@ export interface Speaker {
   unlock(): void;
   lastLatencyMs(): number | null;
   lastCacheStatus(): string | null;
+  /** 지금 speaker의 쉼을 바로 바꾼다(확인용 화면). 팩 모드에서만 소리에 영향이 있다. */
+  setGaps(g: { sentenceGapMs?: number; wordGapMs?: number }): void;
+  /** 팩 모드이고 이 문장들이 모두 팩에 있는가(확인용 화면의 "들어 보기" 표시 조건) */
+  hasClips(texts: string[]): boolean;
 }
 
 export interface SpeakerOptions {
@@ -113,7 +117,10 @@ export interface SpeakerOptions {
   /** 팩 id를 고른 경우의 클립 재생기. 없으면(설치되지 않은 팩) 기기 음성으로 동작한다. */
   clips?: ClipPlayer | null;
   highlightMs?: number;
+  /** 같이 세기 낱말 사이 쉼(기본 300ms) */
   wordGapMs?: number;
+  /** 팩 모드에서 앞 클립이 끝난 뒤 다음 클립이 시작하기까지의 최소 쉼(기본 400ms). 앞 클립이 끝난 지 이미 지났으면 기다리지 않는다. */
+  sentenceGapMs?: number;
   loadTimeoutMs?: number;
   now?: () => number;
 }
@@ -134,7 +141,8 @@ function arrivesWithin(p: Promise<void>, ms: number): Promise<boolean> {
 export function createSpeaker(opts: SpeakerOptions): Speaker {
   const { device } = opts;
   const highlightMs = opts.highlightMs ?? HIGHLIGHT_MS;
-  const wordGapMs = opts.wordGapMs ?? 150;
+  let wordGapMs = Math.max(0, opts.wordGapMs ?? 300);
+  let sentenceGapMs = Math.max(0, opts.sentenceGapMs ?? 400);
   const loadTimeoutMs = opts.loadTimeoutMs ?? 1500;
   const now = opts.now ?? ((): number => performance.now());
   const mode: 'off' | 'device' | 'pack' = opts.choice === 'off' ? 'off' : opts.choice !== 'device' && opts.clips ? 'pack' : 'device';
@@ -144,6 +152,14 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
   let tail: Promise<void> = Promise.resolve();
   const waiters = new Set<() => void>();
   let latency: number | null = null;
+  let lastEnd: number | null = null; // 직전 클립이 끝난 때(첫 클립 앞에서는 기다리지 않는다)
+
+  /** 직전 클립이 끝난 지 sentenceGapMs가 안 됐으면 남은 만큼만 기다린다. 마지막 클립 뒤에는 기다리지 않는다. */
+  async function restBeforeClip(): Promise<void> {
+    if (lastEnd === null || sentenceGapMs <= 0) return;
+    const left = sentenceGapMs - (now() - lastEnd);
+    if (left > 0) await wait(left);
+  }
 
   /** 클립 재생 줄(팩 모드): 앞 일이 끝난 뒤 시작한다. cancel되면 기다리던 호출자도 모두 끝난다. */
   function enqueue(job: (g: number) => Promise<void>): Promise<void> {
@@ -162,8 +178,16 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
 
   /** 클립으로 읽고, 받기·디코딩·재생이 안 되면 기기 음성으로 읽는다. */
   async function speakClip(key: string, line: RenderedLine, g: number): Promise<void> {
-    const turnAt = now(); // 이 문장 차례가 시작된 때(앞 클립을 기다린 시간은 넣지 않는다)
+    const turnAt = now(); // 이 문장 차례가 시작된 때(앞 클립을 기다린 시간·쉼은 넣지 않는다)
     const c = clips as ClipPlayer;
+    try {
+      await playOrFallback(c, key, line, g, turnAt);
+    } finally {
+      lastEnd = now();
+    }
+  }
+
+  async function playOrFallback(c: ClipPlayer, key: string, line: RenderedLine, g: number, turnAt: number): Promise<void> {
     if (c.load !== undefined && !(await arrivesWithin(c.load(key), loadTimeoutMs))) {
       if (g === gen) await device.say(line);
       return;
@@ -188,7 +212,11 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
       const key = speechKey(line.speech);
       if (key === '') return Promise.resolve();
       const c = clips as ClipPlayer;
-      return enqueue((g) => (c.has(key) ? speakClip(key, line, g) : device.say(line)));
+      return enqueue(async (g) => {
+        if (!c.has(key)) return device.say(line);
+        await restBeforeClip();
+        if (g === gen) await speakClip(key, line, g);
+      });
     },
     count(words): (i: number) => Promise<void> {
       const made = gen;
@@ -199,6 +227,8 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
           if (made !== gen) return wait(highlightMs); // 취소된 문제의 박자: 소리 없이 시간만 흐른다
           const word: RenderedLine = { display: '', speech: words[i] as string, voices: [] };
           return enqueue(async (g) => {
+            if (i === 0) await restBeforeClip(); // 앞 문장 뒤 쉼. 낱말 사이는 wordGapMs만
+            if (g !== gen) return;
             await speakClip(keys[i] as string, word, g);
             if (g === gen) await wait(wordGapMs);
           });
@@ -228,6 +258,11 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
       clips?.unlock();
       device.unlock();
     },
+    setGaps(g): void {
+      if (g.sentenceGapMs !== undefined) sentenceGapMs = Math.max(0, g.sentenceGapMs);
+      if (g.wordGapMs !== undefined) wordGapMs = Math.max(0, g.wordGapMs);
+    },
+    hasClips: (texts) => clips !== null && texts.every((t) => clips.has(speechKey(t))),
     lastLatencyMs: () => latency,
     lastCacheStatus: () => clips?.lastCacheStatus?.() ?? null,
   };

@@ -6,6 +6,7 @@ import type { Answer } from '../logic/problem.js';
 import { createFpsMeter } from './probe/fpsMeter.js';
 import { runBench, type BenchResult } from './view3d/bench.js';
 import type { Route } from './router.js';
+import { SENTENCE_GAP_MAX, STEP_MS, WORD_GAP_MAX, type GapSettings } from './voiceGaps.js';
 
 export const DEBUG_KEY = 'debug';
 export const EVENT_LOG_MAX = 20;
@@ -46,6 +47,10 @@ export interface DebugDeps {
   getRoute: () => Route;
   /** 목소리 확인용: 마지막 클립의 지연(say를 부른 때부터 소리 시작까지, ms)과 cf-cache-status */
   voiceStats?: () => { latencyMs: number | null; cacheStatus: string | null };
+  /** 부모 목소리 쉼 조절(T26). 없으면 조절 칸을 그리지 않는다. */
+  gaps?: GapSettings;
+  /** "들어 보기": 팩이 있을 때만 available. play는 지금 값으로 문장 둘과 하나~다섯 세기를 재생한다. */
+  preview?: { available(): boolean; play(): void };
 }
 
 export interface Debug {
@@ -70,6 +75,33 @@ export function createDebug(deps: DebugDeps): Debug {
   let benchText = '-';
   let benchResult: BenchResult | null = null;
   let stopBench: (() => void) | null = null;
+  // 쉼 조절 칸은 한 번만 만든다(1초마다 다시 그리는 칸 안에 두면 끄는 도중 끊긴다).
+  const head = h('div', {});
+  const events = h('div', {});
+  const controls = h('div', { class: 'debug-controls', attrs: { 'data-testid': 'gap-controls' } });
+  let previewButton: HTMLElement | null = null;
+  if (deps.gaps !== undefined) {
+    const gaps = deps.gaps;
+    const slider = (label: string, key: 'sentenceGapMs' | 'wordGapMs', max: number, testid: string): void => {
+      const value = h('span', { text: `${gaps.get()[key]}` });
+      const input = h('input', { class: 'debug-range', attrs: { type: 'range', min: '0', max: String(max), step: String(STEP_MS), 'data-testid': testid } }) as HTMLInputElement;
+      input.value = String(gaps.get()[key]);
+      input.addEventListener('input', () => {
+        const next = gaps.set({ [key]: Number(input.value) });
+        input.value = String(next[key]);
+        value.textContent = String(next[key]);
+      });
+      controls.append(h('label', { class: 'debug-gap' }, h('div', {}, `${label} `, value), input));
+    };
+    slider('문장 사이 쉼(ms)', 'sentenceGapMs', SENTENCE_GAP_MAX, 'gap-sentence');
+    slider('숫자 사이 쉼(ms)', 'wordGapMs', WORD_GAP_MAX, 'gap-word');
+    if (deps.preview !== undefined) {
+      const preview = deps.preview;
+      previewButton = h('button', { class: 'debug-button', text: '들어 보기', attrs: { type: 'button', 'data-testid': 'gap-preview' } });
+      previewButton.addEventListener('click', () => preview.play());
+      controls.append(previewButton);
+    }
+  }
   const benchButton = h('button', { class: 'debug-button', text: '50블록 장면', attrs: { type: 'button', 'data-testid': 'bench-start' } });
   benchButton.addEventListener('click', () => {
     if (stopBench !== null || host === null) return;
@@ -107,6 +139,7 @@ export function createDebug(deps: DebugDeps): Debug {
   function paint(): void {
     if (overlay === null) return;
     const stats = hooks.voice();
+    if (previewButton !== null) previewButton.hidden = !(deps.preview?.available() ?? false);
     const lines = [
       `fps ${fpsText}`,
       `조각 ${hooks.pieceCount()}`,
@@ -115,9 +148,9 @@ export function createDebug(deps: DebugDeps): Debug {
       `음성 캐시 ${stats.cacheStatus ?? '-'}`,
       `버전 ${version}`,
       `첫 화면 ${msToMenu === null ? '-' : `${msToMenu}ms`}`,
-      ...log.list().map((e) => `${e.type} ${e.stepId}`),
     ];
-    overlay.replaceChildren(h('div', { class: 'debug-title', text: '확인용' }), ...lines.map((t) => h('div', { text: t })), benchButton);
+    head.replaceChildren(h('div', { class: 'debug-title', text: '확인용' }), ...lines.map((t) => h('div', { text: t })), benchButton);
+    events.replaceChildren(...log.list().map((e) => h('div', { text: `${e.type} ${e.stepId}` })));
   }
 
   function startLoop(): void {
@@ -146,6 +179,7 @@ export function createDebug(deps: DebugDeps): Debug {
       win.__mb = hooks;
       if (overlay === null && host !== null) {
         overlay = h('div', { class: 'debug-overlay', attrs: { 'data-testid': 'debug' } });
+        overlay.append(head, controls, events);
         host.append(overlay);
         void deps.loadVersion().then((v) => {
           version = v;

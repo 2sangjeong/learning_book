@@ -25,7 +25,7 @@ function setup(problem: Problem) {
     activity,
     generator: { next: () => problem },
     view,
-    speaker: { available: true, say: () => Promise.resolve(), count: () => async () => {}, prefetch: () => {}, cancel: () => {}, unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null },
+    speaker: { available: true, say: () => Promise.resolve(), count: () => async () => {}, prefetch: () => {}, cancel: () => {}, unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null, setGaps: () => undefined, hasClips: () => false },
     outbox: { push: (ev: Event) => { sent.push(ev); }, flush: async () => {} },
     api: { progress: async () => ({}) },
     profileId: 'kid',

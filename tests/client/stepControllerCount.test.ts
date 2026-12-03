@@ -46,7 +46,7 @@ function setup(problem: Problem, holdSpeech: boolean) {
       cancel,
       unlock: () => {},
       lastLatencyMs: () => null,
-      lastCacheStatus: () => null,
+      lastCacheStatus: () => null, setGaps: () => undefined, hasClips: () => false,
     },
     outbox: { push: (ev: Event) => { sent.push(ev); }, flush: async () => {} },
     api: { progress: async () => ({}) },
