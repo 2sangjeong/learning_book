@@ -117,9 +117,9 @@ export interface SpeakerOptions {
   /** 팩 id를 고른 경우의 클립 재생기. 없으면(설치되지 않은 팩) 기기 음성으로 동작한다. */
   clips?: ClipPlayer | null;
   highlightMs?: number;
-  /** 같이 세기 낱말 사이 쉼(기본 300ms) */
+  /** 같이 세기 낱말 사이 쉼(기본 550ms) */
   wordGapMs?: number;
-  /** 팩 모드에서 앞 클립이 끝난 뒤 다음 클립이 시작하기까지의 최소 쉼(기본 400ms). 앞 클립이 끝난 지 이미 지났으면 기다리지 않는다. */
+  /** 팩 모드에서 앞 클립이 끝난 뒤 다음 클립이 시작하기까지의 최소 쉼(기본 600ms). 앞 클립이 끝난 지 이미 지났으면 기다리지 않는다. */
   sentenceGapMs?: number;
   loadTimeoutMs?: number;
   now?: () => number;
@@ -141,8 +141,8 @@ function arrivesWithin(p: Promise<void>, ms: number): Promise<boolean> {
 export function createSpeaker(opts: SpeakerOptions): Speaker {
   const { device } = opts;
   const highlightMs = opts.highlightMs ?? HIGHLIGHT_MS;
-  let wordGapMs = Math.max(0, opts.wordGapMs ?? 300);
-  let sentenceGapMs = Math.max(0, opts.sentenceGapMs ?? 400);
+  let wordGapMs = Math.max(0, opts.wordGapMs ?? 550);
+  let sentenceGapMs = Math.max(0, opts.sentenceGapMs ?? 600);
   const loadTimeoutMs = opts.loadTimeoutMs ?? 1500;
   const now = opts.now ?? ((): number => performance.now());
   const mode: 'off' | 'device' | 'pack' = opts.choice === 'off' ? 'off' : opts.choice !== 'device' && opts.clips ? 'pack' : 'device';

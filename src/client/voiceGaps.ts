@@ -9,7 +9,7 @@ export interface Gaps {
   wordGapMs: number;
 }
 
-export const DEFAULT_GAPS: Gaps = { sentenceGapMs: 400, wordGapMs: 300 };
+export const DEFAULT_GAPS: Gaps = { sentenceGapMs: 600, wordGapMs: 550 };
 
 const snap = (v: unknown, max: number, fallback: number): number => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;

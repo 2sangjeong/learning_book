@@ -464,3 +464,18 @@ test('speaker 팩: hasClips는 모든 문장이 팩에 있을 때만 true', () =
   expect(sp.hasClips(['가', '나'])).toBe(true);
   expect(sp.hasClips(['가', '없음'])).toBe(false);
 });
+
+test('speaker 팩: 옵션이 없으면 기본 쉼은 문장 600ms, 낱말 550ms', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['가', '나', '하나', '둘']);
+  const sp = createSpeaker({ choice: 'mom', device, clips });
+  await sp.say(line('가'));
+  const at = Date.now();
+  await sp.say(line('나'));
+  expect(Date.now() - at).toBeGreaterThanOrEqual(550);
+  const beat = sp.count(['하나', '둘']);
+  await beat(0);
+  const w = Date.now();
+  await beat(1);
+  expect(Date.now() - w).toBeGreaterThanOrEqual(520); // 앞 낱말 뒤 wordGapMs(550)
+});

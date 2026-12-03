@@ -76,6 +76,7 @@ export function createDebug(deps: DebugDeps): Debug {
   let benchResult: BenchResult | null = null;
   let stopBench: (() => void) | null = null;
   // 쉼 조절 칸은 한 번만 만든다(1초마다 다시 그리는 칸 안에 두면 끄는 도중 끊긴다).
+  const title = h('div', { class: 'debug-title', text: '확인용' });
   const head = h('div', {});
   const events = h('div', {});
   const controls = h('div', { class: 'debug-controls', attrs: { 'data-testid': 'gap-controls' } });
@@ -139,6 +140,7 @@ export function createDebug(deps: DebugDeps): Debug {
   function paint(): void {
     if (overlay === null) return;
     const stats = hooks.voice();
+    controls.hidden = hooks.route().name === 'step'; // 활동 화면에서는 끌기를 가리지 않게 접는다(쉼 조절은 지도에서)
     if (previewButton !== null) previewButton.hidden = !(deps.preview?.available() ?? false);
     const lines = [
       `fps ${fpsText}`,
@@ -149,7 +151,7 @@ export function createDebug(deps: DebugDeps): Debug {
       `버전 ${version}`,
       `첫 화면 ${msToMenu === null ? '-' : `${msToMenu}ms`}`,
     ];
-    head.replaceChildren(h('div', { class: 'debug-title', text: '확인용' }), ...lines.map((t) => h('div', { text: t })), benchButton);
+    head.replaceChildren(...lines.map((t) => h('div', { text: t })), benchButton);
     events.replaceChildren(...log.list().map((e) => h('div', { text: `${e.type} ${e.stepId}` })));
   }
 
@@ -179,7 +181,7 @@ export function createDebug(deps: DebugDeps): Debug {
       win.__mb = hooks;
       if (overlay === null && host !== null) {
         overlay = h('div', { class: 'debug-overlay', attrs: { 'data-testid': 'debug' } });
-        overlay.append(head, controls, events);
+        overlay.append(title, controls, head, events); // 쉼 조절 칸을 위에 둔다(가로 화면에서도 잘리지 않게)
         host.append(overlay);
         void deps.loadVersion().then((v) => {
           version = v;

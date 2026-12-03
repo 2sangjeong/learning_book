@@ -170,8 +170,8 @@ test('확인용 화면에 쉼 조절 두 칸과 들어 보기 버튼, 값이 새
   const word = page.locator('[data-testid="gap-word"]');
   await expect(sentence).toBeVisible();
   await expect(word).toBeVisible();
-  await expect(sentence).toHaveValue('400'); // 기본값
-  await expect(word).toHaveValue('300');
+  await expect(sentence).toHaveValue('600'); // 기본값
+  await expect(word).toHaveValue('550');
   await expect(sentence).toHaveAttribute('max', '1500');
   await expect(word).toHaveAttribute('max', '1000');
   await expect(page.locator('[data-testid="gap-preview"]')).toBeHidden(); // 팩을 고르지 않았다
@@ -206,3 +206,31 @@ test('확인용 화면에 쉼 조절 두 칸과 들어 보기 버튼, 값이 새
   await expect(page.locator('[data-testid="gap-sentence"]')).toHaveValue('800');
   await expect(page.locator('[data-testid="gap-word"]')).toHaveValue('150');
 });
+
+for (const vp of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+  test(`확인용 화면 쉼 조절 칸이 폰 화면 ${vp.width}x${vp.height}에서 잘리지 않고 손가락으로 잡을 만하다`, async ({ page, app, childId }) => {
+    await page.addInitScript(() => localStorage.setItem('debug', '1'));
+    await openMap(page, app, childId);
+    await page.setViewportSize(vp);
+    await page.locator('[data-testid="voice-button"]').click();
+    await page.locator(`[data-voice="${pack.id}"]`).click();
+    await expect(page.locator('[data-testid="gap-preview"]')).toBeVisible({ timeout: 10_000 });
+    for (const id of ['gap-sentence', 'gap-word', 'gap-preview']) {
+      const el = page.locator(`[data-testid="${id}"]`);
+      await expect(el).toBeVisible();
+      const box = (await el.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+      if (id !== 'gap-preview') expect(box.height).toBeGreaterThanOrEqual(32);
+    }
+    // 상자 밖으로 잘려 보이지 않는다: 조절 칸이 상자 안쪽에 온전히 들어 있다
+    const overlay = (await page.locator('[data-testid="debug"]').boundingBox())!;
+    const last = (await page.locator('[data-testid="gap-preview"]').boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(overlay.y + overlay.height);
+    expect(overlay.width).toBeLessThanOrEqual(300);
+    await page.locator('[data-testid="gap-word"]').fill('700'); // 실제로 조작된다
+    await expect(page.locator('[data-testid="gap-controls"]')).toContainText('700');
+  });
+}
