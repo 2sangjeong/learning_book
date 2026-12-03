@@ -22,11 +22,13 @@ export interface VoiceHub {
   clipsFor(choice: string): ClipPlayer | null;
   /** 설정 값이 설치된 팩이면 색인을 받아 클립 재생기를 만들고 COUNT_WORDS를 미리 받는다. 실패는 삼키고 기기 음성으로 간다. */
   ensure(voice: string): Promise<void>;
+  /** ensure를 기다리되 ms가 지나면 먼저 돌아온다(색인은 계속 받는다). 그동안은 기기 음성이고, 색인이 오면 이후 화면부터 팩이다. */
+  ensureWithin(voice: string, ms: number): Promise<void>;
   /** 사용자 제스처 안에서 동기로 부른다: 앱 오디오를 연다. */
   unlock(): void;
 }
 
-export function createVoiceHub(deps: { api: Pick<Api, 'voices' | 'voiceIndex'>; audio?: AudioContextLike }): VoiceHub {
+export function createVoiceHub(deps: { api: Pick<Api, 'voices' | 'voiceIndex'>; audio?: AudioContextLike; fetch?: typeof fetch }): VoiceHub {
   const audio = deps.audio ?? createSharedAudio();
   const unlocker = createClipPlayer({ packId: '-', index: {}, audio });
   let packs: VoicePackInfo[] = [];
@@ -63,7 +65,7 @@ export function createVoiceHub(deps: { api: Pick<Api, 'voices' | 'voiceIndex'>; 
       const p = deps.api
         .voiceIndex(voice)
         .then((r) => {
-          const player = createClipPlayer({ packId: voice, index: r.clips, audio });
+          const player = createClipPlayer({ packId: voice, index: r.clips, audio, ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }) });
           players.set(voice, player);
           player.prefetch([...COUNT_WORDS]);
         })
@@ -71,6 +73,15 @@ export function createVoiceHub(deps: { api: Pick<Api, 'voices' | 'voiceIndex'>; 
         .finally(() => loading.delete(voice));
       loading.set(voice, p);
       return p;
+    },
+    ensureWithin(voice, ms): Promise<void> {
+      return new Promise<void>((resolve) => {
+        const watchdog = setTimeout(resolve, ms);
+        void hub.ensure(voice).then(() => {
+          clearTimeout(watchdog);
+          resolve();
+        });
+      });
     },
     unlock: () => unlocker.unlock(),
   };

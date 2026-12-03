@@ -5,6 +5,7 @@ import { createAuthGate } from './authGate.js';
 import { createDebug } from './debug.js';
 import { detectDevice } from './device.js';
 import { button, clear, h } from './dom.js';
+import { installFirstTouchUnlock } from './firstTouch.js';
 import { installGestureGuards } from './gestures.js';
 import { createOutbox } from './outbox.js';
 import { formatRoute, parseRoute, type Route } from './router.js';
@@ -194,6 +195,13 @@ function unlockVoice(voice: string): void {
   voices.unlock();
   if (voice !== 'off') deviceVoice.unlock();
 }
+const ENSURE_MS = 1500;
+// 새로고침·탭 복원 뒤에는 아이 고르기 터치가 없으므로, 첫 터치 안에서 지금 화면의 아이 설정에 맞게 오디오를 연다.
+installFirstTouchUnlock(document, () => {
+  const route = parseRoute(location.hash);
+  const id = route.name === 'map' || route.name === 'step' ? route.profileId : undefined;
+  unlockVoice(profiles.find((p) => p.id === id)?.settings.voice ?? 'device');
+});
 
 function menuShown(): void {
   if (menuReported) return;
@@ -275,7 +283,7 @@ async function render(): Promise<void> {
   if (route.name === 'map' || route.name === 'step') {
     // 부모 목소리 팩이면 색인을 먼저 받아 둔다(못 받으면 기기 음성). 단계 화면은 말하기 도구를 한 번만 잡는다.
     const voice = profiles.find((p) => p.id === route.profileId)?.settings.voice;
-    if (voice !== undefined) await voices.ensure(voice);
+    if (voice !== undefined) await voices.ensureWithin(voice, ENSURE_MS); // 색인이 늦으면 기기 음성으로 먼저 열고, 도착하면 다음 화면부터 팩
     if (gen !== renderGen) return;
   }
   scoped = route.name === 'parent' || route.name === 'settings' || route.name === 'setup';

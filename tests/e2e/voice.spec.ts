@@ -140,3 +140,25 @@ test('확인용 화면에 마지막 지연 ms와 cf-cache-status 칸이 보인�
   const hook = await page.evaluate(() => (window as unknown as { __mb: { voice(): { latencyMs: number | null; cacheStatus: string | null } } }).__mb.voice());
   expect(hook).toEqual({ latencyMs: null, cacheStatus: null });
 });
+
+test('새로고침·복원처럼 #/map을 바로 열어도 첫 터치 안에서 오디오가 열린다(아이 고르기 터치 없음)', async ({ page, app, childId }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __resumes: number; __silentSpeaks: number };
+    w.__resumes = 0;
+    const orig = AudioContext.prototype.resume;
+    AudioContext.prototype.resume = function (): Promise<void> {
+      w.__resumes += 1;
+      return orig.call(this);
+    };
+  });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`${app.origin}/#/map/${childId}`);
+  await expect(page.locator('[data-testid="voice-button"]')).toBeVisible();
+  const resumes = (): Promise<number> => page.evaluate(() => (window as unknown as { __resumes: number }).__resumes);
+  expect(await resumes()).toBe(0); // 터치 전에는 열지 않는다
+  await page.locator('.who').click(); // 아무 곳이나 첫 터치
+  expect(await resumes()).toBeGreaterThan(0);
+  const after = await resumes();
+  await page.locator('.who').click();
+  expect(await resumes()).toBe(after); // 한 번만
+});

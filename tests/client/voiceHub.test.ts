@@ -64,3 +64,28 @@ test('voiceHub: unlock은 앱 오디오를 resume한다(제스처 안에서 동�
   hub.unlock();
   expect(audio.resume).toHaveBeenCalled();
 });
+
+test('voiceHub: 팩 색인을 받으면 COUNT_WORDS 30개 클립을 미리 받는다(fetch가 낱말 30개를 본다)', async () => {
+  const clips = Object.fromEntries(COUNT_WORDS.map((w, i) => [w, i.toString(16).padStart(16, '0') + '.m4a']));
+  const urls: string[] = [];
+  const fetchFn = vi.fn(async (u: string) => { urls.push(u); return new Response(new Uint8Array([1])); });
+  const api = { voices: async () => [{ id: 'mom', label: '엄마', clipCount: 30 }], voiceIndex: async () => ({ id: 'mom', clips }) };
+  const hub = createVoiceHub({ api: api as never, audio, fetch: fetchFn as unknown as typeof fetch });
+  await hub.refresh();
+  await hub.ensure('mom');
+  await vi.waitFor(() => expect(urls).toHaveLength(30));
+  expect(new Set(urls).size).toBe(30);
+  expect(urls.every((u) => u.startsWith('/api/voices/mom/clips/'))).toBe(true);
+});
+
+test('voiceHub: ensureWithin은 색인이 늦으면 ms 뒤에 먼저 돌아오고(기기 음성), 색인은 계속 받아 두었다가 이후 effective가 팩이 된다', async () => {
+  let release: (v: unknown) => void = () => {};
+  const { hub } = setup({ index: () => new Promise((r) => { release = r; }) });
+  await hub.refresh();
+  const t0 = Date.now();
+  await hub.ensureWithin('mom', 30);
+  expect(Date.now() - t0).toBeLessThan(500);
+  expect(hub.effective('mom')).toBe('device');
+  release({ id: 'mom', clips: { 하나: 'aaaaaaaaaaaaaaaa.m4a' } });
+  await vi.waitFor(() => expect(hub.effective('mom')).toBe('mom'));
+});
