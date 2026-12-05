@@ -163,6 +163,53 @@ test('새로고침·복원처럼 #/map을 바로 열어도 첫 터치 안에서 
   expect(await resumes()).toBe(after); // 한 번만
 });
 
+test('잠자기에서 깨어난 뒤 첫 터치에서 AudioContext를 새로 만들고, 다음 말풍선의 클립 소리가 다시 난다', async ({ page, app, childId }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('debug', '1');
+    const w = window as unknown as { __ctxCount: number; __clipStarts: number };
+    w.__ctxCount = 0;
+    w.__clipStarts = 0;
+    const Orig = window.AudioContext;
+    window.AudioContext = class extends Orig {
+      constructor(...a: ConstructorParameters<typeof Orig>) {
+        super(...a);
+        w.__ctxCount += 1;
+      }
+    };
+    const orig = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...a: Parameters<typeof orig>): void {
+      if (this.buffer !== null && this.buffer.duration > 0.1) w.__clipStarts += 1;
+      return orig.apply(this, a);
+    };
+  });
+  const read = (k: '__ctxCount' | '__clipStarts'): Promise<number> => page.evaluate((key) => (window as unknown as Record<string, number>)[key] as number, k);
+  await openMap(page, app, childId);
+  await page.locator('[data-testid="voice-button"]').click();
+  await page.locator(`[data-voice="${pack.id}"]`).click();
+  await expect(page.locator('[data-testid="voice-button"]')).toHaveText(`🔊 ${pack.label}`);
+  await page.locator('[data-testid="resume"]').click();
+  await expect(page.locator('[data-testid="stage-canvas"]')).toBeVisible();
+  await expect.poll(() => read('__clipStarts'), { timeout: 10_000 }).toBeGreaterThan(0); // 소리 경로가 시작됐다
+  await expect(page.locator('[data-testid="debug"]')).toContainText(/음성 지연 \d+ms/, { timeout: 10_000 });
+  const ctxBefore = await read('__ctxCount');
+  expect(ctxBefore).toBeGreaterThan(0);
+  // 잠자기: 숨김 → 보임 이벤트를 흉내 낸다
+  await page.evaluate(() => {
+    for (const state of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+  });
+  expect(await read('__ctxCount')).toBe(ctxBefore); // 터치 전에는 새로 만들지 않는다
+  await page.locator('[data-testid="bubble"]').click(); // 깨어난 뒤 첫 터치
+  await expect.poll(() => read('__ctxCount')).toBe(ctxBefore + 1);
+  const startsAfterTap = await read('__clipStarts');
+  await page.locator('[data-testid="skip"]').click(); // 다음 말풍선(새 문제의 소개)
+  await expect.poll(() => read('__clipStarts'), { timeout: 10_000 }).toBeGreaterThan(startsAfterTap);
+  expect(await read('__ctxCount')).toBe(ctxBefore + 1); // 한 번만 새로 만든다
+  await expect(page.locator('[data-testid="debug"]')).toContainText(/음성 지연 \d+ms/);
+});
+
 test('확인용 화면에 쉼 조절 두 칸과 들어 보기 버튼, 값이 새로고침 뒤에도 유지', async ({ page, app, childId }, info) => {
   await page.addInitScript(() => localStorage.setItem('debug', '1'));
   await openMap(page, app, childId);

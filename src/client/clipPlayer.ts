@@ -9,6 +9,8 @@ export interface AudioContextLike {
   decodeAudioData(data: ArrayBuffer): Promise<AudioBuffer>;
   createBufferSource(): AudioBufferSourceNode;
   createBuffer(channels: number, length: number, sampleRate: number): AudioBuffer;
+  /** 지금 컨텍스트를 닫고 버린다(오류 무시). 다음 사용 때 새로 만든다. 디코딩한 AudioBuffer는 새 컨텍스트에서도 쓸 수 있다. */
+  reset?(): void;
 }
 
 export interface ClipPlayer {
@@ -43,7 +45,7 @@ export interface ClipPlayerOptions {
   resumeDeadlineMs?: number;
 }
 
-/** 필요할 때 처음 만드는 AudioContext 하나. 앱 전체가 나눠 쓴다(iOS는 제스처 안에서 resume한 것만 소리를 낸다). */
+/** 필요할 때 처음 만드는 AudioContext 하나. 앱 전체가 나눠 쓴다(iOS는 제스처 안에서 resume한 것만 소리를 낸다). reset()으로 버리고 새로 만들 수 있다. */
 export function createSharedAudio(): AudioContextLike {
   let ctx: AudioContext | null = null;
   const get = (): AudioContext => {
@@ -66,6 +68,16 @@ export function createSharedAudio(): AudioContextLike {
     decodeAudioData: (d) => get().decodeAudioData(d),
     createBufferSource: () => get().createBufferSource(),
     createBuffer: (c, l, r) => get().createBuffer(c, l, r),
+    reset(): void {
+      const old = ctx;
+      ctx = null;
+      if (old === null) return;
+      try {
+        void old.close().catch(() => undefined);
+      } catch {
+        // 이미 닫혔다
+      }
+    },
   };
 }
 

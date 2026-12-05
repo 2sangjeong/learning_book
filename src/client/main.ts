@@ -5,6 +5,7 @@ import { createAuthGate } from './authGate.js';
 import { createDebug } from './debug.js';
 import { detectDevice } from './device.js';
 import { button, clear, h } from './dom.js';
+import { createAudioRecovery } from './audioRecovery.js';
 import { installFirstTouchUnlock } from './firstTouch.js';
 import { installGestureGuards } from './gestures.js';
 import { createOutbox } from './outbox.js';
@@ -227,11 +228,18 @@ function unlockVoice(voice: string): void {
 }
 const ENSURE_MS = 1500;
 // 새로고침·탭 복원 뒤에는 아이 고르기 터치가 없으므로, 첫 터치 안에서 지금 화면의 아이 설정에 맞게 오디오를 연다.
-installFirstTouchUnlock(document, () => {
-  const route = parseRoute(location.hash);
-  const id = route.name === 'map' || route.name === 'step' ? route.profileId : undefined;
-  unlockVoice(profiles.find((p) => p.id === id)?.settings.voice ?? 'device');
-}, () => sharedAudio.state === 'running');
+// 잠자기에서 깨어난 뒤에는 첫 터치 안에서 앱 오디오를 새로 만들고 기기 음성 큐를 비운 뒤 연다(T24 후속 b).
+const recovery = createAudioRecovery({
+  audio: sharedAudio,
+  device: deviceVoice,
+  unlock: () => {
+    const route = parseRoute(location.hash);
+    const id = route.name === 'map' || route.name === 'step' ? route.profileId : undefined;
+    unlockVoice(profiles.find((p) => p.id === id)?.settings.voice ?? 'device');
+  },
+  currentSpeaker: () => lastSpeaker,
+});
+installFirstTouchUnlock(document, recovery.unlock, { win: window, onWake: recovery.onWake });
 
 function menuShown(): void {
   if (menuReported) return;

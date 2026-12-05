@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { createClipPlayer, type AudioContextLike } from '../../src/client/clipPlayer.js';
+import { createClipPlayer, createSharedAudio, type AudioContextLike } from '../../src/client/clipPlayer.js';
 
 interface FakeSource { buffer: unknown; onended: (() => void) | null; connect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }
 function fakeAudio(opts: { decodeFails?: boolean; hold?: boolean; state?: string; duration?: number } = {}) {
@@ -176,4 +176,70 @@ test('clipPlayer: WebKit의 interrupted 상태도 suspended처럼 풀어 보고,
   const q = createClipPlayer({ packId: 'mom', index: INDEX, fetch: fakeFetch().fetch, audio: stuck.ctx, resumeDeadlineMs: 10 });
   await expect(q.play('하나')).rejects.toThrow();
   expect(stuck.sources).toHaveLength(0);
+});
+
+function stubAudioContext(closeImpl?: () => Promise<void>) {
+  const made: Array<{ state: string; close: ReturnType<typeof vi.fn>; resume: ReturnType<typeof vi.fn> }> = [];
+  class FakeCtx {
+    state = 'running';
+    destination = {};
+    close = vi.fn(closeImpl ?? (async () => {}));
+    resume = vi.fn(async () => {});
+    constructor() { made.push(this); }
+  }
+  vi.stubGlobal('window', { AudioContext: FakeCtx });
+  return made;
+}
+
+test('createSharedAudio: reset은 지금 컨텍스트를 close하고 버리며 다음 사용에서 새로 만든다', async () => {
+  const made = stubAudioContext();
+  try {
+    const a = createSharedAudio();
+    expect(made).toHaveLength(0); // 쓰기 전에는 만들지 않는다
+    await a.resume();
+    expect(made).toHaveLength(1);
+    a.reset?.();
+    expect(made[0]!.close).toHaveBeenCalledTimes(1);
+    expect(a.state).toBe('suspended'); // 새로 만들기 전
+    await a.resume();
+    expect(made).toHaveLength(2);
+    expect(made[1]!.resume).toHaveBeenCalledTimes(1);
+    expect(made[0]!.close).toHaveBeenCalledTimes(1);
+    a.reset?.();
+    a.reset?.(); // 만들어 둔 것이 없으면 아무것도 하지 않는다
+    expect(made[1]!.close).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('createSharedAudio: close가 던지거나 reject해도 reset은 터지지 않는다', async () => {
+  const made = stubAudioContext(async () => { throw new Error('closed'); });
+  try {
+    const a = createSharedAudio();
+    await a.resume();
+    expect(() => a.reset?.()).not.toThrow();
+    made[0]!.close.mockImplementation(() => { throw new Error('sync'); });
+    await a.resume();
+    expect(() => a.reset?.()).not.toThrow();
+    await Promise.resolve();
+    expect(made).toHaveLength(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('clipPlayer: 오디오를 reset한 뒤 같은 키 play는 fetch·디코딩을 다시 하지 않고 디코딩해 둔 버퍼를 쓴다', async () => {
+  const a = fakeAudio();
+  const reset = vi.fn();
+  (a.ctx as { reset?: () => void }).reset = reset;
+  const f = fakeFetch();
+  const p = createClipPlayer({ packId: 'mom', index: INDEX, fetch: f.fetch, audio: a.ctx });
+  await p.play('하나');
+  (a.ctx as { reset?: () => void }).reset?.();
+  await p.play('하나');
+  expect(f.calls).toHaveLength(1);
+  expect(a.raw.decodeAudioData).toHaveBeenCalledTimes(1);
+  expect(a.sources).toHaveLength(2);
+  expect(a.sources[1]!.buffer).toBe(a.sources[0]!.buffer);
 });
