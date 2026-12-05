@@ -1,0 +1,116 @@
+import { ContentError } from '../../content/errors.js';
+import type { StepDef } from '../../content/types.js';
+import { makeChoices } from '../choices.js';
+import { problemKey, type Problem } from '../problem.js';
+import type { Rng } from '../rng.js';
+import { enumerateSpace, type ProblemSeed } from './space.js';
+import type {
+  AddGen,
+  BundleGen,
+  CountGen,
+  EquationGen,
+  FillGen,
+  PlaceValueGen,
+} from './types.js';
+
+export { enumerateSpace, type ProblemSeed } from './space.js';
+export { makeChoices } from '../choices.js';
+export type * from './types.js';
+
+export interface Generator {
+  next(): Problem;
+}
+
+const FULL: [number, number] = [0, 30];
+const TENS: [number, number] = [0, 3];
+const ONES: [number, number] = [0, 9];
+
+function eqChoices(a: number, b: number, count: number, rng: Rng): Array<{ a: number; b: number }> {
+  const wrong = [
+    { a: a - 1, b },
+    { a: a + 1, b },
+    { a, b: b - 1 },
+    { a, b: b + 1 },
+  ].filter((e) => e.a >= 0 && e.b >= 0 && e.a + e.b >= FULL[0] && e.a + e.b <= FULL[1]);
+  if (wrong.length < count - 1) {
+    throw new ContentError('eqChoices', `${a}+${b}의 식 오답 ${count - 1}개를 만들 수 없음`);
+  }
+  return rng.shuffle([{ a, b }, ...rng.shuffle(wrong).slice(0, count - 1)]);
+}
+
+export function buildProblem(step: StepDef, seed: ProblemSeed, rng: Rng): Problem {
+  const g = step.generator;
+  switch (seed.kind) {
+    case 'count':
+      return { ...seed, choices: makeChoices(seed.n, (g as CountGen).choices, FULL, rng) };
+    case 'compare':
+    case 'build':
+      return seed;
+    case 'fill':
+      return { ...seed, choices: makeChoices(seed.answer, (g as FillGen).choices, FULL, rng) };
+    case 'bundle': {
+      const pc = (g as BundleGen).placeChoices;
+      return {
+        ...seed,
+        tensChoices: makeChoices(seed.tens, pc.tens, TENS, rng),
+        onesChoices: makeChoices(seed.ones, pc.ones, ONES, rng),
+      };
+    }
+    case 'picture':
+      return { ...seed, choices: makeChoices(seed.n, (g as PlaceValueGen).choices, FULL, rng) };
+    case 'add': {
+      const c = g as AddGen;
+      const p: Problem = { ...seed, choices: makeChoices(seed.sum, c.choices, FULL, rng) };
+      if (c.placeChoices !== undefined) {
+        p.tensChoices = makeChoices(Math.floor(seed.sum / 10), c.placeChoices.tens, TENS, rng);
+        p.onesChoices = makeChoices(seed.sum % 10, c.placeChoices.ones, ONES, rng);
+      }
+      return p;
+    }
+    case 'equation': {
+      const c = g as EquationGen;
+      return {
+        ...seed,
+        eqChoices: eqChoices(seed.a, seed.b, c.eqChoices.count, rng),
+        choices: makeChoices(seed.sum, c.choices, FULL, rng),
+      };
+    }
+  }
+}
+
+/** 비율로 kind를 정하는 활동: [비율 필드가 가리키는 kind, 나머지 kind, 비율] */
+function kindRate(step: StepDef): { rare: Problem['kind']; common: Problem['kind']; rate: number } | undefined {
+  if (step.activity === 'count-objects') {
+    const c = step.generator as CountGen;
+    return { rare: 'compare', common: 'count', rate: c.compareRate ?? 0 };
+  }
+  if (step.activity === 'place-value-build') {
+    return { rare: 'picture', common: 'build', rate: (step.generator as PlaceValueGen).pictureRate };
+  }
+  return undefined;
+}
+
+export function createGenerator(step: StepDef, rng: Rng): Generator {
+  const space = enumerateSpace(step.activity, step.generator);
+  if (space.length === 0) throw new ContentError(`${step.id}.generator`, '문제 공간이 비어 있음');
+  const window = Math.min((step.generator as { noRepeatLast: number }).noRepeatLast, space.length - 1);
+  const rate = kindRate(step);
+  const keys = new Map<ProblemSeed, string>(space.map((s) => [s, problemKey(s)]));
+  const recent: string[] = [];
+
+  return {
+    next(): Problem {
+      const free = space.filter((s) => !recent.includes(keys.get(s) as string));
+      let pool = free;
+      if (rate !== undefined) {
+        const want = rng.next() < rate.rate ? rate.rare : rate.common;
+        const ofKind = free.filter((s) => s.kind === want);
+        if (ofKind.length > 0) pool = ofKind;
+      }
+      const seed = rng.pick(pool);
+      recent.push(keys.get(seed) as string);
+      while (recent.length > window) recent.shift();
+      return buildProblem(step, seed, rng);
+    },
+  };
+}

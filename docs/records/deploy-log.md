@@ -1,0 +1,24 @@
+| 시각 | 대상 | 동작 | sha | 결과 |
+|---|---|---|---|---|
+| 2026-12-02 12:08 | staging | deploy | 879551e | ok |
+| 2026-12-02 12:08 | staging | deploy | f4b1cf2 | ok |
+| 2026-12-02 12:09 | staging | rollback | 879551e | ok |
+| 2026-12-02 12:13 | staging | deploy | e666711 | ok |
+| 2026-12-02 12:15 | staging | deploy | 7a2f106 | 실패→복귀 |
+| 2026-12-02 12:16 | staging | deploy | e666711 | ok |
+| 2026-12-02 12:23 | staging | deploy | d982dc4 | ok |
+| 2026-12-02 12:28 | staging | deploy | f297579 | ok |
+| 2026-12-02 12:30 | staging | deploy | 845ffe3 | ok |
+| 2026-12-02 16:01 | staging | deploy | 5a1aaad | ok(slice) |
+| 2026-12-02 16:23 | staging | deploy | 324a296 | ok(slice) |
+| 2026-12-02 19:42 | staging | deploy | 2d49339 | 실패→복귀 |
+| 2026-12-02 20:35 | staging | deploy | 6463c37 | ok(slice) |
+| 2026-12-03 12:13 | staging | deploy | 9165ce7 | ok(quick) |
+| 2026-12-03 13:05 | staging | deploy | 559cb8d | ok(quick) |
+| 2026-12-03 13:24 | staging | voice-push | 559cb8d | ok(papa) |
+| 2026-12-03 14:08 | staging | deploy | fdf2050 | ok(quick) |
+| 2026-12-03 16:07 | staging | deploy | 337a1a7 | ok(quick) |
+| 2026-12-03 20:14 | staging | voice-push | 337a1a7 | ok(papa) |
+| 2026-12-04 17:00 | staging | voice-push | 337a1a7 | ok(papa) |
+| 2026-12-05 09:18 | staging | deploy | d227f7a | ok(quick) |
+| 2026-12-05 10:10 | staging | deploy | f90627c | ok(quick) |

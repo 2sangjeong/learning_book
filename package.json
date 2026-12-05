@@ -1,0 +1,45 @@
+{
+  "name": "math-book",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.server.json && vite build",
+    "start": "node dist/server/main.js",
+    "check:site": "node scripts/check-site-values.mjs",
+    "check:empty-tests": "node scripts/check-empty-tests.mjs",
+    "test:e2e": "playwright test",
+    "check:size": "node scripts/check-size.mjs",
+    "voice:manifest": "tsx scripts/voice-manifest.ts",
+    "voice:check": "tsx scripts/voice-check.ts",
+    "content:check": "tsx scripts/content-check.ts",
+    "verify": "npm run typecheck && npm run test:cov && npm run check:empty-tests && npm run check:site && npm run build && npm run check:size && npm run content:check"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "ajv": "^8.20.0",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.8",
+    "three": "~0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^24.19.4",
+    "@types/three": "~0.187.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "better-sqlite3": false
+  }
+}

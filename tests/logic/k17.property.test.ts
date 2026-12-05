@@ -1,0 +1,176 @@
+// K17: 앱이 말할 수 있는 문장 100%가 목소리 문장 목록에 있다.
+// 단계마다 시드 고정 무작위 진행을 실제 reducer로 돌리고, 나온 say·showEquation 문장과 countTogether 낱말을 목록과 대조한다.
+import { resolve } from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { loadContentFile } from '../../src/content/loader.js';
+import type { ContentDoc, StepDef } from '../../src/content/types.js';
+import { activities } from '../../src/logic/activities/index.js';
+import type { Action, ActivityDef, BaseState } from '../../src/logic/activities/contract.js';
+import { buildProblem, enumerateSpace } from '../../src/logic/generators/index.js';
+import { renderLine } from '../../src/logic/lines.js';
+import type { Answer, Problem } from '../../src/logic/problem.js';
+import { TAP_SUPPORTED } from '../../src/logic/problem.js';
+import { createRng, type Rng } from '../../src/logic/rng.js';
+import { MAT_CAPACITY } from '../../src/logic/activities/placeValueBuild.js';
+import { buildManifest, COUNT_WORDS, MAX_COUNT, speechKey } from '../../src/logic/voice.js';
+
+const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../content/math.json'));
+const manifestKeys = new Set(buildManifest(content).entries.map((e) => e.key));
+const countWords = new Set(COUNT_WORDS);
+
+const SESSIONS = 200;
+const MAX_ACTIONS = 80;
+
+/** 문제 종류에 맞는(맞거나 틀린) 답을 무작위로 만든다. */
+function randomAnswer(p: Problem, rng: Rng): Answer {
+  switch (p.kind) {
+    case 'compare':
+      return rng.pick(['left', 'right'] as const);
+    case 'bundle':
+      return { tens: rng.pick(p.tensChoices), ones: rng.pick(p.onesChoices) };
+    case 'add':
+      return p.tensChoices !== undefined && p.onesChoices !== undefined && rng.next() < 0.5
+        ? { tens: rng.pick(p.tensChoices), ones: rng.pick(p.onesChoices) }
+        : rng.pick(p.choices);
+    case 'equation':
+      return rng.next() < 0.5 ? rng.pick(p.eqChoices) : rng.pick(p.choices);
+    case 'build':
+      return { built: { rods: rng.int(0, 3), ones: rng.int(0, 12) } };
+    default:
+      return rng.pick(p.choices);
+  }
+}
+
+function randomAction(def: ActivityDef, state: BaseState, rng: Rng, interaction: 'drag' | 'tap'): Action {
+  const pieces = def.pieces(state);
+  const slots = def.slots(state);
+  const r = rng.next();
+  if (r < 0.15) return { t: 'effectsConsumed' };
+  if (r < 0.3) return { t: 'answer', value: randomAnswer(state.problem, rng) };
+  if (r < 0.35) return { t: 'helpDone' };
+  if (r < 0.4) return { t: 'submit' };
+  if (pieces.length === 0) return { t: 'effectsConsumed' };
+  // 만들기는 매트를 넘치게 채우는 경우도 지나가야 한다(센 수가 목표 30을 넘는 도움): 공급대 조각을 빈 칸에 자주 놓는다.
+  if (def.type === 'place-value-build' && state.phase === 'manipulate' && rng.next() < 0.6) {
+    const supply = pieces.filter((p) => !p.fixed && p.slot === null);
+    const piece = supply.length > 0 ? rng.pick(supply) : undefined;
+    const zone = piece?.kind === 'rod' ? 'rod' : 'unit';
+    const free = slots.filter((s) => s.zone === zone && !pieces.some((p) => p.slot === s.id));
+    if (piece !== undefined && free.length > 0) return { t: 'drop', pieceId: piece.id, at: { ...rng.pick(free).center } };
+  }
+  const movable = pieces.filter((p) => !p.fixed);
+  const piece = rng.pick(movable.length > 0 && rng.next() < 0.9 ? movable : pieces);
+  if (interaction === 'tap' && rng.next() < 0.7) return { t: 'tap', pieceId: piece.id };
+  if (slots.length > 0 && rng.next() < 0.8) {
+    const slot = rng.pick(slots);
+    return { t: 'drop', pieceId: piece.id, at: { x: slot.center.x + (rng.next() - 0.5) * 0.4, y: slot.center.y + (rng.next() - 0.5) * 0.4 } };
+  }
+  return { t: 'drop', pieceId: piece.id, at: { x: rng.int(-20, 40), y: rng.int(-20, 40) } };
+}
+
+function session(step: StepDef, def: ActivityDef, seed: number, onSay: (line: string, vars: Record<string, number>) => void, onWords: (w: string[]) => void): boolean {
+  const rng = createRng(seed);
+  const space = enumerateSpace(step.activity, step.generator);
+  const problem = buildProblem(step, rng.pick(space), rng);
+  const interaction = TAP_SUPPORTED.has(step.activity) && rng.next() < 0.5 ? 'tap' : 'drag';
+  const explain = step.mastery.parentConfirm && rng.next() < 0.3;
+  let state = def.init(problem, { interaction, explain });
+  const seen = new Set<unknown>();
+  const visit = (s: BaseState): void => {
+    for (const e of s.effects) {
+      if (seen.has(e)) continue;
+      seen.add(e);
+      if (e.t === 'say' || e.t === 'showEquation') onSay(e.line, e.vars);
+      else if (e.t === 'countTogether') onWords(e.spoken);
+    }
+  };
+  visit(state);
+  for (let i = 0; i < MAX_ACTIONS && state.phase !== 'done'; i++) {
+    state = def.reduce(state, randomAction(def, state, rng, interaction));
+    visit(state);
+  }
+  return state.result !== null;
+}
+
+describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
+  for (const step of content.books.flatMap((b) => b.steps)) {
+    test(`${step.id} (${step.activity}): ${SESSIONS}회`, () => {
+      const def = activities[step.activity];
+      if (def === undefined) throw new Error(step.activity);
+      const missing = new Set<string>();
+      const badWords = new Set<string>();
+      let said = 0;
+      let beyondThirty = 0; // 서른을 넘게 센 도움(넘친 매트)에 닿았는지
+      let solved = 0;
+      for (let i = 0; i < SESSIONS; i++) {
+        const ok = session(
+          step,
+          def,
+          1000 * (i + 1) + step.id.length,
+          (line, vars) => {
+            const frags = step.lines[line];
+            if (frags === undefined) return void missing.add(`(줄 없음) ${line}`);
+            const key = speechKey(renderLine(frags, vars, content.voiceIndex).speech);
+            said++;
+            if (key !== '' && !manifestKeys.has(key)) missing.add(key);
+          },
+          (words) => words.forEach((w) => {
+            if (!countWords.has(w)) badWords.add(w);
+            if (COUNT_WORDS.indexOf(w) >= 30) beyondThirty++;
+          }),
+        );
+        if (ok) solved++;
+      }
+      expect([...missing]).toEqual([]);
+      expect([...badWords]).toEqual([]);
+      expect(said).toBeGreaterThan(SESSIONS); // 정책이 실제로 말을 끌어낸다
+      expect(solved).toBeGreaterThan(0); // 정책이 풀이 끝까지 가기도 한다
+      if (step.activity === 'place-value-build') expect(beyondThirty).toBeGreaterThan(0); // 넘친 매트까지 실제로 닿는다
+    });
+  }
+});
+
+describe('K17 넘친 매트(결정적)', () => {
+  const def = activities['place-value-build'] as ActivityDef;
+  const slotZone = (id: string): string => (id.startsWith('rs') ? 'rod' : 'unit');
+
+  /** 막대 칸 rods개, 낱개 칸 ones개를 채워 "다 했어요"를 누른 상태로 만든다. */
+  function overfull(rods: number, ones: number): BaseState {
+    let s = def.init({ kind: 'build', n: 24 }, { interaction: 'drag' });
+    const put = (kind: 'rod' | 'unit', count: number): void => {
+      for (let i = 0; i < count; i++) {
+        const piece = def.pieces(s).find((p) => p.kind === kind && p.slot === null && !p.fixed) as { id: string };
+        const slot = def.slots(s).find((sl) => sl.zone === kind && !def.pieces(s).some((p) => p.slot === sl.id));
+        if (slot === undefined) throw new Error('빈 칸 없음');
+        s = def.reduce(s, { t: 'drop', pieceId: piece.id, at: { ...slot.center } });
+      }
+    };
+    put('rod', rods);
+    put('unit', ones);
+    expect(def.pieces(s).filter((p) => p.slot !== null && slotZone(p.slot) === 'unit')).toHaveLength(ones);
+    return def.reduce(s, { t: 'submit' });
+  }
+
+  test('막대 3 + 낱개 19로 가득 채우면 마흔아홉까지 세고, 모든 낱말이 COUNT_WORDS에 있다', () => {
+    const s = overfull(3, 19);
+    const ct = s.effects.find((e) => e.t === 'countTogether') as { spoken: string[] } | undefined;
+    expect(ct).toBeDefined();
+    expect(ct!.spoken).toHaveLength(22);
+    expect(ct!.spoken.at(-1)).toBe('마흔아홉');
+    for (const w of ct!.spoken) expect(countWords.has(w), w).toBe(true);
+    expect(MAX_COUNT).toBe(MAT_CAPACITY);
+  });
+
+  test('막대 3 + 낱개 5(서른다섯)처럼 서른을 넘는 매트도 낱말이 COUNT_WORDS 안에 있다', () => {
+    const s = overfull(3, 5);
+    const ct = s.effects.find((e) => e.t === 'countTogether') as { spoken: string[] };
+    expect(ct.spoken.slice(-1)).toEqual(['서른다섯']);
+    for (const w of ct.spoken) expect(countWords.has(w), w).toBe(true);
+  });
+
+  test('칸 용량을 넘는 수는 센 낱말이 없다(MAX_COUNT가 상한)', () => {
+    const s = overfull(3, 19);
+    const spoken = (s.effects.find((e) => e.t === 'countTogether') as { spoken: string[] }).spoken;
+    expect(Math.max(...spoken.map((w) => COUNT_WORDS.indexOf(w) + 1))).toBe(MAX_COUNT);
+  });
+});

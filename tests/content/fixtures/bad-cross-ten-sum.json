@@ -1,0 +1,163 @@
+{
+  "subject": "math",
+  "version": "t",
+  "voiceIndex": {},
+  "books": [
+    {
+      "id": "math.b1",
+      "title": "t",
+      "icon": "➕",
+      "available": true,
+      "steps": [
+        {
+          "id": "math.b1.s1",
+          "title": "10 넘어가기",
+          "activity": "cross-ten",
+          "mastery": {
+            "requiredCleanSolves": 3,
+            "parentConfirm": false
+          },
+          "generator": {
+            "a": [
+              11,
+              22
+            ],
+            "b": [
+              2,
+              9
+            ],
+            "sum": [
+              13,
+              30
+            ],
+            "noRepeatLast": 5,
+            "choices": {
+              "count": 3,
+              "distractors": [
+                -1,
+                1,
+                2
+              ]
+            },
+            "placeChoices": {
+              "tens": {
+                "count": 3,
+                "distractors": [
+                  -1,
+                  1,
+                  2
+                ]
+              },
+              "ones": {
+                "count": 3,
+                "distractors": [
+                  -1,
+                  1,
+                  2
+                ]
+              }
+            }
+          },
+          "lines": {
+            "intro": [
+              {
+                "text": "{a}",
+                "read": "native-counter",
+                "voice": null
+              },
+              {
+                "text": "개랑 ",
+                "voice": null
+              },
+              {
+                "text": "{b}",
+                "read": "native-counter",
+                "voice": null
+              },
+              {
+                "text": "개를 합쳐 볼까?",
+                "voice": null
+              }
+            ],
+            "askParts": [
+              {
+                "text": "막대가 몇 개, 낱개가 몇 개일까?",
+                "voice": null
+              }
+            ],
+            "explain": [
+              {
+                "text": "10칸이 차면 막대가 돼.",
+                "say": "열 칸이 차면 막대가 돼.",
+                "voice": null
+              }
+            ],
+            "equation": [
+              {
+                "text": "{a}",
+                "read": "sino",
+                "voice": null
+              },
+              {
+                "text": " + ",
+                "say": " 더하기 ",
+                "voice": null
+              },
+              {
+                "text": "{b}",
+                "read": "sino",
+                "voice": null
+              },
+              {
+                "text": " = ",
+                "say": "은/는 ",
+                "voice": null
+              },
+              {
+                "text": "{sum}",
+                "read": "sino",
+                "voice": null
+              },
+              {
+                "text": " (",
+                "say": ", ",
+                "voice": null,
+                "omitIfZero": "ones"
+              },
+              {
+                "text": "{tens}",
+                "read": "sino",
+                "voice": null,
+                "omitIfZero": "ones"
+              },
+              {
+                "text": "0 + ",
+                "say": "십 더하기 ",
+                "voice": null,
+                "omitIfZero": "ones"
+              },
+              {
+                "text": "{ones}",
+                "read": "sino",
+                "voice": null,
+                "omitIfZero": "ones"
+              },
+              {
+                "text": ")",
+                "say": "",
+                "voice": null,
+                "omitIfZero": "ones"
+              }
+            ],
+            "help": [
+              {
+                "text": "같이 세어 볼까?",
+                "voice": null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

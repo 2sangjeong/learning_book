@@ -1,0 +1,195 @@
+import { activities } from '../../logic/activities/index.js';
+import { createGenerator } from '../../logic/generators/index.js';
+import { createRng } from '../../logic/rng.js';
+import type { Answer } from '../../logic/problem.js';
+import { AuthExpiredError } from '../api.js';
+import { confirmUnderstood } from '../confirmFlow.js';
+import { isStepLocked } from '../mapModel.js';
+import { button, clear, h } from '../dom.js';
+import type { ChoiceSpec } from '../choiceSpec.js';
+import { createStepController } from '../stepController.js';
+import type { Stage } from '../view3d/contract.js';
+import { mountStage } from '../view3d/mountStage.js';
+import { createStage } from '../view3d/stage.js';
+import type { Ctx, Screen } from './context.js';
+
+function randomSeed(): number {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return a[0] as number;
+}
+
+/** 숫자 카드를 그린다. 두 줄(막대·낱개)은 한 장씩 고르고 둘 다 고르면 답이 된다. */
+function renderChoices(host: HTMLElement, spec: ChoiceSpec | null, answer: (v: Answer) => void): void {
+  clear(host);
+  if (spec === null) return;
+  const card = (label: string, onClick: () => void, extra = ''): HTMLButtonElement => button(label, onClick, `card ${extra}`.trim());
+  if (spec.kind === 'number') {
+    for (const n of spec.choices) host.append(card(String(n), () => answer(n)));
+  } else if (spec.kind === 'equations') {
+    for (const e of spec.choices) host.append(card(`${e.a} + ${e.b}`, () => answer({ a: e.a, b: e.b }), 'equation-card'));
+  } else {
+    let tens: number | null = null;
+    let ones: number | null = null;
+    const rows = [
+      { label: '막대', values: spec.tens, set: (n: number) => (tens = n) },
+      { label: '낱개', values: spec.ones, set: (n: number) => (ones = n) },
+    ];
+    for (const r of rows) {
+      const row = h('div', { class: 'card-row' }, h('span', { class: 'card-label', text: r.label }));
+      const cards = r.values.map((n) =>
+        card(String(n), () => {
+          r.set(n);
+          cards.forEach((c) => c.classList.toggle('selected', c.textContent === String(n)));
+          if (tens !== null && ones !== null) answer({ tens, ones });
+        }),
+      );
+      row.append(...cards);
+      host.append(row);
+    }
+  }
+}
+
+/** 주소로 들어온 단계가 서버 진도에서 잠겨 있으면 지도로 돌려보낸다. 연결이 끊겨 확인하지 못하면 그대로 연다. */
+export function stepScreen(ctx: Ctx, profileId: string, stepId: string, explain: boolean): Screen {
+  let inner: Screen = {};
+  let alive = true;
+  clear(ctx.root);
+  void (async () => {
+    try {
+      const progress = await ctx.api.progress(profileId);
+      if (!alive) return;
+      if (isStepLocked(progress, stepId)) {
+        ctx.go({ name: 'map', profileId });
+        return;
+      }
+    } catch (e) {
+      if (e instanceof AuthExpiredError) return ctx.gate.trip();
+    }
+    if (alive) inner = buildStep(ctx, profileId, stepId, explain);
+  })();
+  return {
+    unmount: () => {
+      alive = false;
+      inner.unmount?.();
+    },
+  };
+}
+
+function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean): Screen {
+  const profile = ctx.profiles.find((p) => p.id === profileId);
+  const step = ctx.content.books.flatMap((b) => b.steps).find((s) => s.id === stepId);
+  if (profile === undefined || step === undefined) {
+    ctx.go({ name: 'profiles' });
+    return {};
+  }
+  clear(ctx.root);
+  const toMap = (): void => ctx.go({ name: 'map', profileId });
+  const activity = activities[step.activity];
+  if (activity === undefined) {
+    ctx.root.append(
+      h('main', { class: 'screen center', attrs: { 'data-screen': 'step' } }, h('h1', { text: '곧 열려요' }), button('지도로', toMap, 'big-button')),
+    );
+    return {};
+  }
+
+  const bubble = h('div', { class: 'bubble', attrs: { role: 'status', 'aria-live': 'polite', 'data-testid': 'bubble' } });
+  const stageEl = h('div', { class: 'stage' });
+  const cards = h('div', { class: 'cards', attrs: { 'data-testid': 'cards' } });
+  const bottom = h('div', { class: 'bottom-bar' });
+  // 만들기(build)는 숫자 카드로 묻지 않고 "다 했어요"로 판정한다. 조작 중일 때만 보인다.
+  const submitButton = button('다 했어요', () => ctl.intent({ t: 'submit' }), 'big-button', { 'data-testid': 'submit' });
+  submitButton.style.display = 'none';
+  bottom.append(submitButton);
+  ctx.root.append(
+    h('main', { class: 'screen step-screen', attrs: { 'data-screen': 'step', 'data-explain': String(explain) } },
+      h('header', { class: 'top-bar' }, button('← 지도', toMap, 'back-button'), h('div', { class: 'step-title', text: step.title })),
+      bubble,
+      stageEl,
+      cards,
+      bottom,
+    ),
+  );
+
+  const view = ctx.makeView(step.activity, profile.settings.interaction);
+  // WebGL을 못 쓰는 기기에서도 화면 전체가 멈추지 않게 한다: 무대만 안내 문구로 바꾼다.
+  const canvas = h('canvas', { class: 'stage-canvas', attrs: { 'data-testid': 'stage-canvas', role: 'img', 'aria-label': '블록 놀이판' } });
+  stageEl.append(canvas);
+  const stage: Stage | null = mountStage(canvas, view, (c) => createStage(c, { continuous: () => ctx.debug.enabled() }));
+  if (stage === null) {
+    clear(stageEl);
+    stageEl.append(h('div', { class: 'stage-error', text: '이 기기에서는 블록을 그릴 수 없어요' }));
+  }
+  const speaker = ctx.speakerFor(profile);
+  const ctl = createStepController({
+    step,
+    activity,
+    generator: createGenerator(step, createRng(randomSeed())),
+    view,
+    speaker,
+    outbox: ctx.outbox,
+    api: ctx.api,
+    profileId,
+    device: ctx.device,
+    now: () => Date.now(),
+    interaction: profile.settings.interaction,
+    explain,
+    ui: {
+      setLine: (l) => {
+        bubble.textContent = l.display;
+      },
+      setChoices: (spec) => renderChoices(cards, spec, (v) => ctl.answer(v)),
+      onState: (s) => {
+        submitButton.style.display = s.problem.kind === 'build' && s.phase === 'manipulate' ? '' : 'none';
+      },
+      requestExplain: () => ctx.go({ name: 'step', profileId, stepId, explain: true }),
+      onStepDone: toMap,
+      onAuthExpired: () => ctx.gate.trip(),
+      onFatal: () => {
+        // 활동이 문제를 시작하지 못했다: 멈춘 무대 대신 안내를 보인다.
+        bubble.textContent = '앗, 문제를 준비하지 못했어요. 지도로 돌아가 볼까요?';
+        clear(cards);
+        clear(stageEl);
+        stageEl.append(h('div', { class: 'stage-error', attrs: { 'data-testid': 'step-error' }, text: '이 문제를 열 수 없어요' }));
+        submitButton.style.display = 'none';
+      },
+    },
+  });
+  ctx.debug.bindStep({ state: ctl.state, intent: ctl.intent, answer: ctl.answer, toClient: (x, y) => stage?.toClient(x, y) ?? [0, 0],
+    pieceClient: (id) => {
+      const p = view.piecePos?.(id);
+      return p === null || p === undefined || stage === null ? null : stage.toClient(p.x, p.y);
+    },
+  });
+
+  if (explain) {
+    bubble.textContent = '블록을 움직이면서 설명해 볼까?';
+    const confirmError = h('div', { class: 'form-error', attrs: { role: 'status', 'data-testid': 'confirm-error' } });
+    bottom.append(
+      confirmError,
+      button('이해했어요', () => {
+        confirmError.textContent = '';
+        void confirmUnderstood({
+          confirm: () => ctx.withParent((token) => ctx.api.confirm(token, profileId, stepId)),
+          onDone: toMap,
+          onError: (m) => {
+            confirmError.textContent = m;
+          },
+          onAuthExpired: () => ctx.gate.trip(),
+        });
+      }, 'big-button', { 'data-testid': 'understood' }),
+      button('다음에 다시', toMap, 'choice', { 'data-testid': 'later' }),
+    );
+  } else {
+    bottom.append(button('다른 문제', () => ctl.skip(), 'choice', { 'data-testid': 'skip' }));
+  }
+  ctl.start();
+
+  return {
+    unmount: () => {
+      ctx.debug.bindStep(null);
+      ctl.dispose();
+      stage?.dispose();
+    },
+  };
+}

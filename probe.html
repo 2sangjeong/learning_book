@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#F6F3EC" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="실기 프로브" />
+    <link rel="icon" href="/icons/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <title>실기 프로브</title>
+  </head>
+  <body>
+    <main id="app">
+      <div id="stage"></div>
+      <section id="panel">
+        <h1>실기 프로브</h1>
+        <p id="status">준비 중</p>
+        <p id="fps" aria-live="off">-</p>
+        <p id="fps-detail"></p>
+        <button id="start" type="button">측정 시작</button>
+        <div class="row">
+          <button id="lever-dpr" type="button" aria-pressed="false" disabled>DPR 1.5</button>
+          <button id="lever-shadow" type="button" aria-pressed="false" disabled>그림자 끔</button>
+          <button id="lever-aa" type="button" aria-pressed="false" disabled>AA 끔</button>
+        </div>
+        <p class="label">"하나, 둘, 셋" 소리가 들렸나요?</p>
+        <div class="row">
+          <button id="sound-yes" type="button" aria-pressed="false">예</button>
+          <button id="sound-no" type="button" aria-pressed="false">아니오</button>
+        </div>
+        <label class="label" for="model">기기 모델 (선택)</label>
+        <input id="model" type="text" autocomplete="off" placeholder="예: 기기 이름, OS 버전" />
+        <button id="send" type="button">결과 보내기</button>
+        <p id="send-status"></p>
+        <pre id="report-json" hidden></pre>
+      </section>
+    </main>
+    <script type="module" src="/src/client/probe/probe.ts"></script>
+  </body>
+</html>

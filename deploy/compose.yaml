@@ -1,0 +1,34 @@
+# 공식 Node 이미지에 릴리스 묶음을 읽기 전용으로 붙여 실행한다(이미지 빌드 없음).
+# 필요한 환경변수: RELEASE(sha), RELEASE_DIR, DATA_DIR, PORT(호스트 포트), STAGE
+# VOICES_DIR: 호스트의 목소리 팩 폴더(deploy 스크립트가 voices-<stage>를 넘김). 저장소·릴리스 묶음에는 없다.
+# 선택: CONTENT_FILE(컨테이너 안 내용 파일, 기본 /app/content/math.json), PROFILES_SEED_FILE(컨테이너 안 프로필 파일 경로, 기본 없음)
+services:
+  app:
+    image: node:24-bookworm-slim
+    user: "1000:1000"
+    working_dir: /app
+    command: ["node", "dist/server/main.js"]
+    volumes:
+      - "${RELEASE_DIR:?RELEASE_DIR}:/app:ro"
+      - "${DATA_DIR:?DATA_DIR}:/data"
+      - "${VOICES_DIR:?VOICES_DIR}:/voices:ro"
+    environment:
+      PORT: "8080"
+      STAGE: "${STAGE:?STAGE}"
+      APP_VERSION: "${RELEASE:?RELEASE}"
+      VOICES_DIR: "/voices"
+      CONTENT_FILE: "${CONTENT_FILE:-/app/content/math.json}"
+      PROFILES_SEED_FILE: "${PROFILES_SEED_FILE:-}" # 비어 있으면 서버가 쓰지 않는다
+    ports:
+      - "${PORT:?PORT}:8080"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
