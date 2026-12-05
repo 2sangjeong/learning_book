@@ -23,6 +23,7 @@ import { createSharedAudio } from './clipPlayer.js';
 import { createSpeakerCache } from './speakerCache.js';
 import { createDeviceSpeaker, createSpeaker, type Speaker } from './speech.js';
 import { createVoiceHub } from './voiceHub.js';
+import { createVoicePreview } from './voicePreview.js';
 import { createGapSettings } from './voiceGaps.js';
 import { COUNT_WORDS } from '../logic/voice.js';
 import { makeView } from './view3d/views/index.js';
@@ -60,29 +61,19 @@ const gaps = createGapSettings(storage);
 // 확인용 화면의 "들어 보기": 팩에 있는 문장 둘과 하나~다섯 세기를 지금 쉼 값으로 읽는다.
 const PREVIEW_LINES = ['모두 몇 개일까?', '같이 세어 볼까?'];
 const PREVIEW_COUNT = COUNT_WORDS.slice(0, 5);
-/** 지금 화면(지도·단계)의 아이 speaker. 지도에서는 아직 만들어지지 않았을 수 있어 여기서 만든다(같은 선택이면 캐시를 쓴다). */
-function previewSpeaker(): Speaker | null {
-  const route = parseRoute(location.hash);
-  if (route.name !== 'map' && route.name !== 'step') return null;
-  const p = profiles.find((x) => x.id === route.profileId);
-  return p === undefined ? null : speakerFor(p);
-}
-const previewReady = (): boolean => previewSpeaker()?.hasClips([...PREVIEW_LINES, ...PREVIEW_COUNT]) ?? false;
+// available은 확인용 화면이 1초마다 그릴 때 부르므로 speaker를 만들지 않는다. speaker는 "들어 보기"를 누를 때 지도에서만 잡는다.
+const voicePreview = createVoicePreview({
+  getRoute: () => parseRoute(location.hash),
+  profiles: () => profiles,
+  effective: (v) => voices.effective(v),
+  clipsFor: (c) => voices.clipsFor(c),
+  speakerFor: (p) => speakerFor(p as ProfileInfo),
+  lines: PREVIEW_LINES,
+  count: PREVIEW_COUNT,
+});
 const debug = createDebug({
   gaps,
-  preview: {
-    available: previewReady,
-    play(): void {
-      const sp = previewSpeaker();
-      if (sp === null || !sp.hasClips([...PREVIEW_LINES, ...PREVIEW_COUNT])) return;
-      sp.cancel();
-      for (const speech of PREVIEW_LINES) void sp.say({ display: speech, speech, voices: [] });
-      const beat = sp.count([...PREVIEW_COUNT]);
-      void (async () => {
-        for (let i = 0; i < PREVIEW_COUNT.length; i++) await beat(i);
-      })();
-    },
-  },
+  preview: voicePreview,
   storage,
   loadVersion: async () => (await api.health()).version,
   getRoute: () => parseRoute(location.hash),
@@ -239,7 +230,7 @@ const recovery = createAudioRecovery({
   },
   currentSpeaker: () => lastSpeaker,
 });
-installFirstTouchUnlock(document, recovery.unlock, { win: window, onWake: recovery.onWake });
+installFirstTouchUnlock(document, recovery.unlock, { win: window });
 
 function menuShown(): void {
   if (menuReported) return;

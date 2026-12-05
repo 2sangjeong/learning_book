@@ -10,8 +10,6 @@ export interface FirstTouchDoc extends Pick<EventTarget, 'addEventListener' | 'r
 export interface FirstTouchOptions {
   /** pageshow(persisted)를 받을 window. 없으면 visibilitychange만 본다. */
   win?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
-  /** 깨어나는 순간(숨김 → 보임, 복원) 한 번 부른다. 제스처 밖이므로 진행 중인 소리를 끊는 정도만 한다. */
-  onWake?: () => void;
 }
 
 /**
@@ -43,13 +41,9 @@ export function installFirstTouchUnlock(doc: FirstTouchDoc, unlock: (woke: boole
     for (const t of EVENTS) doc.removeEventListener(t, onTouch, { capture: true });
   }
   function wake(): void {
+    if (woke) return; // visibilitychange와 pageshow가 둘 다 와도 한 번만 처리한다
     woke = true;
     arm();
-    try {
-      opts.onWake?.();
-    } catch {
-      // 소리를 끊지 못해도 다음 터치에서 오디오를 새로 연다
-    }
   }
   function onVisible(): void {
     if (doc.visibilityState === 'visible') wake();

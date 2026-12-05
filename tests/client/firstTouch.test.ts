@@ -79,23 +79,23 @@ test('firstTouch: 처음 설치 때 첫 터치는 woke=false(reset 없음), 깨�
   expect(calls).toEqual([false, true, true]);
 });
 
-test('firstTouch: 깨어나는 순간 onWake가 한 번 불리고(숨김 상태에서는 안 불림), 반환 함수로 pageshow도 뗀다', () => {
+test('firstTouch: visibilitychange와 pageshow가 둘 다 와도 터치 한 번에 unlock(true) 한 번이고, 반환 함수로 pageshow도 뗀다', () => {
   const doc = fakeDoc();
   const win = new EventTarget();
-  const onWake = vi.fn();
-  const off = installFirstTouchUnlock(doc, vi.fn(), { win, onWake });
-  doc.visibilityState = 'hidden';
+  const calls: boolean[] = [];
+  const off = installFirstTouchUnlock(doc, (woke) => calls.push(woke), { win });
+  fire(doc, 'click'); // 처음
   fire(doc, 'visibilitychange');
-  expect(onWake).not.toHaveBeenCalled();
-  doc.visibilityState = 'visible';
-  fire(doc, 'visibilitychange');
-  expect(onWake).toHaveBeenCalledTimes(1);
   win.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
-  expect(onWake).toHaveBeenCalledTimes(2);
+  fire(doc, 'visibilitychange'); // 이미 표시가 서 있다: 무시
+  fire(doc, 'click');
+  fire(doc, 'click');
+  expect(calls).toEqual([false, true]);
   off();
   win.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
   fire(doc, 'visibilitychange');
-  expect(onWake).toHaveBeenCalledTimes(2);
+  fire(doc, 'click');
+  expect(calls).toEqual([false, true]);
 });
 
 test('firstTouch: 깨어난 뒤 unlock이 던지면 다음 터치에서 woke=true로 다시 시도한다', () => {

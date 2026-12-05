@@ -244,14 +244,27 @@ test('확인용 화면에 쉼 조절 두 칸과 들어 보기 버튼, 값이 새
       return orig.apply(this, a);
     };
   });
+  const startsNow = (): Promise<number[]> => page.evaluate(() => (window as unknown as { __starts: number[] }).__starts);
   await preview.click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __starts: number[] }).__starts.length), { timeout: 15_000 }).toBe(7);
-  const starts = await page.evaluate(() => (window as unknown as { __starts: number[] }).__starts);
-  expect(starts[1]! - starts[0]!).toBeGreaterThan(500); // 클립 길이 + 문장 쉼 800
+  await expect.poll(async () => (await startsNow()).length, { timeout: 15_000 }).toBe(7);
+  const first = await startsNow();
+  // 문장 쉼 800(+클립 0.15초)과 숫자 쉼 150: 기본값 600/550이면 각각 약 750, 700이라 아래 단언이 깨진다
+  expect(first[1]! - first[0]!).toBeGreaterThanOrEqual(900);
+  expect(first[3]! - first[2]!).toBeLessThan(500);
   await page.screenshot({ path: join(SHOTS, `debug-gaps-${info.project.name}.png` ) });
+  // 이미 만들어진 speaker에도 쉼을 바꾸면 다음 말부터 새 값이 쓰인다(gaps.subscribe → setGaps)
+  await page.waitForTimeout(500); // 마지막 클립이 끝나기를 기다린다
+  await sentence.fill('0');
+  await word.fill('500');
+  await page.evaluate(() => { (window as unknown as { __starts: number[] }).__starts.length = 0; });
+  await preview.click();
+  await expect.poll(async () => (await startsNow()).length, { timeout: 15_000 }).toBe(7);
+  const second = await startsNow();
+  expect(second[1]! - second[0]!).toBeLessThan(500);
+  expect(second[3]! - second[2]!).toBeGreaterThan(550);
   await page.reload();
-  await expect(page.locator('[data-testid="gap-sentence"]')).toHaveValue('800');
-  await expect(page.locator('[data-testid="gap-word"]')).toHaveValue('150');
+  await expect(page.locator('[data-testid="gap-sentence"]')).toHaveValue('0');
+  await expect(page.locator('[data-testid="gap-word"]')).toHaveValue('500');
 });
 
 for (const vp of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {

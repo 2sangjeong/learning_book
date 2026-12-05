@@ -444,7 +444,11 @@ test('speaker 팩: setGaps로 지금 speaker의 쉼을 바꾼다(범위 밖은 0
   await sp.say(line('나'));
   expect(Date.now() - at).toBeLessThan(80);
   sp.setGaps({ sentenceGapMs: -10, wordGapMs: -1 });
-  await sp.say(line('가'));
+  const negAt = Date.now();
+  await sp.say(line('가')); // 음수는 0으로 잘려 앞 클립 뒤 쉼 없이 바로 시작한다(5000이 남아 있지 않다)
+  await sp.say(line('나'));
+  expect(Date.now() - negAt).toBeLessThan(80);
+  expect(clips.plays.slice(-2)).toEqual(['가', '나']);
 });
 
 test('speaker 기기 음성·끔·설치 안 된 팩: sentenceGapMs 영향 없음', async () => {
