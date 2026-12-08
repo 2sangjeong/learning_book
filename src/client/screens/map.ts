@@ -61,6 +61,8 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
           ),
         );
       }
+      // 목소리 저장·적용이 끝나기 전에 "이어서 하기"를 눌러도 고른 목소리로 시작하도록, 진행 중인 저장을 기다린다.
+      let voiceChange: Promise<void> = Promise.resolve();
       const current = (): string => ctx.profiles.find((p) => p.id === profileId)?.settings.voice ?? profile.settings.voice;
       const picker = createVoicePicker({
         options: () => ctx.voices.options(),
@@ -68,7 +70,7 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
         labelOf: (v) => ctx.voices.labelOf(v),
         onPick: (value) => {
           ctx.unlockVoice(value); // 터치 안에서 동기로: 앱 오디오와 기기 음성을 연다
-          void (async () => {
+          voiceChange = voiceChange.then(async () => {
             try {
               await ctx.api.updateVoice(profileId, value);
               await ctx.voices.ensure(value);
@@ -80,12 +82,15 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
               if (e instanceof AuthExpiredError) ctx.gate.trip();
               else if (alive) picker.setStatus('목소리가 바뀌지 않았어요');
             }
-          })();
+          });
         },
       });
       const target = resumeTarget(ctx.content, progress, profile.settings.interaction);
       const resume = button('이어서 하기', () => {
-        if (target !== null) ctx.go({ name: 'step', profileId, stepId: target.stepId, explain: target.mode === 'explain' });
+        if (target === null) return;
+        void voiceChange.then(() => {
+          if (alive) ctx.go({ name: 'step', profileId, stepId: target.stepId, explain: target.mode === 'explain' });
+        });
       }, 'big-button', { 'data-testid': 'resume' });
       resume.disabled = target === null;
       ctx.root.append(

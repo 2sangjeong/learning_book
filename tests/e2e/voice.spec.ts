@@ -294,3 +294,25 @@ for (const vp of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
     await expect(page.locator('[data-testid="gap-controls"]')).toContainText('700');
   });
 }
+
+test('목소리를 고르자마자(저장이 끝나기 전에) "이어서 하기"를 눌러도 고른 목소리로 시작한다', async ({ page, app, childId }) => {
+  const clipUrls: string[] = [];
+  let entered = false;
+  page.on('request', (req) => {
+    const u = new URL(req.url());
+    if (entered && u.pathname.startsWith(`/api/voices/${pack.id}/clips/`)) clipUrls.push(u.pathname);
+  });
+  // 목소리 저장 응답을 늦춰 경합을 만든다(실제로는 느린 연결에서 생긴다)
+  await page.route('**/api/profiles/*/voice', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await openMap(page, app, childId);
+  await page.locator('[data-testid="voice-button"]').click();
+  entered = true;
+  await page.locator(`[data-voice="${pack.id}"]`).click();
+  await page.locator('[data-testid="resume"]').click(); // 저장 응답이 오기 전에 바로
+  await expect(page.locator('[data-testid="stage-canvas"]')).toBeVisible({ timeout: 15_000 });
+  expect(await voiceOf(page, app, childId)).toBe(pack.id);
+  await expect.poll(() => clipUrls.length, { timeout: 15_000 }).toBeGreaterThan(0); // 기기 음성으로 시작하지 않았다
+});
