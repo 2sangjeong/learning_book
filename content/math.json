@@ -58,7 +58,8 @@
               { "text": "개가 있어. 10칸을 채워 볼까?", "say": "개가 있어. 열 칸을 채워 볼까?", "voice": null }
             ],
             "ask": [
-              { "text": "몇 개 더 필요할까?", "voice": null }
+              { "text": "{a}", "read": "native-counter", "voice": null },
+              { "text": "개에서 몇 개를 더해야 10이 될까?", "say": "개에서 몇 개를 더해야 열이 될까?", "voice": null }
             ],
             "equation": [
               { "text": "{a}", "read": "sino", "voice": null },

@@ -237,7 +237,7 @@ test('math.b1.s2 10 만들기 정답 경로(끌기): 빈 칸을 낱개로 채우
   expect((await state(page)).pieces.filter((p) => p.fixed)).toHaveLength(a);
   await fillFrame(page);
   await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
-  await expect(page.locator('[data-testid="bubble"]')).toContainText('몇 개 더 필요할까?');
+  await expect(page.locator('[data-testid="bubble"]')).toContainText(`${a}개에서 몇 개를 더해야 10이 될까?`);
   await cardLabeled(page, 10 - a).click();
   await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
   expect((await progressOf(api, id))[FILL]).toEqual(expect.objectContaining({ state: 'complete', cleanKeys: [`fill:${a}`] }));

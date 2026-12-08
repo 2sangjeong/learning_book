@@ -41,7 +41,7 @@ describe('init', () => {
   test('문제를 낸 말: 3개가 있어 → 세 개, 식은 삼 더하기 칠은 십', () => {
     const lines = steps.b1s2.lines;
     expect(renderLine(lines['intro']!, VARS).speech).toBe('세개가 있어. 열 칸을 채워 볼까?');
-    expect(renderLine(lines['ask']!, VARS).speech).toBe('몇 개 더 필요할까?');
+    expect(renderLine(lines['ask']!, VARS).speech).toBe('세개에서 몇 개를 더해야 열이 될까?');
   });
 });
 
