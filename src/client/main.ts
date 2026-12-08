@@ -81,7 +81,7 @@ const debug = createDebug({
 });
 const outbox = createOutbox(storage, async (evs, profileId) => {
   await api.postEvents(profileId, evs);
-}, { onAuthExpired: () => gate.trip() });
+}, { onAuthExpired: () => gate.trip(), onDropped: (evs, status) => debug.logDrop(evs.length, status) });
 {
   const rawPush = outbox.push;
   outbox.push = (ev, p): void => {

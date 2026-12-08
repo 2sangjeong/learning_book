@@ -13,7 +13,8 @@ function setup(state: Record<string, string>, opts: { health?: string; voices?: 
   mkdirSync(join(dir, 'state'));
   copyFileSync(resolve('tests/fixtures/fake-ssh.sh'), join(dir, 'bin/ssh'));
   const logger = (name: string) => `#!/usr/bin/env bash\necho "$*" >> "$FAKE_DIR/${name}.log"\nexit "${'$'}{FAKE_${name.toUpperCase()}_EXIT:-0}"\n`;
-  writeFileSync(join(dir, 'bin/rsync'), logger('rsync'));
+  // rsync: 인자를 남긴다. 가져오기(원본이 host:경로)면 도착 폴더를 만들어 둔다(내려받은 팩 검사용).
+  writeFileSync(join(dir, 'bin/rsync'), logger('rsync').replace('exit "', 'last="${@: -1}"; [[ "$last" == *:* ]] || mkdir -p "$last"\nexit "'));
   writeFileSync(join(dir, 'bin/npm'), logger('npm'));
   for (const b of ['ssh', 'rsync', 'npm']) chmodSync(join(dir, 'bin', b), 0o755);
   for (const [k, v] of Object.entries(state)) writeFileSync(join(dir, 'state', k), v + '\n');
@@ -75,6 +76,7 @@ describe('voice.sh push', () => {
     const r = t.run(['push', t.pack, '--dry-run']);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('[dry-run] rsync');
+    expect(r.stdout).toContain('--chmod=D700,F600'); // 홈 서버에는 소유자(uid 1000)만 읽고 쓴다
     expect(r.stdout).toContain('voices-staging/dad/');
     expect(r.stdout).toContain('mathbook-staging');
     expect(r.stdout).toContain('VOICES_DIR=');
@@ -110,7 +112,9 @@ describe('voice.sh push', () => {
     const t = setup(STATE, { voices: VOICES });
     const r = t.run(['push', t.pack]);
     expect(r.status).toBe(0);
-    expect(t.read('rsync.log')).toContain('--chmod=D755,F644');
+    expect(t.read('rsync.log')).toContain('--chmod=D700,F600');
+    expect(t.read('rsync.log')).not.toContain('755');
+    expect(t.read('rsync.log')).not.toContain('644');
     expect(t.read('rsync.log')).toContain('mathbook/voices-staging/dad/');
     expect(t.read('stdin.log')).toContain('mathbook-staging');
     expect(t.read('stdin.log')).toContain('voices-staging');
@@ -136,6 +140,57 @@ describe('voice.sh promote', () => {
     expect(r.stdout).not.toContain('45680');
     expect(t.read('calls.log')).not.toContain('docker compose');
     expect(t.log()).toBe('');
+  });
+
+  test('복사 전에 스테이징 팩을 내려받아 형식·이름(sha256) 검사를 한다(D7)', () => {
+    const t = setup(STATE, { voices: VOICES });
+    const r = t.run(['promote', 'dad', '--approved-by', '아빠']);
+    expect(r.status).toBe(0);
+    const rsync = t.read('rsync.log');
+    expect(rsync).toMatch(/fake-host-abc:mathbook\/voices-staging\/dad\/ \S+\/dad\/$/m); // 원본은 스테이징, 도착은 로컬 임시 폴더
+    expect(rsync).not.toContain('--delete');
+    const npm = t.read('npm.log');
+    expect(npm).toContain('voice:check');
+    expect(npm).toContain('--verify-hash');
+    expect(npm).toMatch(/--pack \S+\/dad /);
+    // 검사를 통과하면 복사 명령이 원격에 간다(실패하면 가지 않는 것은 아래 시험)
+    expect(t.read('calls.log')).toContain('cp -a');
+  });
+
+  test('형식·이름 검사에 실패하면 복사도 재시작도 기록도 하지 않고 exit 1', () => {
+    const t = setup(STATE, { voices: VOICES, npmExit: 1 });
+    const r = t.run(['promote', 'dad', '--approved-by', '아빠']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('검사 실패');
+    expect(t.read('calls.log')).not.toContain('cp -a');
+    expect(t.read('calls.log')).not.toContain('voices-prod');
+    expect(t.read('stdin.log')).not.toContain('docker compose');
+    expect(t.log()).toBe('');
+  });
+
+  test('--dry-run도 형식 검사는 실제로 하고, 실패하면 명령을 출력하지 않는다', () => {
+    const t = setup(STATE, { npmExit: 1 });
+    const r = t.run(['promote', 'dad', '--approved-by', '아빠', '--dry-run']);
+    expect(r.status).toBe(1);
+    expect(r.stdout).not.toContain('[dry-run]');
+    expect(t.read('npm.log')).toContain('--verify-hash');
+  });
+
+  test('운영에 올라간 릴리스가 없으면 스테이징 팩을 내려받거나 해시를 계산하기 전에 멈춘다', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, { voices: VOICES });
+    const r = t.run(['promote', 'dad', '--approved-by', '아빠']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('prod');
+    expect(t.read('rsync.log')).toBe('');
+    expect(t.read('npm.log')).toBe('');
+  });
+
+  test('스테이징에 팩이 없으면 내려받기 전에 멈춘다', () => {
+    const t = setup(STATE, { voices: VOICES });
+    writeFileSync(join(t.dir, 'absent'), 'voices-staging/dad/manifest.json\n');
+    const r = t.run(['promote', 'dad', '--approved-by', '아빠']);
+    expect(r.status).toBe(1);
+    expect(t.read('rsync.log')).toBe('');
   });
 
   test('실제 실행(가짜 ssh): 복사·재시작·확인 뒤 승인자 라벨과 함께 기록한다', () => {

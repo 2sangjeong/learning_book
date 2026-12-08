@@ -1,5 +1,6 @@
 // 목소리 팩 읽기(LLD L13). 팩은 저장소 밖(미니 PC의 /voices)에 있고, 서버는 시작할 때 한 번 읽는다.
 // 서버는 소리를 해석하지 않는다. 형식(manifest.json, 파일 이름, 파일 존재)만 확인한다.
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -26,6 +27,8 @@ const isFile = (p: string): boolean => {
   }
 };
 
+const hashName = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex').slice(0, 16) + '.m4a';
+
 export interface PackCheck {
   /** 오류가 없을 때만 있다 */
   pack?: VoicePack;
@@ -33,8 +36,13 @@ export interface PackCheck {
   errors: string[];
 }
 
+export interface CheckOptions {
+  /** true면 파일 이름이 바이트 sha256 앞 16자리(+.m4a)와 같은지도 본다(배포 도구용. 서버는 시작할 때 계산하지 않는다). */
+  verifyHash?: boolean;
+}
+
 /** 팩 폴더 하나를 L13 규칙으로 검사한다. voice-check 스크립트와 서버가 같이 쓴다. */
-export function checkVoicePack(dir: string): PackCheck {
+export function checkVoicePack(dir: string, opts: CheckOptions = {}): PackCheck {
   const fail = (...errors: string[]): PackCheck => ({ errors });
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return fail('폴더가 없습니다');
   let raw: unknown;
@@ -61,6 +69,7 @@ export function checkVoicePack(dir: string): PackCheck {
       if (key === '') errors.push('clips에 빈 키가 있습니다');
       else if (typeof file !== 'string' || !CLIP_FILE_RE.test(file)) errors.push(`clips["${key}"]의 파일 이름 형식이 틀립니다`);
       else if (!isFile(join(dir, file))) errors.push(`clips["${key}"]의 파일이 없습니다: ${file}`);
+      else if (opts.verifyHash === true && hashName(join(dir, file)) !== file) errors.push(`clips["${key}"]의 파일 이름이 내용의 sha256 앞 16자리와 다릅니다: ${file}`);
       else good[key] = file;
     }
   }

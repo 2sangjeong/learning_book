@@ -155,11 +155,16 @@ test('K16: 핵심 단계는 answer 이벤트만으로 complete가 되지 않는�
   await h.app.close();
 });
 
-test('알 수 없는 stepId의 정답 이벤트는 저장만 하고 진도는 바뀌지 않는다', async () => {
+test('내용에 없는 stepId 이벤트는 저장하지 않고 rejected로 센다(다시 보내도 duplicates가 아니다)', async () => {
   const { h, id } = await fresh();
-  const r = await postEvents(h, id, [answerEvent('math.zz.s9', 'k1')]);
-  expect(r.json()).toMatchObject({ accepted: 1, rejected: 0 });
+  const bad = answerEvent('math.zz.s9', 'k1');
+  const good = answerEvent(S1, 'count:3');
+  const r = await postEvents(h, id, [bad, good]);
+  expect(r.json()).toMatchObject({ accepted: 1, duplicates: 0, rejected: 1 });
   expect(Object.keys((r.json() as { progress: object }).progress)).not.toContain('math.zz.s9');
+  // 저장되지 않았으므로 다시 보내도 같은 결과다
+  const again = await postEvents(h, id, [bad]);
+  expect(again.json()).toMatchObject({ accepted: 0, duplicates: 0, rejected: 1 });
   await h.app.close();
 });
 

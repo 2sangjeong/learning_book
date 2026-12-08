@@ -25,8 +25,17 @@ export interface Pin {
 }
 
 /** PIN 설정·확인 경로와 부모 토큰 저장소. 잠금 상태는 DB에 있어 재시작·다른 기기로 우회할 수 없다. */
-export function registerPin(app: FastifyInstance, db: Db, now: () => number): Pin {
-  const tokens = new Map<string, number>(); // token → 만료 시각(ms). 서버를 재시작하면 사라진다.
+export function registerPin(
+  app: FastifyInstance,
+  db: Db,
+  now: () => number,
+  /** token → 만료 시각(ms). 서버를 재시작하면 사라진다. 시험이 저장소를 들여다보려고 바꿔 넣을 수 있다. */
+  tokens: Map<string, number> = new Map(),
+): Pin {
+  // 만료된 토큰은 발급·검사 때마다 지운다(오래 켜 둬도 Map이 자라지 않게).
+  const sweep = (t: number): void => {
+    for (const [token, exp] of tokens) if (exp < t) tokens.delete(token);
+  };
   const getRow = db.prepare('SELECT pin_hash, pin_salt, fail_count, locked_until FROM household WHERE id = 1');
   const insertRow = db.prepare('INSERT OR IGNORE INTO household (id, pin_hash, pin_salt) VALUES (1, ?, ?)');
   const setFails = db.prepare('UPDATE household SET fail_count = ?, locked_until = ? WHERE id = 1');
@@ -64,6 +73,7 @@ export function registerPin(app: FastifyInstance, db: Db, now: () => number): Pi
       if (row.locked_until > t) return { code: 423, body: { retryAfterSec: Math.ceil((row.locked_until - t) / 1000) } };
       if (ok) {
         setFails.run(0, 0);
+        sweep(t);
         const token = randomBytes(32).toString('hex');
         tokens.set(token, t + TOKEN_TTL_MS);
         return { code: 200, body: { token, expiresInSec: TOKEN_TTL_MS / 1000 } };
@@ -83,9 +93,10 @@ export function registerPin(app: FastifyInstance, db: Db, now: () => number): Pi
   const requireParent: Pin['requireParent'] = async (req, reply) => {
     const h = req.headers['x-parent-token'];
     const token = typeof h === 'string' ? h : '';
+    const t = now();
+    sweep(t);
     const exp = tokens.get(token);
-    if (exp !== undefined && exp >= now()) return;
-    tokens.delete(token);
+    if (exp !== undefined && exp >= t) return;
     return reply.code(403).send({ error: '부모 확인이 필요합니다' });
   };
   return { requireParent };

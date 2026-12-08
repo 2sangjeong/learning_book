@@ -8,12 +8,10 @@ import {
   type Scene,
 } from 'three';
 import type { Vec2 } from '../../logic/activities/contract.js';
+import { PITCH, ROD_LENGTH, UNIT_SIZE } from '../../logic/activities/geometry.js';
 
-/** L10 치수·색 */
-export const UNIT_SIZE = 0.9;
-export const PITCH = 1.0;
-/** 막대 = 낱개 10개 길이(칸 간격 포함해 10칸에서 틈 하나를 뺀 길이) */
-export const ROD_LENGTH = 10 * PITCH - (PITCH - UNIT_SIZE);
+/** L10 치수·색(치수는 로직의 geometry.ts가 정본) */
+export { PITCH, ROD_LENGTH, UNIT_SIZE };
 export const BLOCK_CENTER_Y = UNIT_SIZE / 2;
 export const COLORS = { unit: 0xe9b949, rod: 0xc98e1e, slot: 0xd9d4c7, bg: 0xf6f3ec, highlight: 0xf6dc8a } as const;
 

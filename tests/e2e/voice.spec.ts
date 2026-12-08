@@ -292,5 +292,57 @@ for (const vp of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
     expect(overlay.width).toBeLessThanOrEqual(300);
     await page.locator('[data-testid="gap-word"]').fill('700'); // 실제로 조작된다
     await expect(page.locator('[data-testid="gap-controls"]')).toContainText('700');
+    // 접기 버튼(펼친 상태, 접은 상태 모두)이 화면 안에 있고 손가락으로 누를 만하다
+    const toggle = page.locator('[data-testid="debug-collapse"]');
+    for (const label of ['접기', '확인']) {
+      await expect(toggle).toHaveText(label);
+      const b = (await toggle.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(vp.width);
+      expect(b.y + b.height).toBeLessThanOrEqual(vp.height);
+      expect(b.height).toBeGreaterThanOrEqual(32);
+      if (label === '접기') await toggle.click();
+    }
+    await expect(page.locator('[data-testid="gap-controls"]')).toBeHidden();
   });
 }
+
+test('목소리를 고르자마자(저장이 끝나기 전에) "이어서 하기"를 눌러도 고른 목소리로 시작한다', async ({ page, app, childId }) => {
+  const clipUrls: string[] = [];
+  let entered = false;
+  page.on('request', (req) => {
+    const u = new URL(req.url());
+    if (entered && u.pathname.startsWith(`/api/voices/${pack.id}/clips/`)) clipUrls.push(u.pathname);
+  });
+  // 목소리 저장 응답을 늦춰 경합을 만든다(실제로는 느린 연결에서 생긴다)
+  await page.route('**/api/profiles/*/voice', async (route) => {
+    await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  await openMap(page, app, childId);
+  await page.locator('[data-testid="voice-button"]').click();
+  entered = true;
+  await page.locator(`[data-voice="${pack.id}"]`).click();
+  await page.locator('[data-testid="resume"]').click(); // 저장 응답이 오기 전에 바로
+  await expect(page.locator('[data-testid="stage-canvas"]')).toBeVisible({ timeout: 15_000 });
+  expect(await voiceOf(page, app, childId)).toBe(pack.id);
+  await expect.poll(() => clipUrls.length, { timeout: 15_000 }).toBeGreaterThan(0); // 기기 음성으로 시작하지 않았다
+});
+
+test('저장 응답이 아주 늦어도 "이어서 하기"는 최대 약 1.5초만 기다리고 시작한다', async ({ page, app, childId }) => {
+  let saved = false;
+  await page.route('**/api/profiles/*/voice', async (route) => {
+    await new Promise((r) => setTimeout(r, 6000));
+    saved = true;
+    await route.continue();
+  });
+  await openMap(page, app, childId);
+  await page.locator('[data-testid="voice-button"]').click();
+  await page.locator(`[data-voice="${pack.id}"]`).click();
+  const t0 = Date.now();
+  await page.locator('[data-testid="resume"]').click();
+  await expect(page.locator('[data-testid="stage-canvas"]')).toBeVisible({ timeout: 4000 });
+  expect(Date.now() - t0).toBeLessThan(4000);
+  expect(saved).toBe(false); // 저장이 끝나기 전에 시작했다
+});

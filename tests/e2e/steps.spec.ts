@@ -5,7 +5,7 @@ import { type APIRequestContext, expect, type Page, test as base } from '@playwr
 import { makeQuickContent } from '../../scripts/make-quick-content.js';
 import { loadContentFile } from '../../src/content/loader.js';
 import { REAL_CONTENT } from '../fixtures/paths.js';
-import { clientOf, dragTo, expectPieceAtLogic, pieceAt, slotXY, state, typePin } from './helpers.js';
+import { clientOf, dragTo, expectDropApplied, expectPieceAtLogic, pieceAt, slotXY, state, typePin } from './helpers.js';
 import { type ActivityDef, activities } from '../../src/logic/activities/index.js';
 import { layout } from '../../src/logic/activities/placeValueBuild.js';
 import type { ActivityType } from '../../src/logic/problem.js';
@@ -64,11 +64,19 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
+/** 시험 훅(window.__mb)을 켠다. 확인용 겹침 화면은 접어 둔다: 펼쳐 두면 오른쪽 아래의 버튼(50블록 장면 등)이 무대 위에 얹혀,
+ * 그 자리에 놓인 낱개를 잡으려는 끌기가 버튼에 눌려 조용히 빗나간다(전체 실행에서만 가끔 실패하던 원인). */
+const enableDebugHook = (page: Page) =>
+  page.addInitScript(() => {
+    localStorage.setItem('debug', '1');
+    localStorage.setItem('debug.collapsed.v1', '1');
+  });
+
 const ready = (page: Page) =>
   page.waitForFunction(() => '__mb' in window && (window as unknown as { __mb: { state(): unknown } }).__mb.state() !== null);
 
 async function openStep(page: Page, origin: string, id: string, step = COUNT): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem('debug', '1'));
+  await enableDebugHook(page);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(`${origin}/#/step/${id}/${step}`);
   await expect(page.locator('[data-testid="stage-canvas"]')).toBeVisible();
@@ -237,7 +245,7 @@ test('math.b1.s2 10 만들기 정답 경로(끌기): 빈 칸을 낱개로 채우
   expect((await state(page)).pieces.filter((p) => p.fixed)).toHaveLength(a);
   await fillFrame(page);
   await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
-  await expect(page.locator('[data-testid="bubble"]')).toContainText('몇 개 더 필요할까?');
+  await expect(page.locator('[data-testid="bubble"]')).toContainText(`${a}개에서 몇 개를 더해야 10이 될까?`);
   await cardLabeled(page, 10 - a).click();
   await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
   expect((await progressOf(api, id))[FILL]).toEqual(expect.objectContaining({ state: 'complete', cleanKeys: [`fill:${a}`] }));
@@ -290,7 +298,7 @@ async function bundleAll(page: Page): Promise<void> {
     const from = (await pieceAt(page, piece.id)) as [number, number];
     const to = slotXY(free);
     await dragTo(page, from, await clientOf(page, to.x, to.y));
-    await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === piece.id)?.slot ?? 'gone').not.toBeNull(); // 칸에 들어가거나(묶여서) 사라짐
+    await expectDropApplied(page, piece.id); // 칸에 들어가거나(묶여서) 사라질 때까지
   }
   await expect.poll(async () => (await state(page)).phase).toBe('ask');
 }
@@ -603,7 +611,7 @@ test('tap 프로필: 1권 1단계를 블록 누르기로 끝내도 지도에서 
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await makeChild(api, 'tap');
   const errors = watchErrors(page);
-  await page.addInitScript(() => localStorage.setItem('debug', '1'));
+  await enableDebugHook(page);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(`${app.origin}/#/map/${id}`);
   await expect(page.locator('[data-screen="map"]')).toBeVisible();
@@ -731,7 +739,7 @@ async function crossAll(page: Page): Promise<void> {
     await expectPieceAtLogic(page, piece.id, piece.home.x, piece.home.y); // 앞의 묶기 움직임이 끝난 뒤 잡는다
     const to = slotXY(free);
     await dragTo(page, (await pieceAt(page, piece.id)) as [number, number], await clientOf(page, to.x, to.y));
-    await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === piece.id)?.slot ?? 'gone').not.toBeNull(); // 칸에 들어가거나(묶여서) 사라짐
+    await expectDropApplied(page, piece.id); // 칸에 들어가거나(묶여서) 사라질 때까지
   }
   await expect.poll(async () => (await state(page)).phase).toBe('ask');
 }
@@ -831,6 +839,7 @@ async function unlockEquation(api: APIRequestContext, id: string): Promise<void>
 
 const equationOf = async (page: Page) => (await state(page)).problem as unknown as { a: number; b: number; sum: number; eqChoices: Array<{ a: number; b: number }> };
 const eqCard = (page: Page, a: number, b: number) => page.locator('[data-testid="cards"] .card').filter({ hasText: new RegExp(`^${a} \\+ ${b}$`) });
+const pictureText = (page: Page, id: string) => page.locator(`[data-testid="picture-text-${id}"]`);
 const bubble = (page: Page) => page.locator('[data-testid="bubble"]');
 
 test('math.b2.s4 그림 → 식 정답 경로: 그림 확인 → 식 카드 → 합 카드 → 깨끗한 풀이로 기록되고 단계 완료', async ({ page, playwright, app }, info) => {
@@ -842,20 +851,73 @@ test('math.b2.s4 그림 → 식 정답 경로: 그림 확인 → 식 카드 → 
   await openStep(page, app.origin, id, EQ);
   const p = await equationOf(page);
   await expect(page.locator('[data-testid="picture"]')).toBeVisible();
-  await expect(page.locator('[data-testid="picture"] rect')).toHaveCount(Math.floor(p.a / 10)); // 왼쪽 막대
+  await expect(page.locator('[data-testid="picture"] rect')).toHaveCount(Math.floor(p.a / 10)); // 왼쪽 막대(칸은 path라 rect는 막대뿐)
   await expect(page.locator('[data-testid="picture"] circle')).toHaveCount((p.a % 10) + p.b); // 왼쪽 낱개 + 오른쪽 b개
   await expect(bubble(page)).toContainText('어떤 식일까?');
+  // 그림이 식 모양이다: [앞 칸] + [뒤 칸] = [?]가 첫 화면부터 그림 안에 있고, 숫자는 아직 없다
+  await expect(page.locator('[data-testid^="picture-box-"]')).toHaveCount(3);
+  await expect(pictureText(page, 'plus')).toHaveText('+');
+  await expect(pictureText(page, 'equals')).toHaveText('=');
+  await expect(pictureText(page, 'answer')).toHaveText('?');
+  await expect(pictureText(page, 'a')).toHaveCount(0);
+  await expect(pictureText(page, 'b')).toHaveCount(0);
   await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
   await expect(eqCard(page, p.a, p.b)).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('equation-ask-equation.png') });
   await eqCard(page, p.a, p.b).click();
   await expect(bubble(page)).toContainText('모두 몇 개일까?');
+  await expect(pictureText(page, 'a')).toHaveText(String(p.a)); // 식을 맞히면 칸 아래에 앞 수·뒤 수
+  await expect(pictureText(page, 'b')).toHaveText(String(p.b));
+  await expect(pictureText(page, 'answer')).toHaveText('?');
   await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
   await expect(page.locator('[data-testid="cards"] .card').filter({ hasText: /\+/ })).toHaveCount(0); // 이제는 숫자 카드
   await page.screenshot({ path: info.outputPath('equation-ask-sum.png') });
   await cardLabeled(page, p.sum).click();
+  await expect(pictureText(page, 'answer')).toHaveText(String(p.sum)); // 합을 맞히면 ? 자리에 합
   await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
   expect((await progressOf(api, id))[EQ]).toEqual(expect.objectContaining({ state: 'complete', cleanKeys: [`equation:${p.a}+${p.b}`] }));
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b2.s4 그림 → 식 배치: 가로·세로 화면 모두 [앞 칸] + [뒤 칸] = [?]가 한 줄이고, 막대–낱개는 칸 사이보다 가깝다', async ({ page, playwright, app }) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockEquation(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, EQ);
+  // 앞 수가 막대와 낱개를 모두 가진 문제(11..22, 일의 자리 ≠ 0)가 나올 때까지 "다른 문제"를 눌러 간격 비교가 늘 실행되게 한다
+  for (let i = 0; i < 60; i++) {
+    const q = await equationOf(page);
+    if (q.a >= 11 && q.a % 10 !== 0) break;
+    await page.locator('[data-testid="skip"]').click();
+    await page.waitForTimeout(150);
+  }
+  const shown = await equationOf(page);
+  expect(shown.a).toBeGreaterThanOrEqual(11);
+  expect(shown.a % 10).not.toBe(0);
+  for (const vp of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }]) {
+    await page.setViewportSize(vp);
+    const box = async (tid: string) => (await page.locator(`[data-testid="${tid}"]`).boundingBox()) as { x: number; y: number; width: number; height: number };
+    const [a, b, sum, plus, equals] = [await box('picture-box-a'), await box('picture-box-b'), await box('picture-box-sum'), await box('picture-text-plus'), await box('picture-text-equals')];
+    expect(a.y).toBeCloseTo(b.y, 0); // 한 줄
+    expect(b.y).toBeCloseTo(sum.y, 0);
+    expect(a.x + a.width).toBeLessThan(plus.x);
+    expect(plus.x + plus.width).toBeLessThan(b.x);
+    expect(b.x + b.width).toBeLessThan(equals.x);
+    expect(equals.x + equals.width).toBeLessThan(sum.x);
+    expect(sum.x + sum.width).toBeLessThanOrEqual(vp.width);
+    expect(a.x).toBeGreaterThanOrEqual(0);
+    const gapBetweenBoxes = b.x - (a.x + a.width);
+    // 막대(rect)와 같은 칸 낱개(circle) 사이: 막대가 있으면 칸 사이 간격의 절반보다 가깝다
+    const rods = await page.locator('[data-testid="picture"] rect').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().right));
+    const ones = await page.locator('[data-piece^="au"] circle').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+    expect(rods.length).toBeGreaterThan(0);
+    expect(ones.length).toBeGreaterThan(0);
+    expect(Math.min(...ones) - Math.max(...rods)).toBeLessThan(gapBetweenBoxes / 2);
+    await expect(page.locator('[data-testid="picture-text-plus"]')).toBeVisible();
+  }
   expect(errors).toEqual([]);
   await api.dispose();
 });
@@ -873,6 +935,14 @@ test('math.b2.s4 그림 → 식 오답 경로: 틀린 식은 왼쪽 그림 뒤 �
   await expect.poll(async () => (await state(page)).phase).toBe('helping');
   await expect(bubble(page)).toContainText('같이 세어 볼까?');
   await noWrongMark(page);
+  // 세는 칸의 테두리가 강조된다: 앞 칸 → 뒤 칸 순서, ? 칸은 세지 않는다
+  const boxActive = (box: string) => page.locator(`[data-testid="picture-box-${box}"][stroke-width="0.3"]`);
+  const boxPlain = (box: string) => page.locator(`[data-testid="picture-box-${box}"][stroke-width="0.1"]`);
+  await expect(boxActive('a')).toHaveCount(1, { timeout: 15_000 });
+  await expect(boxPlain('b')).toHaveCount(1);
+  await expect(boxActive('b')).toHaveCount(1, { timeout: 25_000 });
+  await expect(boxPlain('a')).toHaveCount(1);
+  await expect(boxActive('sum')).toHaveCount(0);
   await expect.poll(async () => (await state(page)).phase, { timeout: 25_000 }).toBe('ask'); // 그림을 하나씩 강조하며 센 뒤 식을 다시 묻는다
   await expect(bubble(page)).toContainText('어떤 식일까?');
   await expect(eqCard(page, p.a, p.b)).toHaveCount(1);
@@ -945,7 +1015,7 @@ test('전 단계 완주(K8): 1·2권 8단계를 순서대로 풀고 부모 확�
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await makeChild(api, 'drag');
   const errors = watchErrors(page);
-  await page.addInitScript(() => localStorage.setItem('debug', '1'));
+  await enableDebugHook(page);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(`${app.origin}/#/map/${id}`);
   const map = page.locator('[data-screen="map"]');

@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 const PROMOTE = resolve('deploy/promote.sh');
 const ROLLBACK = resolve('deploy/rollback.sh');
 
-function setup(state: Record<string, string>, health: string, appPort = '45680') {
+function setup(state: Record<string, string>, health: string, appPort = '45680', extra: { absent?: string[]; healthProd?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'promote-'));
   mkdirSync(join(dir, 'bin'));
   mkdirSync(join(dir, 'state'));
@@ -15,6 +15,8 @@ function setup(state: Record<string, string>, health: string, appPort = '45680')
   chmodSync(join(dir, 'bin/ssh'), 0o755);
   for (const [k, v] of Object.entries(state)) writeFileSync(join(dir, 'state', k), v + '\n');
   writeFileSync(join(dir, 'health'), health);
+  if (extra.healthProd !== undefined) writeFileSync(join(dir, `health.${appPort}`), extra.healthProd); // 운영 포트만 다른 응답
+  if (extra.absent !== undefined) writeFileSync(join(dir, 'absent'), extra.absent.join('\n') + '\n');
   writeFileSync(join(dir, 'env.site'), 'HOME_SERVER_HOST=fake-host-abc\nSTAGING_PORT=45679\nAPP_PORT=' + appPort + '\n');
   const log = join(dir, 'deploy-log.md');
   const run = (script: string, args: string[]) =>
@@ -123,7 +125,8 @@ describe('promote.sh 실제 실행(가짜 ssh)', () => {
   });
 
   test('health가 실패하면 이전 운영 sha로 복귀하고 "실패→복귀"를 남긴다', () => {
-    const t = setup({ 'staging.cur': 'abc1234', 'prod.cur': 'old0001' }, 'old0001');
+    // 스테이징은 abc1234를 돌리고 있고(승인 확인 통과), 운영은 새 sha가 되지 못한다
+    const t = setup({ 'staging.cur': 'abc1234', 'prod.cur': 'old0001' }, 'abc1234', '45680', { healthProd: 'old0001' });
     const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠']);
     expect(r.status).toBe(1);
     expect(t.read('state/prod.cur')).toBe('old0001\n');
@@ -134,7 +137,7 @@ describe('promote.sh 실제 실행(가짜 ssh)', () => {
 describe('rollback.sh prod --dry-run', () => {
   test('되돌릴 명령만 출력하고 상태를 바꾸지 않는다', () => {
     const t = setup({ 'prod.cur': 'new0002', 'prod.prev': 'old0001' }, 'new0002');
-    const r = t.run(ROLLBACK, ['prod', '--dry-run']);
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠', '--dry-run']);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('[dry-run]');
     expect(r.stdout).toContain('RELEASE=old0001');
@@ -147,15 +150,140 @@ describe('rollback.sh prod --dry-run', () => {
 
   test('운영 상태가 아직 없어도 --dry-run은 자리표시자로 명령을 보여 준다', () => {
     const t = setup({}, 'x');
-    const r = t.run(ROLLBACK, ['prod', '--dry-run']);
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠', '--dry-run']);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('<PREV_SHA>');
   });
 
   test('--dry-run 없이 이전 버전이 없으면 그대로 exit 1', () => {
     const t = setup({}, 'x');
-    const r = t.run(ROLLBACK, ['prod']);
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠']);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('.prev');
+  });
+});
+
+describe('rollback.sh prod 승인자 라벨(I4)', () => {
+  const state = { 'prod.cur': 'new0002', 'prod.prev': 'old0001' };
+
+  test('--approved-by가 없으면 exit 1, 원격·상태·기록을 건드리지 않는다', () => {
+    const t = setup(state, 'new0002');
+    const r = t.run(ROLLBACK, ['prod']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('--approved-by');
+    expect(t.read('calls.log')).toBe('');
+    expect(t.read('state/prod.cur')).toBe('new0002\n');
+    expect(t.log()).toBe('');
+  });
+
+  test('--dry-run이어도 라벨 없이는 멈춘다', () => {
+    const t = setup(state, 'new0002');
+    const r = t.run(ROLLBACK, ['prod', '--dry-run']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('--approved-by');
+    expect(r.stdout).not.toContain('[dry-run]');
+    expect(t.read('calls.log')).toBe('');
+  });
+
+  test('값이 빈 --approved-by, 값 없는 --approved-by, 모르는 옵션도 exit 1', () => {
+    const t = setup(state, 'new0002');
+    expect(t.run(ROLLBACK, ['prod', '--approved-by']).status).toBe(1);
+    expect(t.run(ROLLBACK, ['prod', '--approved-by', '']).status).toBe(1);
+    expect(t.run(ROLLBACK, ['prod', '--approved-by', '아빠', '--bogus']).status).toBe(1);
+    expect(t.read('calls.log')).toBe('');
+  });
+
+  test('라벨이 있으면 되돌리고 기록 행(동작 rollback, 승인자 라벨)을 남긴다', () => {
+    const t = setup(state, 'old0001');
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠']);
+    expect(r.status).toBe(0);
+    expect(t.read('state/prod.cur')).toBe('old0001\n');
+    expect(t.log()).toMatch(/\| old0001 \| prod \| rollback \| 아빠 \| ok \|/);
+    expect(t.log()).toContain('| 날짜 | sha | stage | 종류 | 승인자 | 결과 |');
+  });
+
+  test('health 실패로 원래 버전으로 돌아가도 승인자 라벨과 실패가 남는다', () => {
+    const t = setup(state, 'zzz9999');
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠']);
+    expect(r.status).toBe(1);
+    expect(t.log()).toMatch(/\| old0001 \| prod \| rollback \| 아빠 \| 실패 \|/);
+  });
+
+  test('--dry-run과 함께 쓰면 기록 행을 쓰지 않고 라벨을 보여 준다', () => {
+    const t = setup(state, 'new0002');
+    const r = t.run(ROLLBACK, ['prod', '--dry-run', '--approved-by', '아빠']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('old0001 prod rollback 아빠 ok');
+    expect(t.log()).toBe('');
+  });
+
+  test('staging은 라벨 없이 되돌리고 기존 기록 형식을 쓴다', () => {
+    const t = setup({ 'staging.cur': 'new0002', 'staging.prev': 'old0001' }, 'old0001');
+    const r = t.run(ROLLBACK, ['staging']);
+    expect(r.status).toBe(0);
+    expect(t.log()).toMatch(/\| staging \| rollback \| old0001 \| ok \|/);
+  });
+});
+
+describe('promote.sh 스테이징 health 확인(D4)', () => {
+  test('상태 파일은 맞아도 스테이징이 그 sha를 돌리고 있지 않으면 exit 4, 운영은 그대로', () => {
+    const t = setup({ 'staging.cur': 'abc1234', 'prod.cur': 'old0001' }, 'zzz9999');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠']);
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('zzz9999');
+    expect(t.read('state/prod.cur')).toBe('old0001\n');
+    expect(t.log()).toBe('');
+    expect(t.read('stdin.log')).not.toContain('docker compose');
+    expect(t.read('calls.log')).not.toContain('mathbook-prod');
+  });
+
+  test('스테이징이 응답하지 않아도 exit 4(--dry-run도 같다: 읽기 확인은 실제로 한다)', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, '');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠', '--dry-run']);
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('응답 없음');
+    expect(r.stdout).not.toContain('[dry-run]');
+  });
+
+  test('sha 불일치(exit 3)는 health 확인보다 먼저다', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, 'zzz9999');
+    expect(t.run(PROMOTE, ['--sha', 'qqq0000', '--approved-by', '아빠']).status).toBe(3);
+  });
+});
+
+describe('rollback.sh 내용 파일 확인(D3)', () => {
+  const state = { 'staging.cur': 'new0002', 'staging.prev': 'old0001', 'staging.content': 'quick' };
+
+  test('--content quick로 돌던 대상을 math.quick.json이 없는 릴리스로 되돌리면 시작 전에 멈춘다', () => {
+    const t = setup(state, 'new0002', '45680', { absent: ['releases/old0001/content/math.quick.json'] });
+    const r = t.run(ROLLBACK, ['staging']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('math.quick.json');
+    expect(r.stderr).toContain('old0001');
+    expect(t.read('stdin.log')).not.toContain('docker compose');
+    expect(t.read('state/staging.cur')).toBe('new0002\n');
+    expect(t.log()).toBe('');
+  });
+
+  test('--dry-run도 같은 곳에서 멈춘다(읽기 확인은 실제로 한다)', () => {
+    const t = setup(state, 'new0002', '45680', { absent: ['releases/old0001/content/math.quick.json'] });
+    const r = t.run(ROLLBACK, ['staging', '--dry-run']);
+    expect(r.status).toBe(1);
+    expect(r.stdout).not.toContain('[dry-run]');
+  });
+
+  test('내용 파일이 있으면 되돌린다(quick 파일 이름이 명령에 실린다)', () => {
+    const t = setup(state, 'old0001');
+    const r = t.run(ROLLBACK, ['staging']);
+    expect(r.status).toBe(0);
+    expect(t.read('state/staging.cur')).toBe('old0001\n');
+    expect(t.read('stdin.log')).toContain('CONTENT_FILE=/app/content/math.quick.json');
+  });
+
+  test('full 내용은 math.json을 확인한다', () => {
+    const t = setup({ 'staging.cur': 'new0002', 'staging.prev': 'old0001' }, 'old0001', '45680', { absent: ['releases/old0001/content/math.json'] });
+    const r = t.run(ROLLBACK, ['staging']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('math.json');
   });
 });

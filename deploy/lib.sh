@@ -66,6 +66,19 @@ content_file() {
   esac
 }
 
+# release_has_content <sha> <slice|quick|full>: 그 릴리스 폴더에 그 내용 파일(content/<이름>)이 있는지(원격 읽기).
+release_has_content() {
+  local cf
+  cf="$(content_file "$2")" || return 1
+  remote "test -f $REMOTE_DIR/releases/$1/content/$(basename "$cf")"
+}
+
+# remove_release <sha>: 이번에 올렸다가 실패한 릴리스 폴더를 지운다. 상태 파일(스테이징·운영의 cur/prev)이 가리키는 릴리스는 지우지 않는다.
+remove_release() {
+  [[ "${1:-}" =~ ^[0-9a-f]{7,40}$ ]] || return 0 # 모양이 이상하면 아무것도 지우지 않는다
+  remote "cd $REMOTE_DIR/releases && keep=\$(cat ../state/*.cur ../state/*.prev 2>/dev/null || true); echo \"\$keep\" | grep -qx \"$1\" || rm -rf \"$1\"; true"
+}
+
 # 이 대상이 지금 쓰는 내용(상태 파일 <stage>.content). 없으면 full.
 current_content() {
   local c

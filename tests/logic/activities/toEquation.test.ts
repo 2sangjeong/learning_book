@@ -130,6 +130,55 @@ describe('합 단계', () => {
   });
 });
 
+describe('그림 배치와 단계별 표시(scene)', () => {
+  const sceneOf = (s: ToEquationState) => def.scene!(s)!;
+  const textsOf = (s: ToEquationState) => Object.fromEntries(sceneOf(s).texts.map((x) => [x.id, x.text]));
+  test('처음엔 +·=·?만 보이고 칸은 3개', () => {
+    const s = init();
+    expect(sceneOf(s).boxes).toHaveLength(3);
+    expect(textsOf(s)).toEqual({ plus: '+', equals: '=', answer: '?' });
+  });
+  test('식 카드를 맞히면 앞 수·뒤 수가 나타나고, 합은 아직 ?', () => {
+    const s = run(consumed(init()), eqAnswer(17, 8));
+    expect(textsOf(s)).toEqual({ plus: '+', equals: '=', answer: '?', a: '17', b: '8' });
+  });
+  test('식 카드가 틀리면(같이 세기 중에도) 숫자는 나타나지 않는다', () => {
+    const s = run(consumed(init()), eqAnswer(16, 8));
+    expect(s.phase).toBe('helping');
+    expect(textsOf(s)).toEqual({ plus: '+', equals: '=', answer: '?' });
+  });
+  test('합이 틀려 같이 셀 때는 숫자 둘은 남고 ?도 그대로', () => {
+    const s = run(consumed(run(consumed(init()), eqAnswer(17, 8))), sumAnswer(24));
+    expect(s.phase).toBe('helping');
+    expect(textsOf(s)).toEqual({ plus: '+', equals: '=', answer: '?', a: '17', b: '8' });
+  });
+  test('합을 맞히면(feedback·done) ? 자리에 합', () => {
+    const atSum = consumed(run(consumed(init()), eqAnswer(17, 8)));
+    const solved = run(atSum, sumAnswer(25));
+    expect(textsOf(solved).answer).toBe('25');
+    expect(textsOf(run(solved, { t: 'effectsConsumed' })).answer).toBe('25');
+  });
+  test('조각 자리는 배치 계산과 같고 칸 안에 있다', () => {
+    const s = init(22, 9);
+    const sc = sceneOf(s);
+    const a = sc.boxes.find((b) => b.id === 'a')!;
+    const b = sc.boxes.find((b) => b.id === 'b')!;
+    for (const p of def.pieces(s)) {
+      const box = p.id.startsWith('a') ? a : b;
+      expect(p.home.x).toBeGreaterThan(box.x);
+      expect(p.home.x).toBeLessThan(box.x + box.w);
+    }
+  });
+  test('같이 세기는 앞 칸을 다 센 뒤 쉬고 뒤 칸을 센다: groupStarts가 뒤 칸 첫 낱말 자리', () => {
+    const wrongEq = countOf(run(consumed(init()), eqAnswer(16, 8)).effects);
+    expect(wrongEq.groupStarts).toEqual([8]); // 앞 칸 = 막대 1 + 낱개 7
+    const wrongSum = countOf(run(consumed(run(consumed(init(22, 9)), eqAnswer(22, 9))), sumAnswer(30)).effects);
+    expect(wrongSum.groupStarts).toEqual([4]); // 막대 2 + 낱개 2
+    expect(wrongSum.highlight.slice(0, 4).every((id) => id.startsWith('a'))).toBe(true);
+    expect(wrongSum.highlight.slice(4).every((id) => id.startsWith('b'))).toBe(true);
+  });
+});
+
 describe('registry', () => {
   test('8단계 활동이 모두 등록되어 있고 to-equation은 누르기를 쓰지 않는다', () => {
     expect(Object.keys(activities).sort()).toEqual(['bundle-ten', 'combine', 'count-objects', 'cross-ten', 'place-value-build', 'ten-frame-add', 'ten-frame-fill', 'to-equation']);

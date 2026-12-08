@@ -1,16 +1,34 @@
 #!/usr/bin/env bash
-# 되돌리기: rollback.sh staging|prod [--dry-run] → .prev 릴리스로 바꾸고 기록한다. 다시 실행하면 원래대로 돌아온다.
+# 되돌리기: rollback.sh staging [--dry-run] | rollback.sh prod --approved-by <라벨> [--dry-run]
+# → .prev 릴리스로 바꾸고 기록한다. 다시 실행하면 원래대로 돌아온다.
+# prod는 승인한 사람의 라벨(--approved-by)이 없으면 아무것도 하지 않고 멈춘다(실명 말고 라벨). 기록은 promote.sh와 같은 승인자 표에 남는다.
 # --dry-run: 실행할 원격 명령만 출력한다(상태 읽기만 실제로 한다).
 set -euo pipefail
 stage="${1:-}"
 dry=0
-if [ $# -ge 2 ]; then
-  if [ "$2" = "--dry-run" ] && [ $# -eq 2 ]; then dry=1; else echo "사용: rollback.sh staging|prod [--dry-run]" >&2; exit 1; fi
+approver=""
+usage() { echo "사용: rollback.sh staging [--dry-run] | rollback.sh prod --approved-by <라벨> [--dry-run]" >&2; exit 1; }
+[ $# -ge 1 ] && shift
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) dry=1; shift ;;
+    --approved-by) [ $# -ge 2 ] || { echo "rollback.sh: --approved-by 값이 필요합니다" >&2; usage; }; approver="$2"; shift 2 ;;
+    *) usage ;;
+  esac
+done
+if [ "$stage" = prod ] && [ -z "$approver" ]; then
+  echo "rollback.sh: 운영 되돌리기에는 --approved-by <라벨>(승인한 사람의 라벨)이 필요합니다. 아무것도 바꾸지 않았습니다" >&2
+  exit 1
 fi
 [ "$dry" = 1 ] && export DRY_RUN=1
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 stage_vars "$stage"
 require_keys HOME_SERVER_HOST
+
+# 운영은 승인자 표(promote.sh와 같은 형식, 종류=rollback), 스테이징은 기존 기록 형식
+log_rollback() {
+  if [ "$stage" = prod ]; then log_promote_row "$1" prod rollback "$approver" "$2"; else log_row "$stage" rollback "$1" "$2"; fi
+}
 
 cur="$(read_state "$stage" cur)"
 content="$(current_content "$stage")" # 되돌려도 지금 쓰는 내용은 그대로
@@ -26,17 +44,21 @@ if [ -z "$prev" ]; then
 elif ! remote "test -d $REMOTE_DIR/releases/$prev"; then
   echo "rollback.sh: 이전 릴리스 폴더가 없습니다: $prev" >&2
   exit 1
+elif ! release_has_content "$prev" "$content"; then
+  # 되돌리면 서버가 그 내용 파일을 못 찾아 시작에 실패한다. 아무것도 바꾸기 전에 멈춘다.
+  echo "rollback.sh: 이전 릴리스 $prev 에 내용 파일(content/$(basename "$(content_file "$content")"))이 없어 내용 $content 으로는 되돌릴 수 없습니다. 아무것도 바꾸지 않았습니다" >&2
+  exit 1
 fi
 [ "$dry" = 1 ] && enable_dry_run
 
 if remote_up "$stage" "$prev" "$content" && wait_health "$stage" "$prev"; then
   write_state "$stage" cur "$prev"
   [ -n "$cur" ] && write_state "$stage" prev "$cur"
-  log_row "$stage" rollback "$prev" ok
+  log_rollback "$prev" ok
   if [ "$dry" = 1 ]; then echo "[dry-run] 끝: 아무것도 실행하지 않았습니다"; else echo "되돌리기 완료: $stage $prev"; fi
 else
   echo "rollback.sh: health 확인 실패" >&2
   [ -n "$cur" ] && { remote_up "$stage" "$cur" "$content" || true; }
-  log_row "$stage" rollback "$prev" "실패"
+  log_rollback "$prev" "실패"
   exit 1
 fi

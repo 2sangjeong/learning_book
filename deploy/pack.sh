@@ -20,12 +20,17 @@ trap 'rm -rf "$work"' EXIT
 
 mkdir "$work/src"
 git archive HEAD | tar -x -C "$work/src"
+# 실기 점검용 quick 내용은 content/math.json에서 만든다. 없으면 말없이 건너뛰지 않고 멈춘다(무거운 설치 전에 확인).
+if [ ! -f "$work/src/content/math.json" ]; then
+  echo "pack.sh: content/math.json이 없습니다(HEAD에 커밋되지 않았습니다). quick 내용을 만들 수 없어 묶음을 만들지 않습니다" >&2
+  exit 1
+fi
 (
   cd "$work/src"
   npm ci --no-audit --no-fund >&2
   npm run build >&2
   # 실기 점검용 빠른 내용(tsx는 개발 의존성이라 prune 전에 만든다)
-  [ -f content/math.json ] && npx tsx scripts/make-quick-content.ts content/math.json content/math.quick.json >&2
+  npx tsx scripts/make-quick-content.ts content/math.json content/math.quick.json >&2
   npm prune --omit=dev --no-audit --no-fund >&2
   printf '{"version":"%s"}\n' "$sha" > release.json
   # compose.yaml도 묶음에 넣는다: 운영 반영(promote.sh)은 승인된 릴리스가 가져온 compose를 쓴다.

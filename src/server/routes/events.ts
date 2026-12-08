@@ -33,15 +33,20 @@ export function registerEventRoutes(app: FastifyInstance, db: Db, content: Conte
           continue;
         }
         const { eventId, ts, device, stepId, type, ...payload } = ev;
+        // 내용에 없는 단계의 이벤트는 저장하지 않는다(DB가 임의 stepId로 커지지 않게). 클라이언트는 rejected를 받으면 보관함에서 지운다.
+        const step = steps.get(stepId);
+        if (step === undefined) {
+          rejected += 1;
+          continue;
+        }
         const info = insert.run(eventId, profile.id, stepId, type, ts, device, JSON.stringify(payload), receivedAt);
         if (info.changes === 0) {
           duplicates += 1;
           continue;
         }
         accepted += 1;
-        const step = steps.get(stepId);
         // 나머지는 기록만 한다. 그림→식의 식 고르기(stage 'equation')는 맞아도 풀이로 세지 않는다: 합까지 맞힌 answer만 센다.
-        if (type !== 'answer' || ev['correct'] !== true || ev['stage'] === 'equation' || step === undefined) continue;
+        if (type !== 'answer' || ev['correct'] !== true || ev['stage'] === 'equation') continue;
         progress = unlocked(content, progress, interaction);
         const cur = progress[stepId];
         if (cur === undefined) continue;

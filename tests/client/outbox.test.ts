@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { AuthExpiredError } from '../../src/client/api.js';
+import { ApiError, AuthExpiredError } from '../../src/client/api.js';
 import { createOutbox } from '../../src/client/outbox.js';
 import type { Event } from '../../src/logic/events.js';
 
@@ -145,4 +145,83 @@ test('outbox: 깨진 저장 내용은 비어 있는 것으로 본다', () => {
   expect(createOutbox(s, async () => {}, { autoFlush: false }).size()).toBe(0);
   s.setItem('outbox.v1', JSON.stringify([{ p: 'k', ev: ev('a') }, { nope: 1 }]));
   expect(createOutbox(s, async () => {}, { autoFlush: false }).size()).toBe(1);
+});
+
+test('outbox: 인증 외 4xx 응답은 그 묶음을 버리고 기록한 뒤 다음 묶음으로 진행한다', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const storage = memStorage();
+  const sent: Array<[string[], string]> = [];
+  const dropped: Array<[string[], number, string]> = [];
+  const send = vi.fn(async (evs: Event[], p: string) => {
+    if (p === 'gone') throw new ApiError(404, { error: '찾을 수 없습니다' });
+    sent.push([evs.map((e) => e.eventId), p]);
+  });
+  const box = createOutbox(storage, send, { autoFlush: false, onDropped: (evs, status, p) => dropped.push([evs.map((e) => e.eventId), status, p]) });
+  box.push(ev('a'), 'gone');
+  box.push(ev('b'), 'gone');
+  box.push(ev('c'), 'kid1');
+  await box.flush();
+  expect(sent).toEqual([[['c'], 'kid1']]); // 막히지 않고 뒤의 이벤트가 나간다
+  expect(dropped).toEqual([[['a', 'b'], 404, 'gone']]);
+  expect(box.size()).toBe(0);
+  expect(createOutbox(storage, async () => {}, { autoFlush: false }).size()).toBe(0); // 저장소에서도 지워졌다
+  // 버린 일은 실패(백오프)로 세지 않는다: 바로 다음 push가 곧장 나간다
+  box.push(ev('d'), 'kid1');
+  await box.flush();
+  expect(sent.at(-1)).toEqual([['d'], 'kid1']);
+  vi.restoreAllMocks();
+});
+
+test('outbox: 버릴 때 기본 기록은 console.warn(이벤트 수·상태·아이 id, 내용은 없음)', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const box = createOutbox(memStorage(), async () => { throw new ApiError(400, { error: '잘못된 요청' }); }, { autoFlush: false });
+    box.push(ev('a'), 'kid1');
+    await box.flush();
+    expect(box.size()).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/1.*400/);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test.each([401, 403, 408, 429, 500, 502])('outbox: %i 응답은 버리지 않고 남겨 둔 채 백오프한다', async (status) => {
+  const dropped = vi.fn();
+  const box = createOutbox(memStorage(), async () => { throw new ApiError(status, null); }, { autoFlush: false, onDropped: dropped });
+  box.push(ev('a'), 'kid1');
+  await box.flush();
+  expect(box.size()).toBe(1);
+  expect(dropped).not.toHaveBeenCalled();
+});
+
+test.each([404, 400, 410])('outbox: JSON이 아닌 %i 응답(body null: 프록시·호스팅 설정 중의 HTML 페이지 등)은 우리 서버의 거절이 아니므로 남겨 두고 백오프한다', async (status) => {
+  const dropped = vi.fn();
+  const box = createOutbox(memStorage(), async () => { throw new ApiError(status, null); }, { autoFlush: false, onDropped: dropped });
+  box.push(ev('a'), 'kid1');
+  await box.flush();
+  expect(box.size()).toBe(1);
+  expect(dropped).not.toHaveBeenCalled();
+});
+
+test('outbox: 진짜로 버릴 때는 기본 기록(console.warn)에 더해 onDropped도 부른다', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const dropped = vi.fn();
+    const box = createOutbox(memStorage(), async () => { throw new ApiError(404, { error: '찾을 수 없습니다' }); }, { autoFlush: false, onDropped: dropped });
+    box.push(ev('a'), 'kid1');
+    await box.flush();
+    expect(box.size()).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(dropped).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test('outbox: 네트워크 오류(ApiError 아님)도 남겨 둔다', async () => {
+  const box = createOutbox(memStorage(), async () => { throw new TypeError('offline'); }, { autoFlush: false });
+  box.push(ev('a'), 'kid1');
+  await box.flush();
+  expect(box.size()).toBe(1);
 });

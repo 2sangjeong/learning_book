@@ -83,6 +83,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
   let disposed = false;
   let intentBound = false;
   let upcoming: Problem | null = null; // 한 문제 앞서 뽑아 둔 다음 문제(미리 받기용)
+  let choicesShown: string | null | undefined; // 지금 그려 둔 숫자 카드의 내용(카드 없음 null, 아직 안 그림 undefined). 같은 카드는 다시 그리지 않는다.
 
   const emit = (type: EventType, payload: Record<string, unknown> = {}): void => {
     if (explain) return; // 설명 모드는 진도에 세지 않는다
@@ -91,8 +92,14 @@ export function createStepController(deps: StepControllerDeps): StepController {
   };
 
   const render = (): void => {
-    view.render(activity.pieces(state), activity.slots(state));
-    ui.setChoices?.(state.phase === 'ask' ? choiceSpecFor(state.problem, state.askStage) : null);
+    view.render(activity.pieces(state), activity.slots(state), activity.scene?.(state) ?? null);
+    // 효과 재생이 끝나며 render가 다시 불려도 같은 카드를 새로 만들면 아이가 고르던 막대·낱개 선택이 지워진다.
+    const spec = state.phase === 'ask' ? choiceSpecFor(state.problem, state.askStage) : null;
+    const shown = spec === null ? null : JSON.stringify(spec);
+    if (shown !== choicesShown) {
+      choicesShown = shown;
+      ui.setChoices?.(spec);
+    }
     ui.onState?.(state);
   };
 
@@ -120,7 +127,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
       return;
     }
     try {
-      await view.play(e, e.t === 'countTogether' ? speaker.count(e.spoken) : undefined);
+      await view.play(e, e.t === 'countTogether' ? speaker.count(e.spoken, e.groupStarts) : undefined);
     } catch {
       // 그림 재생이 실패해도 흐름은 멈추지 않는다
     }
@@ -189,6 +196,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
     prefetchFor(problem); // 단계 첫 문제와, 앞서 뽑았다가 쓰게 된 문제(이미 받았으면 그대로)
     if (upcoming === null) drawAhead();
     view.reset(key);
+    choicesShown = undefined; // 새 문제는 카드를 (같은 내용이어도) 새로 그린다
     render();
     kick();
   }

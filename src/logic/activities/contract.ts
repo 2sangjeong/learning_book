@@ -16,6 +16,22 @@ export interface SlotView {
   center: Vec2;
   zone: string;
 }
+/** 평평한 그림 위에 그릴 칸·글자(로직 좌표). 그림을 식으로(to-equation)가 쓴다. */
+export interface SceneRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface PictureScene {
+  /** 둥근 칸. pieces: 이 칸에 든 조각 id의 앞부분(같이 세기에서 센 조각이 속한 칸을 강조한다). 빈 문자열이면 조각 없음 */
+  boxes: Array<SceneRect & { id: string; pieces: string }>;
+  /** 가운데 정렬 글자(x, y는 글자 중심) */
+  texts: Array<{ id: string; text: string; x: number; y: number; size: number }>;
+  /** 칸·글자·아직 안 보이는 숫자 자리까지 담는 범위(단계가 바뀌어도 같다) */
+  extent: SceneRect;
+}
+
 export interface BaseState<P extends Problem = Problem> {
   problem: P;
   phase: Phase;
@@ -40,7 +56,8 @@ export type Effect =
   | { t: 'snap'; pieceId: string; slot: string }
   | { t: 'return'; pieceId: string }
   | { t: 'bundle'; pieceIds: string[]; rodId: string }
-  | { t: 'countTogether'; spoken: string[]; highlight: string[] } // 같은 길이. 하나씩 강조하며 읽음
+  // 같은 길이. 하나씩 강조하며 읽음. groupStarts: 새 묶음이 시작하는 낱말 번호(앞 묶음을 다 센 뒤 문장 쉼만큼 쉰다)
+  | { t: 'countTogether'; spoken: string[]; highlight: string[]; groupStarts?: number[] }
   | { t: 'showEquation'; line: string; vars: Record<string, number> };
 
 /** 활동이 낼 수 있는 한 줄: say·showEquation의 (line, vars). 목소리 문장 목록(voice.ts)이 쓴다. */
@@ -57,6 +74,8 @@ export interface ActivityDef<S extends BaseState = BaseState> {
   reduce(state: S, action: Action): S;
   pieces(state: S): PieceView[];
   slots(state: S): SlotView[];
+  /** 평평한 그림 뷰가 칸·기호·숫자를 그릴 때 쓴다(없으면 조각만 그린다). */
+  scene?(state: S): PictureScene | null;
   /**
    * 그 문제에서 활동이 낼 수 있는 모든 say·showEquation의 (line, vars). countTick처럼 k가 들어가는 줄은 가능한 k 전부.
    * reduce가 쓰는 varsOf에서 만든다(따로 계산하지 않는다). 문제 종류가 맞지 않으면 init처럼 던진다.

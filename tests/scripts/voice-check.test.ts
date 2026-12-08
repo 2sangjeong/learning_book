@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
@@ -48,6 +48,17 @@ describe('voice:check', () => {
     const ok = run(['--pack', full.dir, '--content', SLICE, '--strict']);
     expect(ok.status).toBe(0);
     expect(ok.stdout).toContain('빠진 키 0개');
+  });
+
+  test('--verify-hash: 이름이 내용의 sha256과 다르면 exit 1, 맞으면 통과', () => {
+    const root = mkdtempSync(join(tmpdir(), 'vcheck-'));
+    const pack = makeVoicePack(root, 'hashed', keys.slice(0, 2));
+    expect(run(['--pack', pack.dir, '--content', SLICE, '--verify-hash']).status).toBe(0);
+    writeFileSync(join(pack.dir, pack.clips[keys[0] as string] as string), 'tampered-bytes');
+    expect(run(['--pack', pack.dir, '--content', SLICE]).status).toBe(0); // 옵션이 없으면 검사하지 않는다
+    const r = run(['--pack', pack.dir, '--content', SLICE, '--verify-hash']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('sha256');
   });
 
   test('인자 오류는 exit 2', () => {

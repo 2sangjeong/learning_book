@@ -1,0 +1,82 @@
+// 그림을 식으로의 칸·기호·숫자 그림: viewBox 범위, 다시 그릴 때 열쇠, 컨트롤러가 scene·묶음 시작을 뷰·박자에 넘기는지.
+import { readFileSync } from 'node:fs';
+import { expect, test, vi } from 'vitest';
+import type { Api } from '../../src/client/api.js';
+import { createStepController } from '../../src/client/stepController.js';
+import type { ActivityView } from '../../src/client/view3d/contract.js';
+import { pictureShapes, pictureViewBox, roundedRectPath, sceneKey } from '../../src/client/view3d/views/pictureOverlay.js';
+import type { ContentDoc, StepDef } from '../../src/content/types.js';
+import { activities } from '../../src/logic/activities/index.js';
+import type { ActivityDef, Effect, PictureScene } from '../../src/logic/activities/contract.js';
+import type { ToEquationState } from '../../src/logic/activities/toEquation.js';
+import type { Event } from '../../src/logic/events.js';
+import type { Problem } from '../../src/logic/problem.js';
+import { REPO_ROOT } from '../fixtures/paths.js';
+
+const def = activities['to-equation'] as ActivityDef<ToEquationState>;
+const full = JSON.parse(readFileSync(`${REPO_ROOT}/content/math.json`, 'utf8')) as ContentDoc;
+const step = full.books.flatMap((b) => b.steps).find((s) => s.id === 'math.b2.s4') as StepDef;
+const P: Problem = { kind: 'equation', a: 17, b: 8, sum: 25, eqChoices: [{ a: 16, b: 8 }, { a: 17, b: 8 }, { a: 17, b: 9 }], choices: [24, 25, 26] };
+const state = def.init(P, { interaction: 'drag' });
+
+test('viewBox는 칸·기호·숫자 자리(extent)까지 담는다', () => {
+  const scene = def.scene!(state) as PictureScene;
+  const shapes = pictureShapes(def.pieces(state));
+  const withScene = pictureViewBox(shapes, scene)!;
+  const without = pictureViewBox(shapes)!;
+  expect(withScene.x).toBeLessThan(scene.extent.x);
+  expect(withScene.x + withScene.w).toBeGreaterThan(scene.extent.x + scene.extent.w);
+  expect(withScene.y + withScene.h).toBeGreaterThan(scene.extent.y + scene.extent.h);
+  expect(withScene.w).toBeGreaterThan(without.w);
+  expect(pictureViewBox([], scene)).toBeNull();
+});
+
+test('sceneKey: 칸·글자 내용이 바뀌면 열쇠가 바뀌고, 같으면 같다. scene 없으면 조각만', () => {
+  const shapes = pictureShapes(def.pieces(state));
+  const first = def.scene!(state) as PictureScene;
+  const next = def.scene!(def.reduce(def.reduce(state, { t: 'effectsConsumed' }), { t: 'answer', value: { a: 17, b: 8 } })) as PictureScene;
+  expect(sceneKey(shapes, first)).toBe(sceneKey(shapes, def.scene!(state) as PictureScene));
+  expect(sceneKey(shapes, first)).not.toBe(sceneKey(shapes, next));
+  expect(sceneKey(shapes, null)).toBe(shapes.map((s) => s.id).join(','));
+});
+
+test('roundedRectPath는 네 모서리를 둥글게 닫는다', () => {
+  const d = roundedRectPath(0, 0, 10, 5, 1);
+  expect(d.startsWith('M1 0')).toBe(true);
+  expect(d.match(/A/g)).toHaveLength(4);
+  expect(d.endsWith('Z')).toBe(true);
+});
+
+test('컨트롤러: render에 activity의 scene을 넘기고, 같이 세기 박자에 묶음 시작을 넘긴다', async () => {
+  const scenes: Array<PictureScene | null | undefined> = [];
+  const counts: Array<[string[], number[] | undefined]> = [];
+  const played: Effect[] = [];
+  const view: ActivityView = {
+    mount: () => {},
+    render: (_p, _s, scene) => { scenes.push(scene); },
+    reset: () => {},
+    play: async (e) => { played.push(e); },
+    onIntent: () => {},
+    unmount: () => {},
+  };
+  const ctl = createStepController({
+    step,
+    activity: def as unknown as ActivityDef,
+    generator: { next: () => P },
+    view,
+    speaker: { available: true, say: async () => {}, count: (w, g) => { counts.push([w, g]); return async () => {}; }, prefetch: () => {}, cancel: () => {}, unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null, setGaps: () => undefined, hasClips: () => false },
+    outbox: { push: (_ev: Event) => {}, flush: async () => {} },
+    api: { progress: async () => ({}) } as unknown as Api,
+    profileId: 'kid1',
+    device: 'ipad',
+    now: () => Date.now(),
+  });
+  ctl.start();
+  await vi.waitFor(() => expect(scenes.length).toBeGreaterThan(0));
+  expect(scenes.at(-1)?.texts.map((t) => t.text)).toEqual(['+', '=', '?']);
+  ctl.answer({ a: 16, b: 8 });
+  await vi.waitFor(() => expect(counts).toHaveLength(1));
+  expect(counts[0]?.[1]).toEqual([8]);
+  expect(counts[0]?.[0]).toHaveLength(16);
+  ctl.dispose?.();
+});
