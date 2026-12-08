@@ -38,7 +38,7 @@ v1(M0–M4, 태스크 T1–T26)은 구현·독립 검증·아빠 실기를 마�
 
 ## 5. 남은 일 (권장 순서)
 
-1. **운영 전 작은 개선 묶음(선택):** 원장의 `minor (deferred)` 중 운영에 영향 있는 것만 골라 한 태스크로(구현자 → 다른 검증자). 후보: 배포 스크립트 안전성(T1 same-sha 재시작이 health를 안 기다림, T11/T20 rollback·promote 점검, T25 `voice.sh push`가 권한을 755/644로 둠 → 700/600), T9 outbox 4xx 막힘, T8 토큰 Map 정리, T18 수식 단계 로그. 일부는 뒤 태스크에서 이미 고쳐졌을 수 있으니 코드로 확인 후 고른다.
+1. **운영 전 작은 개선 묶음(Task 27, feat/m5-prod 구현 후 검증 대기):** 원장의 `minor (deferred)` 중 운영에 영향 있는 것만 골라 한 태스크로(구현자 → 다른 검증자). 후보: 배포 스크립트 안전성(T1 same-sha 재시작이 health를 안 기다림, T11/T20 rollback·promote 점검, T25 `voice.sh push`가 권한을 755/644로 둠 → 700/600), T9 outbox 4xx 막힘, T8 토큰 Map 정리, T18 수식 단계 로그. 일부는 뒤 태스크에서 이미 고쳐졌을 수 있으니 코드로 확인 후 고른다.
 2. **T21 (계획 Task 21):** ① 독립 검증자가 verify + 전체 e2e ② 스테이징 quick 배포 → **M3 점검표**(K1 50블록 fps, K2 첫 화면 시간, K8 두 기기, K9 이어 하기, K10 보상 연출 없음, K13 두 아이 분리, K15 PIN 5회 잠금, K4 스냅) — 아빠 실기 → `<날짜>-m3.md` ③ 스테이징 full 내용 → 아빠 확인 → **G-5** promote → 운영 health ④ K11 관찰(아이 혼자 1권 1단계) ⑤ 문서 동기화. 사전 조건: 아빠가 Cloudflare에 운영 주소(`APP_PUBLIC_HOST`)와 Access를 설정.
 3. **I4 결정:** 운영 rollback 때 남길 승인자 라벨(아빠가 정함).
 4. **G-8:** 운영 코드가 M4를 포함한 뒤 `deploy/voice.sh promote papa --approved-by 아빠`.
