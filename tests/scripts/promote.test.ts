@@ -137,7 +137,7 @@ describe('promote.sh 실제 실행(가짜 ssh)', () => {
 describe('rollback.sh prod --dry-run', () => {
   test('되돌릴 명령만 출력하고 상태를 바꾸지 않는다', () => {
     const t = setup({ 'prod.cur': 'new0002', 'prod.prev': 'old0001' }, 'new0002');
-    const r = t.run(ROLLBACK, ['prod', '--dry-run']);
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠', '--dry-run']);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('[dry-run]');
     expect(r.stdout).toContain('RELEASE=old0001');
@@ -150,16 +150,78 @@ describe('rollback.sh prod --dry-run', () => {
 
   test('운영 상태가 아직 없어도 --dry-run은 자리표시자로 명령을 보여 준다', () => {
     const t = setup({}, 'x');
-    const r = t.run(ROLLBACK, ['prod', '--dry-run']);
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠', '--dry-run']);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('<PREV_SHA>');
   });
 
   test('--dry-run 없이 이전 버전이 없으면 그대로 exit 1', () => {
     const t = setup({}, 'x');
-    const r = t.run(ROLLBACK, ['prod']);
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠']);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('.prev');
+  });
+});
+
+describe('rollback.sh prod 승인자 라벨(I4)', () => {
+  const state = { 'prod.cur': 'new0002', 'prod.prev': 'old0001' };
+
+  test('--approved-by가 없으면 exit 1, 원격·상태·기록을 건드리지 않는다', () => {
+    const t = setup(state, 'new0002');
+    const r = t.run(ROLLBACK, ['prod']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('--approved-by');
+    expect(t.read('calls.log')).toBe('');
+    expect(t.read('state/prod.cur')).toBe('new0002\n');
+    expect(t.log()).toBe('');
+  });
+
+  test('--dry-run이어도 라벨 없이는 멈춘다', () => {
+    const t = setup(state, 'new0002');
+    const r = t.run(ROLLBACK, ['prod', '--dry-run']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('--approved-by');
+    expect(r.stdout).not.toContain('[dry-run]');
+    expect(t.read('calls.log')).toBe('');
+  });
+
+  test('값이 빈 --approved-by, 값 없는 --approved-by, 모르는 옵션도 exit 1', () => {
+    const t = setup(state, 'new0002');
+    expect(t.run(ROLLBACK, ['prod', '--approved-by']).status).toBe(1);
+    expect(t.run(ROLLBACK, ['prod', '--approved-by', '']).status).toBe(1);
+    expect(t.run(ROLLBACK, ['prod', '--approved-by', '아빠', '--bogus']).status).toBe(1);
+    expect(t.read('calls.log')).toBe('');
+  });
+
+  test('라벨이 있으면 되돌리고 기록 행(동작 rollback, 승인자 라벨)을 남긴다', () => {
+    const t = setup(state, 'old0001');
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠']);
+    expect(r.status).toBe(0);
+    expect(t.read('state/prod.cur')).toBe('old0001\n');
+    expect(t.log()).toMatch(/\| old0001 \| prod \| rollback \| 아빠 \| ok \|/);
+    expect(t.log()).toContain('| 날짜 | sha | stage | 종류 | 승인자 | 결과 |');
+  });
+
+  test('health 실패로 원래 버전으로 돌아가도 승인자 라벨과 실패가 남는다', () => {
+    const t = setup(state, 'zzz9999');
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠']);
+    expect(r.status).toBe(1);
+    expect(t.log()).toMatch(/\| old0001 \| prod \| rollback \| 아빠 \| 실패 \|/);
+  });
+
+  test('--dry-run과 함께 쓰면 기록 행을 쓰지 않고 라벨을 보여 준다', () => {
+    const t = setup(state, 'new0002');
+    const r = t.run(ROLLBACK, ['prod', '--dry-run', '--approved-by', '아빠']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('old0001 prod rollback 아빠 ok');
+    expect(t.log()).toBe('');
+  });
+
+  test('staging은 라벨 없이 되돌리고 기존 기록 형식을 쓴다', () => {
+    const t = setup({ 'staging.cur': 'new0002', 'staging.prev': 'old0001' }, 'old0001');
+    const r = t.run(ROLLBACK, ['staging']);
+    expect(r.status).toBe(0);
+    expect(t.log()).toMatch(/\| staging \| rollback \| old0001 \| ok \|/);
   });
 });
 

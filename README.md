@@ -50,7 +50,7 @@ npm run content:check   # 내용 JSON 스키마·의미 검사 + K5(단계당 10
 1. `deploy/deploy.sh [--content slice|quick|full]`: 깨끗한 트리에서 묶음을 만들어 스테이징에 올린다. health의 버전이 sha와 같아지지 않으면 이전 버전으로 자동 복귀하고(같은 sha 재배포가 실패하면 같은 릴리스를 다시 띄워 health까지 확인한다. 그것도 실패하면 exit 2), 이번에 올렸다가 실패한 릴리스 폴더는 지운다(cur/prev가 가리키는 폴더, 복귀까지 실패한 경우는 남긴다). `--dry-run`은 묶음 만들기와 원격 변경 없이 명령만 보여 준다. 묶음을 만들 때 `content/math.json`이 없으면 멈춘다. 결과는 `docs/records/deploy-log.md`에 남는다.
 2. 아빠가 태블릿으로 스테이징을 확인한다.
 3. 아빠가 승인하면 `deploy/promote.sh --sha <sha> --approved-by <라벨> [--kind code|content]`로 운영에 올린다. `--dry-run`을 붙이면 실행할 명령만 보여 준다. sha가 스테이징에서 확인한 릴리스와 다르면(exit 3), 또는 스테이징 `/api/health`의 version이 그 sha가 아니면(exit 4) 올리지 않고, 인자가 빠지면(exit 2) 아무것도 하지 않는다. 운영 health가 실패하면 이전 운영 버전으로 자동 복귀한다.
-4. 문제가 생기면 `deploy/rollback.sh staging|prod`로 한 단계 전 릴리스로 돌아간다(`--dry-run` 지원). 다시 실행하면 원래대로 돌아온다. 되돌릴 릴리스에 지금 쓰는 내용 파일(`content/math.quick.json` 등)이 없으면 시작 전에 멈춘다.
+4. 문제가 생기면 `deploy/rollback.sh staging`, 운영은 `deploy/rollback.sh prod --approved-by <라벨>`로 한 단계 전 릴리스로 돌아간다(`--dry-run` 지원). 운영은 승인자 라벨이 없으면 아무것도 바꾸지 않고 멈추고(exit 1), 기록은 promote.sh와 같은 승인자 표에 `종류=rollback`으로 남는다(라벨에 실명은 쓰지 않는다). 다시 실행하면 원래대로 돌아온다. 되돌릴 릴리스에 지금 쓰는 내용 파일(`content/math.quick.json` 등)이 없으면 시작 전에 멈춘다.
 
 운영을 처음 띄울 때는 아빠의 승인(G-5)이 먼저 필요하다.
 
