@@ -831,6 +831,7 @@ async function unlockEquation(api: APIRequestContext, id: string): Promise<void>
 
 const equationOf = async (page: Page) => (await state(page)).problem as unknown as { a: number; b: number; sum: number; eqChoices: Array<{ a: number; b: number }> };
 const eqCard = (page: Page, a: number, b: number) => page.locator('[data-testid="cards"] .card').filter({ hasText: new RegExp(`^${a} \\+ ${b}$`) });
+const pictureText = (page: Page, id: string) => page.locator(`[data-testid="picture-text-${id}"]`);
 const bubble = (page: Page) => page.locator('[data-testid="bubble"]');
 
 test('math.b2.s4 그림 → 식 정답 경로: 그림 확인 → 식 카드 → 합 카드 → 깨끗한 풀이로 기록되고 단계 완료', async ({ page, playwright, app }, info) => {
@@ -845,17 +846,58 @@ test('math.b2.s4 그림 → 식 정답 경로: 그림 확인 → 식 카드 → 
   await expect(page.locator('[data-testid="picture"] rect')).toHaveCount(Math.floor(p.a / 10)); // 왼쪽 막대
   await expect(page.locator('[data-testid="picture"] circle')).toHaveCount((p.a % 10) + p.b); // 왼쪽 낱개 + 오른쪽 b개
   await expect(bubble(page)).toContainText('어떤 식일까?');
+  // 그림이 식 모양이다: [앞 칸] + [뒤 칸] = [?]가 첫 화면부터 그림 안에 있고, 숫자는 아직 없다
+  await expect(page.locator('[data-testid^="picture-box-"]')).toHaveCount(3);
+  await expect(pictureText(page, 'plus')).toHaveText('+');
+  await expect(pictureText(page, 'equals')).toHaveText('=');
+  await expect(pictureText(page, 'answer')).toHaveText('?');
+  await expect(pictureText(page, 'a')).toHaveCount(0);
+  await expect(pictureText(page, 'b')).toHaveCount(0);
   await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
   await expect(eqCard(page, p.a, p.b)).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('equation-ask-equation.png') });
   await eqCard(page, p.a, p.b).click();
   await expect(bubble(page)).toContainText('모두 몇 개일까?');
+  await expect(pictureText(page, 'a')).toHaveText(String(p.a)); // 식을 맞히면 칸 아래에 앞 수·뒤 수
+  await expect(pictureText(page, 'b')).toHaveText(String(p.b));
+  await expect(pictureText(page, 'answer')).toHaveText('?');
   await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(3);
   await expect(page.locator('[data-testid="cards"] .card').filter({ hasText: /\+/ })).toHaveCount(0); // 이제는 숫자 카드
   await page.screenshot({ path: info.outputPath('equation-ask-sum.png') });
   await cardLabeled(page, p.sum).click();
+  await expect(pictureText(page, 'answer')).toHaveText(String(p.sum)); // 합을 맞히면 ? 자리에 합
   await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
   expect((await progressOf(api, id))[EQ]).toEqual(expect.objectContaining({ state: 'complete', cleanKeys: [`equation:${p.a}+${p.b}`] }));
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b2.s4 그림 → 식 배치: 가로·세로 화면 모두 [앞 칸] + [뒤 칸] = [?]가 한 줄이고, 막대–낱개는 칸 사이보다 가깝다', async ({ page, playwright, app }) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockEquation(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, EQ);
+  for (const vp of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }]) {
+    await page.setViewportSize(vp);
+    const box = async (tid: string) => (await page.locator(`[data-testid="${tid}"]`).boundingBox()) as { x: number; y: number; width: number; height: number };
+    const [a, b, sum, plus, equals] = [await box('picture-box-a'), await box('picture-box-b'), await box('picture-box-sum'), await box('picture-text-plus'), await box('picture-text-equals')];
+    expect(a.y).toBeCloseTo(b.y, 0); // 한 줄
+    expect(b.y).toBeCloseTo(sum.y, 0);
+    expect(a.x + a.width).toBeLessThan(plus.x);
+    expect(plus.x + plus.width).toBeLessThan(b.x);
+    expect(b.x + b.width).toBeLessThan(equals.x);
+    expect(equals.x + equals.width).toBeLessThan(sum.x);
+    expect(sum.x + sum.width).toBeLessThanOrEqual(vp.width);
+    expect(a.x).toBeGreaterThanOrEqual(0);
+    const gapBetweenBoxes = b.x - (a.x + a.width);
+    // 막대(rect)와 같은 칸 낱개(circle) 사이: 막대가 있으면 칸 사이 간격의 절반보다 가깝다
+    const rods = await page.locator('[data-testid="picture"] rect').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().right));
+    const ones = await page.locator('[data-piece^="au"] circle').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+    if (rods.length > 0 && ones.length > 0) expect(Math.min(...ones) - Math.max(...rods)).toBeLessThan(gapBetweenBoxes / 2);
+    await expect(page.locator('[data-testid="picture-text-plus"]')).toBeVisible();
+  }
   expect(errors).toEqual([]);
   await api.dispose();
 });

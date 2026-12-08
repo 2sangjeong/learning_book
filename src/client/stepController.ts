@@ -91,7 +91,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
   };
 
   const render = (): void => {
-    view.render(activity.pieces(state), activity.slots(state));
+    view.render(activity.pieces(state), activity.slots(state), activity.scene?.(state) ?? null);
     ui.setChoices?.(state.phase === 'ask' ? choiceSpecFor(state.problem, state.askStage) : null);
     ui.onState?.(state);
   };
@@ -120,7 +120,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
       return;
     }
     try {
-      await view.play(e, e.t === 'countTogether' ? speaker.count(e.spoken) : undefined);
+      await view.play(e, e.t === 'countTogether' ? speaker.count(e.spoken, e.groupStarts) : undefined);
     } catch {
       // 그림 재생이 실패해도 흐름은 멈추지 않는다
     }

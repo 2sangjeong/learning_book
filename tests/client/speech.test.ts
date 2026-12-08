@@ -418,6 +418,32 @@ test('speaker 팩: count 첫 낱말도 앞 문장 뒤 쉼을 지키고, 낱말 �
   expect(Date.now() - w).toBeLessThan(80); // 낱말 사이에 문장 쉼이 끼지 않는다
 });
 
+test('speaker 팩: count의 묶음 시작(groupStarts) 앞에서는 앞 낱말 뒤에 wordGapMs 대신 sentenceGapMs만큼 쉰다', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['하나', '둘', '셋']);
+  const sp = createSpeaker({ choice: 'mom', device, clips, sentenceGapMs: 150, wordGapMs: 10 });
+  const beat = sp.count(['하나', '둘', '셋'], [2]);
+  await beat(0);
+  const w = Date.now();
+  await beat(1); // 둘 → 다음이 묶음 시작
+  expect(Date.now() - w).toBeGreaterThanOrEqual(145);
+  const x = Date.now();
+  await beat(2);
+  expect(Date.now() - x).toBeLessThan(100);
+  expect(clips.plays).toEqual(['하나', '둘', '셋']);
+});
+
+test('speaker device: groupStarts 앞 박자는 highlightMs에 sentenceGapMs를 더해 쉰다', async () => {
+  const sp = createSpeaker({ choice: 'device', device: fakeDevice(), highlightMs: 5, sentenceGapMs: 120 });
+  const beat = sp.count(['하나', '둘', '셋'], [2]);
+  const w = Date.now();
+  await beat(0);
+  expect(Date.now() - w).toBeLessThan(80);
+  const x = Date.now();
+  await beat(1);
+  expect(Date.now() - x).toBeGreaterThanOrEqual(120);
+});
+
 test('speaker 팩: 쉼 도중 cancel하면 그 클립은 시작하지 않고 새 say는 막히지 않는다', async () => {
   const device = fakeDevice();
   const clips = fakeClips(['가', '나', '다']);

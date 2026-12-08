@@ -98,8 +98,8 @@ export type VoiceChoice = 'off' | 'device' | string;
 export interface Speaker {
   readonly available: boolean;
   say(line: RenderedLine): Promise<void>;
-  /** 같이 세기 박자: view가 i번째 강조 때 부르고 기다린다 */
-  count(words: string[]): (i: number) => Promise<void>;
+  /** 같이 세기 박자: view가 i번째 강조 때 부르고 기다린다. groupStarts: 새 묶음이 시작하는 낱말 번호(그 앞에서 문장 쉼만큼 쉰다) */
+  count(words: string[], groupStarts?: number[]): (i: number) => Promise<void>;
   prefetch(keys: string[]): void;
   cancel(): void;
   unlock(): void;
@@ -218,8 +218,10 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
         if (g === gen) await speakClip(key, line, g);
       });
     },
-    count(words): (i: number) => Promise<void> {
+    count(words, groupStarts = []): (i: number) => Promise<void> {
       const made = gen;
+      // 새 묶음이 시작하기 앞의 낱말 뒤에는 낱말 쉼 대신 문장 쉼만큼 쉰다(앞 칸을 다 센 뒤 쉬고 뒤 칸을 센다)
+      const restAfter = (i: number): number => (groupStarts.includes(i + 1) ? sentenceGapMs : wordGapMs);
       const joined: RenderedLine = { display: '', speech: words.join(', '), voices: [] };
       const keys = words.map(speechKey);
       if (mode === 'pack' && words.length > 0 && keys.every((k) => (clips as ClipPlayer).has(k))) {
@@ -230,7 +232,7 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
             if (i === 0) await restBeforeClip(); // 앞 문장 뒤 쉼. 낱말 사이는 wordGapMs만
             if (g !== gen) return;
             await speakClip(keys[i] as string, word, g);
-            if (g === gen) await wait(wordGapMs);
+            if (g === gen) await wait(restAfter(i));
           });
         };
       }
@@ -239,7 +241,7 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
           if (mode === 'device') void device.say(joined);
           else void enqueue(() => device.say(joined));
         }
-        return wait(highlightMs);
+        return wait(highlightMs + (groupStarts.includes(i + 1) ? sentenceGapMs : 0));
       };
     },
     prefetch(keys): void {

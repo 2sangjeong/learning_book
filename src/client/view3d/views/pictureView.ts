@@ -15,8 +15,8 @@ export function createPictureView(): ActivityView {
     reset(): void {
       overlay?.hide();
     },
-    render(pieces): void {
-      overlay?.show(pieces);
+    render(pieces, _slots, scene): void {
+      overlay?.show(pieces, scene ?? null);
     },
     /** 같이 세기만 그린다: 조각을 하나씩 강조한다. */
     async play(e: Effect, pace?: (i: number) => Promise<void>): Promise<void> {

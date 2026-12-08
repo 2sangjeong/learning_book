@@ -1,5 +1,5 @@
 // place-value-build의 그림(picture) 문제: 막대 그림과 점을 평평한 SVG로 보여 준다. 3D 무대 위에 덮고, 장식은 넣지 않는다.
-import type { PieceView } from '../../../logic/activities/contract.js';
+import type { PictureScene, PieceView } from '../../../logic/activities/contract.js';
 import { COLORS, ROD_LENGTH } from '../blocks.js';
 
 export interface PictureShape {
@@ -18,22 +18,37 @@ const INK = '#8c6a1a';
 
 export const pictureShapes = (pieces: PieceView[]): PictureShape[] => pieces.map((p) => ({ id: p.id, kind: p.kind, x: p.home.x, y: p.home.y }));
 
-/** 그림이 모두 들어오는 viewBox(로직 좌표). 그림이 없으면 null. */
-export function pictureViewBox(shapes: PictureShape[]): { x: number; y: number; w: number; h: number } | null {
+const BOX_RADIUS = 0.9;
+const BOX_STROKE = '#c9b98f';
+const BOX_STROKE_W = 0.1;
+const BOX_ACTIVE_W = 0.3;
+
+/** 둥근 네모 path(svg의 rect를 쓰지 않는다: 그림의 막대 수를 rect 수로 센다) */
+export function roundedRectPath(x: number, y: number, w: number, h: number, r: number): string {
+  return `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+}
+
+/** 그림이 모두 들어오는 viewBox(로직 좌표). 그림이 없으면 null. scene이 있으면 칸·글자 범위도 담는다. */
+export function pictureViewBox(shapes: PictureShape[], scene: PictureScene | null = null): { x: number; y: number; w: number; h: number } | null {
   if (shapes.length === 0) return null;
   const half = (s: PictureShape): { hx: number; hy: number } => (s.kind === 'rod' ? { hx: ROD_HALF_WIDTH, hy: ROD_LENGTH / 2 } : { hx: RADIUS, hy: RADIUS });
-  const minX = Math.min(...shapes.map((s) => s.x - half(s).hx)) - MARGIN;
-  const maxX = Math.max(...shapes.map((s) => s.x + half(s).hx)) + MARGIN;
-  const minY = Math.min(...shapes.map((s) => s.y - half(s).hy)) - MARGIN;
-  const maxY = Math.max(...shapes.map((s) => s.y + half(s).hy)) + MARGIN;
+  const ex = scene?.extent;
+  const minX = Math.min(...shapes.map((s) => s.x - half(s).hx), ...(ex ? [ex.x] : [])) - MARGIN;
+  const maxX = Math.max(...shapes.map((s) => s.x + half(s).hx), ...(ex ? [ex.x + ex.w] : [])) + MARGIN;
+  const minY = Math.min(...shapes.map((s) => s.y - half(s).hy), ...(ex ? [ex.y] : [])) - MARGIN;
+  const maxY = Math.max(...shapes.map((s) => s.y + half(s).hy), ...(ex ? [ex.y + ex.h] : [])) + MARGIN;
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
+
+/** 다시 그려야 하는지 가리는 열쇠: 조각 id와 칸·글자 내용 */
+export const sceneKey = (shapes: PictureShape[], scene: PictureScene | null): string =>
+  shapes.map((s) => s.id).join(',') + (scene === null ? '' : '|' + scene.texts.map((t) => `${t.id}=${t.text}`).join(','));
 
 const css = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 
 export interface PictureOverlay {
-  /** 그림을 새로 그린다(같은 조각이면 그대로 둔다). */
-  show(pieces: PieceView[]): void;
+  /** 그림을 새로 그린다(같은 조각·같은 칸·글자면 그대로 둔다). */
+  show(pieces: PieceView[], scene?: PictureScene | null): void;
   hide(): void;
   /** 한 조각만 강조한다(null이면 모두 끈다). */
   highlight(id: string | null): void;
@@ -44,6 +59,7 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
   let svg: SVGSVGElement | null = null;
   let drawn = '';
   const fills = new Map<string, { el: SVGElement; base: string }>();
+  const boxes: Array<{ el: SVGElement; pieces: string }> = [];
 
   const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] => {
     const e = document.createElementNS(SVG_NS, tag);
@@ -51,17 +67,33 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
     return e;
   };
 
-  function draw(shapes: PictureShape[]): SVGSVGElement | null {
-    const box = pictureViewBox(shapes);
+  function drawScene(root: SVGSVGElement, scene: PictureScene): void {
+    boxes.length = 0;
+    for (const b of scene.boxes) {
+      const path = el('path', { d: roundedRectPath(b.x, b.y, b.w, b.h, BOX_RADIUS), fill: 'none', stroke: BOX_STROKE, 'stroke-width': BOX_STROKE_W, 'data-testid': `picture-box-${b.id}` });
+      root.append(path);
+      boxes.push({ el: path, pieces: b.pieces });
+    }
+    for (const t of scene.texts) {
+      const text = el('text', { x: t.x, y: t.y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': t.size, 'font-weight': 700, fill: INK, 'data-testid': `picture-text-${t.id}` });
+      text.textContent = t.text;
+      root.append(text);
+    }
+  }
+
+  function draw(shapes: PictureShape[], scene: PictureScene | null): SVGSVGElement | null {
+    const box = pictureViewBox(shapes, scene);
     if (box === null) return null;
     const root = el('svg', {
       class: 'picture-overlay',
       viewBox: `${box.x} ${box.y} ${box.w} ${box.h}`,
       role: 'img',
-      'aria-label': '막대와 낱개 그림',
+      'aria-label': scene === null ? '막대와 낱개 그림' : '앞 수, 뒤 수, 합의 막대와 낱개 그림',
       'data-testid': 'picture',
     });
     fills.clear();
+    boxes.length = 0;
+    if (scene !== null) drawScene(root, scene);
     for (const s of shapes) {
       const g = el('g', { 'data-piece': s.id });
       const base = s.kind === 'rod' ? COLORS.rod : COLORS.unit;
@@ -84,12 +116,12 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
   }
 
   return {
-    show(pieces): void {
+    show(pieces, scene = null): void {
       const shapes = pictureShapes(pieces);
-      const key = shapes.map((s) => s.id).join(',');
+      const key = sceneKey(shapes, scene);
       if (svg !== null && key === drawn) return;
       svg?.remove();
-      svg = draw(shapes);
+      svg = draw(shapes, scene);
       drawn = key;
       if (svg !== null) host.append(svg);
     },
@@ -98,14 +130,21 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
       svg = null;
       drawn = '';
       fills.clear();
+      boxes.length = 0;
     },
     highlight(id): void {
       for (const [k, f] of fills) f.el.setAttribute('fill', k === id ? css(COLORS.highlight) : f.base);
+      for (const b of boxes) {
+        const active = id !== null && b.pieces !== '' && id.startsWith(b.pieces);
+        b.el.setAttribute('stroke', active ? INK : BOX_STROKE);
+        b.el.setAttribute('stroke-width', String(active ? BOX_ACTIVE_W : BOX_STROKE_W));
+      }
     },
     dispose(): void {
       svg?.remove();
       svg = null;
       fills.clear();
+      boxes.length = 0;
     },
   };
 }
