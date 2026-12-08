@@ -231,3 +231,38 @@ test('확인용 화면이 켜져 있으면 가만히 있어도 계속 그린다(
   await page.waitForTimeout(1000);
   expect((await draws(page)) - d0).toBeGreaterThan(20);
 });
+
+test('확인용 화면을 접으면 "확인" 버튼만 남아 블록 끌기를 가리지 않고, 새로고침 뒤에도 접힌 채이며, 펴면 돌아온다', async ({ page, request }) => {
+  const errors = await openStep(page, request);
+  const overlay = page.locator('[data-testid="debug"]');
+  const toggle = overlay.locator('[data-testid="debug-toggle"]');
+  await expect(overlay).toContainText('fps');
+  await expect(toggle).toHaveText('접기');
+  await toggle.click();
+  await expect(toggle).toHaveText('확인');
+  expect((await overlay.innerText()).trim()).toBe('확인'); // 눈에 보이는 것은 버튼 하나뿐(숨긴 줄은 innerText에 없다)
+  await expect(page.locator('[data-testid="gap-controls"]')).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem('debug.collapsed.v1'))).toBe('1');
+  expect(await page.evaluate(() => '__mb' in window)).toBe(true); // 훅은 그대로
+  const box = (await toggle.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(32);
+
+  // 접힌 채로 블록을 끌 수 있다(남는 버튼 말고는 포인터를 막지 않는다). a가 9이면 한 개로 막대가 되어 조각이 사라지므로 넘긴다.
+  for (let i = 0; i < 30 && (await state(page)).problem.a >= 9; i++) {
+    await page.locator('[data-testid="skip"]').click();
+    await page.waitForTimeout(150);
+  }
+  const first = await dragNextLooseIntoFrame(page);
+  await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === first.id)?.slot).toBe('f' + first.slot);
+
+  await page.reload();
+  await expect(page.locator('[data-testid="debug"] [data-testid="debug-toggle"]')).toHaveText('확인');
+  expect((await page.locator('[data-testid="debug"]').innerText()).trim()).toBe('확인');
+
+  await page.locator('[data-testid="debug"] [data-testid="debug-toggle"]').click();
+  await expect(page.locator('[data-testid="debug"] [data-testid="debug-toggle"]')).toHaveText('접기');
+  await expect(page.locator('[data-testid="debug"]')).toContainText('fps');
+  expect(await page.locator('[data-testid="debug"]').innerText()).toContain('fps');
+  expect(await page.evaluate(() => localStorage.getItem('debug.collapsed.v1'))).toBeNull();
+  expect(errors).toEqual([]);
+});

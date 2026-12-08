@@ -292,6 +292,19 @@ for (const vp of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
     expect(overlay.width).toBeLessThanOrEqual(300);
     await page.locator('[data-testid="gap-word"]').fill('700'); // 실제로 조작된다
     await expect(page.locator('[data-testid="gap-controls"]')).toContainText('700');
+    // 접기 버튼(펼친 상태, 접은 상태 모두)이 화면 안에 있고 손가락으로 누를 만하다
+    const toggle = page.locator('[data-testid="debug"] [data-testid="debug-toggle"]');
+    for (const label of ['접기', '확인']) {
+      await expect(toggle).toHaveText(label);
+      const b = (await toggle.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(vp.width);
+      expect(b.y + b.height).toBeLessThanOrEqual(vp.height);
+      expect(b.height).toBeGreaterThanOrEqual(32);
+      if (label === '접기') await toggle.click();
+    }
+    await expect(page.locator('[data-testid="gap-controls"]')).toBeHidden();
   });
 }
 

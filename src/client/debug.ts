@@ -9,6 +9,8 @@ import type { Route } from './router.js';
 import { SENTENCE_GAP_MAX, STEP_MS, WORD_GAP_MAX, type GapSettings } from './voiceGaps.js';
 
 export const DEBUG_KEY = 'debug';
+/** 패널 접힘 상태('1' = 접힘). 확인용 화면 켜기/끄기(DEBUG_KEY)와 따로 둔다. */
+export const DEBUG_COLLAPSED_KEY = 'debug.collapsed.v1';
 export const EVENT_LOG_MAX = 20;
 
 export const isDebugOn = (storage: Pick<Storage, 'getItem'>): boolean => storage.getItem(DEBUG_KEY) === '1';
@@ -84,7 +86,15 @@ export function createDebug(deps: DebugDeps): Debug {
   let benchResult: BenchResult | null = null;
   let stopBench: (() => void) | null = null;
   // 쉼 조절 칸은 한 번만 만든다(1초마다 다시 그리는 칸 안에 두면 끄는 도중 끊긴다).
-  const title = h('div', { class: 'debug-title', text: '확인용' });
+  let collapsed = false;
+  try {
+    collapsed = deps.storage.getItem(DEBUG_COLLAPSED_KEY) === '1';
+  } catch {
+    // 저장소를 읽을 수 없으면 펼친 채 시작한다
+  }
+  const title = h('span', { class: 'debug-title', text: '확인용' });
+  const toggle = h('button', { class: 'debug-button debug-toggle', text: collapsed ? '확인' : '접기', attrs: { type: 'button', 'data-testid': 'debug-toggle' } });
+  const bar = h('div', { class: 'debug-bar' }, title, toggle);
   const head = h('div', {});
   const events = h('div', {});
   const controls = h('div', { class: 'debug-controls', attrs: { 'data-testid': 'gap-controls' } });
@@ -145,8 +155,29 @@ export function createDebug(deps: DebugDeps): Debug {
   };
   const win = window as unknown as { __mb?: typeof hooks };
 
+  /** 접힘 상태를 화면에 맞춘다: 남는 것은 버튼 하나뿐이고, 그리는 일(paint)도 멈춘다. */
+  function applyCollapsed(): void {
+    toggle.textContent = collapsed ? '확인' : '접기';
+    if (overlay !== null) overlay.className = collapsed ? 'debug-overlay debug-collapsed' : 'debug-overlay';
+    title.hidden = collapsed;
+    head.hidden = collapsed;
+    events.hidden = collapsed;
+    controls.hidden = collapsed;
+    if (!collapsed) paint();
+  }
+  toggle.addEventListener('click', () => {
+    collapsed = !collapsed;
+    try {
+      if (collapsed) deps.storage.setItem(DEBUG_COLLAPSED_KEY, '1');
+      else deps.storage.removeItem(DEBUG_COLLAPSED_KEY);
+    } catch {
+      // 저장소를 쓸 수 없으면 이번 화면에서만 접힌다
+    }
+    applyCollapsed();
+  });
+
   function paint(): void {
-    if (overlay === null) return;
+    if (overlay === null || collapsed) return;
     const stats = hooks.voice();
     controls.hidden = hooks.route().name === 'step'; // 활동 화면에서는 끌기를 가리지 않게 접는다(쉼 조절은 지도에서)
     if (previewButton !== null) previewButton.hidden = !(deps.preview?.available() ?? false);
@@ -189,13 +220,14 @@ export function createDebug(deps: DebugDeps): Debug {
       win.__mb = hooks;
       if (overlay === null && host !== null) {
         overlay = h('div', { class: 'debug-overlay', attrs: { 'data-testid': 'debug' } });
-        overlay.append(title, controls, head, events); // 쉼 조절 칸을 위에 둔다(가로 화면에서도 잘리지 않게)
+        overlay.append(bar, controls, head, events); // 쉼 조절 칸을 위에 둔다(가로 화면에서도 잘리지 않게)
         host.append(overlay);
         void deps.loadVersion().then((v) => {
           version = v;
           paint();
         }, () => {});
         startLoop();
+        applyCollapsed();
       }
       paint();
     } else {
