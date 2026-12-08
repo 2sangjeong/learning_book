@@ -4,7 +4,8 @@
 #   deploy/voice.sh push <팩 폴더> [--dry-run]                          스테이징에 올림
 #   deploy/voice.sh promote <id> --approved-by <라벨> [--dry-run]       스테이징 팩을 운영으로 복사(승인은 사람이 한다)
 #   exit 2: 인자 오류   exit 1: 검사·health·확인 실패
-#   --dry-run: 실행할 명령만 출력한다(상태 읽기와 로컬 형식 검사만 실제로 한다).
+#   --dry-run: 실행할 명령만 출력한다(상태 읽기와 형식 검사만 실제로 한다. promote는 검사를 위해 스테이징 팩을 임시 폴더로 내려받는다).
+#   push는 홈 서버에 700/600으로 둔다(컨테이너 사용자 = 파일 소유자 uid 1000).
 # 팩을 바꾸면 컨테이너를 다시 띄운다(서버는 시작할 때 한 번 읽는다). id는 역할 이름(예: dad)을 쓰고 실명은 쓰지 않는다.
 set -euo pipefail
 
@@ -83,8 +84,8 @@ case "$cmd" in
     content="$(current_content staging)"
     [ "$dry" = 1 ] && enable_dry_run
     remote "mkdir -p $REMOTE_DIR/voices-staging"
-    # 읽기 권한을 열어 둔다(컨테이너 사용자 uid 1000이 읽는다).
-    run_rsync -a --delete --chmod=D755,F644 -e 'ssh -o BatchMode=yes' "$dir/" "$HOME_SERVER_HOST:$REMOTE_DIR_REL/voices-staging/$id/"
+    # 소유자만 읽고 쓴다(700/600). 컨테이너 사용자(uid 1000)가 파일 소유자라서 그대로 읽는다.
+    run_rsync -a --delete --chmod=D700,F600 -e 'ssh -o BatchMode=yes' "$dir/" "$HOME_SERVER_HOST:$REMOTE_DIR_REL/voices-staging/$id/"
     if remote_up staging "$sha" "$content" && wait_health staging "$sha" && { [ "$dry" = 1 ] || voices_has staging "$id"; }; then
       log_row staging voice-push "$sha" "ok($id)"
       if [ "$dry" = 1 ]; then echo "[dry-run] 끝: 아무것도 실행하지 않았습니다"; else echo "목소리 팩 $id 를 스테이징에 올렸습니다"; fi
@@ -97,6 +98,11 @@ case "$cmd" in
   promote)
     id="$arg"
     remote "test -f $REMOTE_DIR/voices-staging/$id/manifest.json" || { echo "voice.sh promote: 스테이징에 팩 $id 가 없습니다" >&2; exit 1; }
+    # 운영에 복사하기 전에 스테이징 팩을 내려받아(읽기) voice:check와 같은 형식 검사 + 파일 이름 = 바이트 sha256 앞 16자리 검사를 한다.
+    chk="$(mktemp -d)"
+    trap 'rm -rf "$chk"' EXIT
+    rsync -a -e 'ssh -o BatchMode=yes' "$HOME_SERVER_HOST:$REMOTE_DIR_REL/voices-staging/$id/" "$chk/$id/" || { echo "voice.sh promote: 스테이징 팩을 내려받지 못했습니다" >&2; exit 1; }
+    (cd "$ROOT" && npm run --silent voice:check -- --pack "$chk/$id" --verify-hash) || { echo "voice.sh promote: 스테이징 팩 형식·이름 검사 실패, 운영에 복사하지 않습니다" >&2; exit 1; }
     stage_vars prod
     sha="$(current_release prod)"
     content="$(current_content prod)"

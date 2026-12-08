@@ -26,6 +26,10 @@ if [ -z "$prev" ]; then
 elif ! remote "test -d $REMOTE_DIR/releases/$prev"; then
   echo "rollback.sh: 이전 릴리스 폴더가 없습니다: $prev" >&2
   exit 1
+elif ! release_has_content "$prev" "$content"; then
+  # 되돌리면 서버가 그 내용 파일을 못 찾아 시작에 실패한다. 아무것도 바꾸기 전에 멈춘다.
+  echo "rollback.sh: 이전 릴리스 $prev 에 내용 파일(content/$(basename "$(content_file "$content")"))이 없어 내용 $content 으로는 되돌릴 수 없습니다. 아무것도 바꾸지 않았습니다" >&2
+  exit 1
 fi
 [ "$dry" = 1 ] && enable_dry_run
 

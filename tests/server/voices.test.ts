@@ -41,6 +41,21 @@ describe('loadVoicePacks', () => {
     expect(logs.join('\n')).toContain('mismatch');
   });
 
+  test('checkVoicePack verifyHash: 파일 이름이 바이트 sha256 앞 16자리와 같아야 통과(기본은 검사 안 함)', () => {
+    const root = tmp();
+    const good = makeVoicePack(root, 'good-hash', KEYS);
+    expect(checkVoicePack(good.dir, { verifyHash: true }).errors).toEqual([]);
+    // 이름 형식은 맞지만 내용과 무관한 이름(다른 바이트를 같은 이름으로 바꿔 친 경우)
+    const bad = makeVoicePack(root, 'bad-hash', KEYS);
+    writeFileSync(join(bad.dir, bad.clips['하나'] as string), 'tampered-bytes');
+    expect(checkVoicePack(bad.dir).errors).toEqual([]); // 서버가 시작할 때 쓰는 기본 검사는 그대로(해시 계산 없음)
+    const r = checkVoicePack(bad.dir, { verifyHash: true });
+    expect(r.pack).toBeUndefined();
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toContain('하나');
+    expect(r.errors[0]).toContain('sha256');
+  });
+
   test('폴더가 없으면 []', () => {
     const logs: string[] = [];
     expect(loadVoicePacks(join(tmp(), 'nope'), (m) => logs.push(m))).toEqual([]);

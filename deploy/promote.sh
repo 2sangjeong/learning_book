@@ -2,6 +2,7 @@
 # 운영 반영: 스테이징에서 아빠가 확인한 릴리스(sha)를 운영으로 올린다. 승인(G-7)은 사람이 하고, 이 스크립트는 승인자 라벨을 기록한다.
 # 사용: deploy/promote.sh --sha <sha> --approved-by <라벨> [--kind code|content] [--dry-run]
 #   exit 2: 인자 오류(--sha·--approved-by 없음 등)   exit 3: sha가 스테이징의 현재 릴리스와 다름
+#   exit 4: 스테이징 /api/health 의 version이 그 sha가 아님(상태 파일만 맞고 실제로는 다른 릴리스가 돌고 있음)
 #   --dry-run: 실행할 원격 명령만 출력한다(상태 읽기만 실제로 한다). health 실패 시 이전 운영 sha로 자동 복귀.
 set -euo pipefail
 
@@ -28,6 +29,12 @@ staged="$(read_state staging cur)"
 if [ "$sha" != "$staged" ]; then
   echo "promote.sh: $sha 는 스테이징의 현재 릴리스(${staged:-없음})가 아닙니다. 스테이징에서 확인한 sha만 운영으로 올립니다" >&2
   exit 3
+fi
+# 승인은 "스테이징에서 아빠가 본 것"에 대한 것이다. 상태 파일만이 아니라 지금 돌고 있는 버전도 그 sha여야 한다(읽기).
+live="$(health_version staging)"
+if [ "$live" != "$sha" ]; then
+  echo "promote.sh: 스테이징이 지금 $sha 를 돌리고 있지 않습니다(/api/health version: ${live:-응답 없음}). 스테이징을 확인한 릴리스만 운영으로 올립니다" >&2
+  exit 4
 fi
 if ! remote "test -d $REMOTE_DIR/releases/$sha"; then
   echo "promote.sh: 릴리스 폴더가 없습니다: $sha" >&2
