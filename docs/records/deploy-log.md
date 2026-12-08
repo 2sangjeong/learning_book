@@ -25,3 +25,4 @@
 | 2026-12-08 14:46 | staging | deploy | a5e86bb | ok(quick) |
 | 2026-12-08 16:02 | staging | deploy | 56d5442 | ok(quick) |
 | 2026-12-08 16:08 | staging | deploy | 86e594e | ok(quick) |
+| 2026-12-08 16:17 | staging | voice-push | 86e594e | ok(papa) |
