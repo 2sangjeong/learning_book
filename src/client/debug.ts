@@ -15,6 +15,8 @@ export const isDebugOn = (storage: Pick<Storage, 'getItem'>): boolean => storage
 
 export interface EventLog {
   add(ev: Event): void;
+  /** 이벤트가 아닌 한 줄 기록(예: 버린 묶음). */
+  note(type: string, detail: string): void;
   list(): Array<{ type: string; stepId: string; ts: string }>;
 }
 
@@ -24,6 +26,10 @@ export function createEventLog(max = EVENT_LOG_MAX): EventLog {
   return {
     add(ev): void {
       items.push({ type: ev.type, stepId: ev.stepId, ts: ev.ts });
+      while (items.length > max) items.shift();
+    },
+    note(type, detail): void {
+      items.push({ type, stepId: detail, ts: new Date().toISOString() });
       while (items.length > max) items.shift();
     },
     list: () => [...items],
@@ -57,6 +63,8 @@ export interface Debug {
   enabled(): boolean;
   setEnabled(on: boolean): void;
   logEvent(ev: Event): void;
+  /** 보관함이 서버 거절로 버린 묶음을 이벤트 목록에 한 줄 남긴다(내용 없음). */
+  logDrop(count: number, status: number): void;
   bindStep(h: StepHandle | null): void;
   setMsToMenu(ms: number): void;
   /** 켜져 있으면 화면 구석에 붙인다. */
@@ -212,6 +220,7 @@ export function createDebug(deps: DebugDeps): Debug {
       apply();
     },
     logEvent: (ev) => log.add(ev),
+    logDrop: (count, status) => log.note('outbox_dropped', `${count}개 응답 ${status}`),
     bindStep: (s) => {
       step = s;
     },

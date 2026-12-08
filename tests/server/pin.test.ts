@@ -140,24 +140,25 @@ test('토큰 만료(601초 뒤) 403, 600초 안에는 유효', async () => {
 test('만료된 부모 토큰은 발급할 때와 검사할 때 저장소(Map)에서 지운다', async () => {
   const clock = { t: 1_800_000_000_000 };
   const app = Fastify();
-  const pin = registerPin(app, openDb(newDataDir()), () => clock.t);
+  const store = new Map<string, number>(); // 시험이 저장소를 직접 들여다본다(운영 인터페이스에는 노출하지 않는다)
+  const pin = registerPin(app, openDb(newDataDir()), () => clock.t, store);
   app.get('/guarded', { onRequest: pin.requireParent }, async () => ({ ok: true }));
   const post = (url: string, payload: object) => app.inject({ method: 'POST', url, payload });
   expect((await post('/api/pin/setup', { pin: '4821' })).statusCode).toBe(201);
   const tokens: string[] = [];
   for (let i = 0; i < 3; i++) tokens.push(((await post('/api/pin/verify', { pin: '4821' })).json() as { token: string }).token);
-  expect(pin.tokenCount()).toBe(3);
+  expect(store.size).toBe(3);
 
   // 유효 시간이 지나면: 새 토큰을 발급하는 순간 만료된 셋이 정리된다
   clock.t += TOKEN_TTL_MS + 1;
   const fresh = ((await post('/api/pin/verify', { pin: '4821' })).json() as { token: string }).token;
-  expect(pin.tokenCount()).toBe(1);
+  expect(store.size).toBe(1);
   expect((await app.inject({ url: '/guarded', headers: { 'x-parent-token': fresh } })).statusCode).toBe(200);
   expect((await app.inject({ url: '/guarded', headers: { 'x-parent-token': tokens[0] as string } })).statusCode).toBe(403);
 
   // 검사 때도 정리한다: 발급 없이 시간만 지나도 다음 검사에서 비워진다
   clock.t += TOKEN_TTL_MS + 1;
   expect((await app.inject({ url: '/guarded', headers: { 'x-parent-token': fresh } })).statusCode).toBe(403);
-  expect(pin.tokenCount()).toBe(0);
+  expect(store.size).toBe(0);
   await app.close();
 });

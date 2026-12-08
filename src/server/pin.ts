@@ -22,13 +22,16 @@ interface HouseholdRow {
 export interface Pin {
   /** 등록한 경로에서 부모 토큰을 확인한다(onRequest 훅으로 쓴다). */
   requireParent: onRequestAsyncHookHandler;
-  /** 저장소에 든 토큰 수(만료됐지만 아직 정리되지 않은 것 포함). 시험용. */
-  tokenCount(): number;
 }
 
 /** PIN 설정·확인 경로와 부모 토큰 저장소. 잠금 상태는 DB에 있어 재시작·다른 기기로 우회할 수 없다. */
-export function registerPin(app: FastifyInstance, db: Db, now: () => number): Pin {
-  const tokens = new Map<string, number>(); // token → 만료 시각(ms). 서버를 재시작하면 사라진다.
+export function registerPin(
+  app: FastifyInstance,
+  db: Db,
+  now: () => number,
+  /** token → 만료 시각(ms). 서버를 재시작하면 사라진다. 시험이 저장소를 들여다보려고 바꿔 넣을 수 있다. */
+  tokens: Map<string, number> = new Map(),
+): Pin {
   // 만료된 토큰은 발급·검사 때마다 지운다(오래 켜 둬도 Map이 자라지 않게).
   const sweep = (t: number): void => {
     for (const [token, exp] of tokens) if (exp < t) tokens.delete(token);
@@ -96,5 +99,5 @@ export function registerPin(app: FastifyInstance, db: Db, now: () => number): Pi
     if (exp !== undefined && exp >= t) return;
     return reply.code(403).send({ error: '부모 확인이 필요합니다' });
   };
-  return { requireParent, tokenCount: () => tokens.size };
+  return { requireParent };
 }

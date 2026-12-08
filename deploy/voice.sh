@@ -98,14 +98,15 @@ case "$cmd" in
   promote)
     id="$arg"
     remote "test -f $REMOTE_DIR/voices-staging/$id/manifest.json" || { echo "voice.sh promote: 스테이징에 팩 $id 가 없습니다" >&2; exit 1; }
+    # 값싼 확인을 먼저: 운영에 올라간 릴리스가 없으면 팩을 내려받거나 해시를 계산하지 않는다.
+    stage_vars prod
+    sha="$(current_release prod)"
+    content="$(current_content prod)"
     # 운영에 복사하기 전에 스테이징 팩을 내려받아(읽기) voice:check와 같은 형식 검사 + 파일 이름 = 바이트 sha256 앞 16자리 검사를 한다.
     chk="$(mktemp -d)"
     trap 'rm -rf "$chk"' EXIT
     rsync -a -e 'ssh -o BatchMode=yes' "$HOME_SERVER_HOST:$REMOTE_DIR_REL/voices-staging/$id/" "$chk/$id/" || { echo "voice.sh promote: 스테이징 팩을 내려받지 못했습니다" >&2; exit 1; }
     (cd "$ROOT" && npm run --silent voice:check -- --pack "$chk/$id" --verify-hash) || { echo "voice.sh promote: 스테이징 팩 형식·이름 검사 실패, 운영에 복사하지 않습니다" >&2; exit 1; }
-    stage_vars prod
-    sha="$(current_release prod)"
-    content="$(current_content prod)"
     [ "$dry" = 1 ] && enable_dry_run
     # 복사는 임시 폴더에 끝낸 뒤 바꿔 끼운다. 이전 팩은 .prev-<id>로 한 벌 남긴다(서버는 점으로 시작하는 폴더를 읽지 않는다).
     remote "set -e; V=$REMOTE_DIR/voices-prod; mkdir -p \$V && rm -rf \$V/.tmp-$id && cp -a $REMOTE_DIR/voices-staging/$id \$V/.tmp-$id && rm -rf \$V/.prev-$id && { [ ! -d \$V/$id ] || mv \$V/$id \$V/.prev-$id; } && mv \$V/.tmp-$id \$V/$id"

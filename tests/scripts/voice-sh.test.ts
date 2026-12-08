@@ -176,6 +176,15 @@ describe('voice.sh promote', () => {
     expect(t.read('npm.log')).toContain('--verify-hash');
   });
 
+  test('운영에 올라간 릴리스가 없으면 스테이징 팩을 내려받거나 해시를 계산하기 전에 멈춘다', () => {
+    const t = setup({ 'staging.cur': 'abc1234' }, { voices: VOICES });
+    const r = t.run(['promote', 'dad', '--approved-by', '아빠']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('prod');
+    expect(t.read('rsync.log')).toBe('');
+    expect(t.read('npm.log')).toBe('');
+  });
+
   test('스테이징에 팩이 없으면 내려받기 전에 멈춘다', () => {
     const t = setup(STATE, { voices: VOICES });
     writeFileSync(join(t.dir, 'absent'), 'voices-staging/dad/manifest.json\n');

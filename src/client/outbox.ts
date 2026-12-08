@@ -18,16 +18,17 @@ export interface OutboxOptions {
   /** false면 push가 보내기를 시작하지 않는다(시험용). 기본 true. */
   autoFlush?: boolean;
   onAuthExpired?: () => void;
-  /** 서버가 요청 자체를 거절(인증 외 4xx)해 버린 묶음. 기본은 console.warn(내용은 남기지 않는다). */
+  /** 서버가 요청 자체를 거절(인증 외 4xx)해 버린 묶음. console.warn(내용 없이 개수·응답만)에 더해 부른다. */
   onDropped?: (events: Event[], status: number, profileId: string) => void;
 }
 
 /**
- * 같은 요청을 다시 보내도 영영 받아 주지 않는 응답인가. 인증(401·403)은 로그인이 돌아오면 받아 주고,
+ * 같은 요청을 다시 보내도 영영 받아 주지 않는 응답인가. 우리 서버의 JSON 응답(body 있음)일 때만 센다:
+ * JSON이 아닌 4xx(body null)는 프록시·호스팅 설정 중의 HTML 페이지일 수 있어 남겨 두고 다시 시도한다. 인증(401·403)은 로그인이 돌아오면 받아 주고,
  * 408(시간 초과)·429(요청 제한)는 일시적이라 기다렸다 다시 보낸다. 그 밖의 4xx(없는 아이 404, 잘못된 요청 400 등)는 버린다.
  */
 function isPermanentRejection(e: unknown): e is ApiError {
-  return e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 403, 408, 429].includes(e.status);
+  return e instanceof ApiError && e.body !== null && e.status >= 400 && e.status < 500 && ![401, 403, 408, 429].includes(e.status);
 }
 
 export interface Outbox {
@@ -56,11 +57,10 @@ export function createOutbox(
 ): Outbox {
   const maxEvents = opts.maxEvents ?? 5000;
   const now = opts.now ?? ((): number => Date.now());
-  const onDropped =
-    opts.onDropped ??
-    ((evs: Event[], status: number, profileId: string): void => {
-      console.warn(`보관함: 서버가 거절해 이벤트 ${evs.length}개를 버렸습니다(응답 ${status}, 아이 ${profileId})`);
-    });
+  const onDropped = (evs: Event[], status: number, profileId: string): void => {
+    console.warn(`보관함: 서버가 거절해 이벤트 ${evs.length}개를 버렸습니다(응답 ${status}, 아이 ${profileId})`);
+    opts.onDropped?.(evs, status, profileId);
+  };
   const autoFlush = opts.autoFlush ?? true;
   let queue = load(storage);
   let failures = 0;

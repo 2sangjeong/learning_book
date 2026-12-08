@@ -13,6 +13,13 @@ test('확인용 화면: 최근 이벤트는 20개만 남고 오래된 것부터 
   expect(l.at(-1)!.stepId).toBe('s24');
 });
 
+test('확인용 화면: 보관함이 버린 묶음은 이벤트 목록에 한 줄로 남는다(내용 없이 개수·응답만)', () => {
+  const log = createEventLog();
+  log.add(ev(1));
+  log.note('outbox_dropped', '3개 응답 404');
+  expect(log.list().map((e) => [e.type, e.stepId])).toEqual([['answer', 's1'], ['outbox_dropped', '3개 응답 404']]);
+});
+
 test("확인용 화면: localStorage.debug가 '1'일 때만 켜진다", () => {
   const mk = (v: string | null): Pick<Storage, 'getItem'> => ({ getItem: () => v });
   expect(isDebugOn(mk('1'))).toBe(true);

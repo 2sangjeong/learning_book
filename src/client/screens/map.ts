@@ -31,6 +31,9 @@ async function showBookCard(ctx: Ctx, profileId: string, regions: ReturnType<typ
   ctx.root.append(card);
 }
 
+/** "이어서 하기"가 목소리 저장을 기다리는 최대 시간(ms). 연결이 느려도 아이가 오래 멈춰 있지 않게 한다(main.ts의 ENSURE_MS와 같은 값). */
+export const RESUME_WAIT_MS = 1500;
+
 /** 길 지도: 4권. 단계 동그라미는 채움/빈칸뿐이고 움직임도 소리도 없다. */
 export function mapScreen(ctx: Ctx, profileId: string): Screen {
   let alive = true;
@@ -88,7 +91,7 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
       const target = resumeTarget(ctx.content, progress, profile.settings.interaction);
       const resume = button('이어서 하기', () => {
         if (target === null) return;
-        void voiceChange.then(() => {
+        void Promise.race([voiceChange, new Promise<void>((r) => setTimeout(r, RESUME_WAIT_MS))]).then(() => {
           if (alive) ctx.go({ name: 'step', profileId, stepId: target.stepId, explain: target.mode === 'explain' });
         });
       }, 'big-button', { 'data-testid': 'resume' });

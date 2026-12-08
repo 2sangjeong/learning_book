@@ -304,7 +304,7 @@ test('목소리를 고르자마자(저장이 끝나기 전에) "이어서 하기
   });
   // 목소리 저장 응답을 늦춰 경합을 만든다(실제로는 느린 연결에서 생긴다)
   await page.route('**/api/profiles/*/voice', async (route) => {
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, 800));
     await route.continue();
   });
   await openMap(page, app, childId);
@@ -315,4 +315,21 @@ test('목소리를 고르자마자(저장이 끝나기 전에) "이어서 하기
   await expect(page.locator('[data-testid="stage-canvas"]')).toBeVisible({ timeout: 15_000 });
   expect(await voiceOf(page, app, childId)).toBe(pack.id);
   await expect.poll(() => clipUrls.length, { timeout: 15_000 }).toBeGreaterThan(0); // 기기 음성으로 시작하지 않았다
+});
+
+test('저장 응답이 아주 늦어도 "이어서 하기"는 최대 약 1.5초만 기다리고 시작한다', async ({ page, app, childId }) => {
+  let saved = false;
+  await page.route('**/api/profiles/*/voice', async (route) => {
+    await new Promise((r) => setTimeout(r, 6000));
+    saved = true;
+    await route.continue();
+  });
+  await openMap(page, app, childId);
+  await page.locator('[data-testid="voice-button"]').click();
+  await page.locator(`[data-voice="${pack.id}"]`).click();
+  const t0 = Date.now();
+  await page.locator('[data-testid="resume"]').click();
+  await expect(page.locator('[data-testid="stage-canvas"]')).toBeVisible({ timeout: 4000 });
+  expect(Date.now() - t0).toBeLessThan(4000);
+  expect(saved).toBe(false); // 저장이 끝나기 전에 시작했다
 });

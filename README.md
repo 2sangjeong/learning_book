@@ -92,6 +92,7 @@ deploy/voice.sh promote <id> --approved-by <라벨> [--dry-run]    # 아빠가 �
 2. `content/math.json`을 고친다.
 3. `npm run content:check`: 스키마·의미 검사, K5, quick 내용 재생성이 모두 통과해야 한다(실패하면 exit 1).
 4. 커밋한 뒤 `deploy/deploy.sh`로 스테이징에 올린다.
+   내용만 바꿀 때도 단계 id(`math.b1.s1` 같은 것)는 이름을 바꾸거나 없애지 않는다. 내용에 없는 단계의 이벤트는 서버가 거절(rejected)하고 저장하지 않는다.
 5. 아빠가 태블릿에서 확인한다.
 6. 아빠가 승인한다(G-7).
 7. `deploy/promote.sh --sha <sha> --approved-by 아빠 --kind content`
