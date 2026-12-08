@@ -90,7 +90,7 @@ const MAP: Route = { name: 'map', profileId: 'c' };
 test('확인용 화면: 접기 버튼은 글자 "접기"로 시작하고, 누르면 "확인"이 되어 내용이 숨고 저장된다', () => {
   const storage = mem();
   const m = mount(MAP, () => true, storage);
-  const toggle = m.host.find('debug-toggle')!;
+  const toggle = m.host.find('debug-collapse')!;
   expect(toggle.textContent).toBe('접기');
   toggle.fire('click');
   expect(toggle.textContent).toBe('확인');
@@ -106,12 +106,12 @@ test('확인용 화면: 접기 버튼은 글자 "접기"로 시작하고, 누르
 
 test('확인용 화면: 접힌 동안에는 paint가 DOM을 갱신하지 않고, 펴면 바로 다시 그린다', () => {
   const m = mount(MAP, () => true);
-  m.host.find('debug-toggle')!.fire('click');
+  m.host.find('debug-collapse')!.fire('click');
   const calls = m.availableSpy.mock.calls.length;
   m.dbg.setMsToMenu(5); // paint를 부른다
   m.dbg.setMsToMenu(6);
   expect(m.availableSpy.mock.calls.length).toBe(calls);
-  m.host.find('debug-toggle')!.fire('click');
+  m.host.find('debug-collapse')!.fire('click');
   expect(m.availableSpy.mock.calls.length).toBeGreaterThan(calls);
 });
 
@@ -119,7 +119,7 @@ test("확인용 화면: 저장값이 '1'이면 접힌 채 시작한다(글자 \"
   const storage = mem();
   storage.setItem(COLLAPSED_KEY, '1');
   const m = mount(MAP, () => true, storage);
-  expect(m.host.find('debug-toggle')!.textContent).toBe('확인');
+  expect(m.host.find('debug-collapse')!.textContent).toBe('확인');
   expect(m.host.find('gap-controls')!.hidden).toBe(true);
   expect(m.host.find('debug')!.className).toContain('debug-collapsed');
 });
@@ -128,7 +128,7 @@ test('확인용 화면: 저장소가 막혀도 접기는 그 자리에서 동작
   const storage = mem();
   storage.setItem = () => { throw new Error('blocked'); };
   const m = mount(MAP, () => true, storage);
-  const toggle = m.host.find('debug-toggle')!;
+  const toggle = m.host.find('debug-collapse')!;
   toggle.fire('click');
   expect(toggle.textContent).toBe('확인');
 });

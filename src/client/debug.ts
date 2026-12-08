@@ -93,7 +93,7 @@ export function createDebug(deps: DebugDeps): Debug {
     // 저장소를 읽을 수 없으면 펼친 채 시작한다
   }
   const title = h('span', { class: 'debug-title', text: '확인용' });
-  const toggle = h('button', { class: 'debug-button debug-toggle', text: collapsed ? '확인' : '접기', attrs: { type: 'button', 'data-testid': 'debug-toggle' } });
+  const toggle = h('button', { class: 'debug-button debug-toggle', text: collapsed ? '확인' : '접기', attrs: { type: 'button', 'data-testid': 'debug-collapse' } });
   const bar = h('div', { class: 'debug-bar' }, title, toggle);
   const head = h('div', {});
   const events = h('div', {});

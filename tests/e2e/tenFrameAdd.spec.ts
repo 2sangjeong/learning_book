@@ -235,7 +235,7 @@ test('확인용 화면이 켜져 있으면 가만히 있어도 계속 그린다(
 test('확인용 화면을 접으면 "확인" 버튼만 남아 블록 끌기를 가리지 않고, 새로고침 뒤에도 접힌 채이며, 펴면 돌아온다', async ({ page, request }) => {
   const errors = await openStep(page, request);
   const overlay = page.locator('[data-testid="debug"]');
-  const toggle = overlay.locator('[data-testid="debug-toggle"]');
+  const toggle = page.locator('[data-testid="debug-collapse"]');
   await expect(overlay).toContainText('fps');
   await expect(toggle).toHaveText('접기');
   await toggle.click();
@@ -256,11 +256,11 @@ test('확인용 화면을 접으면 "확인" 버튼만 남아 블록 끌기를 �
   await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === first.id)?.slot).toBe('f' + first.slot);
 
   await page.reload();
-  await expect(page.locator('[data-testid="debug"] [data-testid="debug-toggle"]')).toHaveText('확인');
+  await expect(page.locator('[data-testid="debug-collapse"]')).toHaveText('확인');
   expect((await page.locator('[data-testid="debug"]').innerText()).trim()).toBe('확인');
 
-  await page.locator('[data-testid="debug"] [data-testid="debug-toggle"]').click();
-  await expect(page.locator('[data-testid="debug"] [data-testid="debug-toggle"]')).toHaveText('접기');
+  await page.locator('[data-testid="debug-collapse"]').click();
+  await expect(page.locator('[data-testid="debug-collapse"]')).toHaveText('접기');
   await expect(page.locator('[data-testid="debug"]')).toContainText('fps');
   expect(await page.locator('[data-testid="debug"]').innerText()).toContain('fps');
   expect(await page.evaluate(() => localStorage.getItem('debug.collapsed.v1'))).toBeNull();

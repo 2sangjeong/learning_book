@@ -293,7 +293,7 @@ for (const vp of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
     await page.locator('[data-testid="gap-word"]').fill('700'); // 실제로 조작된다
     await expect(page.locator('[data-testid="gap-controls"]')).toContainText('700');
     // 접기 버튼(펼친 상태, 접은 상태 모두)이 화면 안에 있고 손가락으로 누를 만하다
-    const toggle = page.locator('[data-testid="debug"] [data-testid="debug-toggle"]');
+    const toggle = page.locator('[data-testid="debug-collapse"]');
     for (const label of ['접기', '확인']) {
       await expect(toggle).toHaveText(label);
       const b = (await toggle.boundingBox())!;
