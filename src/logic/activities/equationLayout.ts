@@ -1,10 +1,9 @@
 // 그림을 식으로(math.b2.s4): [앞 수 칸] + [뒤 수 칸] = [ ? ] 한 줄 배치 계산(로직 좌표, 블록 한 칸 = 1.0).
 // 칸 안에서는 막대 다음에 낱개를 바짝 붙이고(ROD_UNIT_GAP), 칸 사이는 +·= 기호가 들어갈 만큼 넓게 띄운다(BOX_GAP).
+import { ROD_HALF, ROD_LENGTH, UNIT_RADIUS } from './geometry.js';
 import type { PictureScene, SceneRect, Vec2 } from './contract.js';
 
-export const ROD_HALF = 0.45;
 export const ROD_PITCH = 1.5;
-export const UNIT_RADIUS = 0.4;
 export const UNIT_PITCH = 1;
 export const UNIT_COLS = 5;
 /** 같은 칸 안에서 막대와 낱개 사이 간격(칸 사이 간격의 절반보다 작아야 한 묶음으로 읽힌다) */
@@ -13,13 +12,12 @@ export const ROD_UNIT_GAP = 0.6;
 export const BOX_GAP = 3.2;
 const PAD = 0.8;
 const MIN_BOX_W = 3.2;
-const SUM_BOX_W = 4.8; // 두 자리 합(글자 폭 약 3.2)이 테두리 안에 들어간다
+export const SUM_BOX_W = 4.8; // 두 자리 합(글자 폭 약 3.2)이 테두리 안에 들어간다
 const MAT_Y = 4.5; // 막대(길이 10)가 y -0.5..9.5에 놓이는 가운데 줄
-const ROD_LENGTH = 10;
 const LABEL_GAP = 1.7;
 const LABEL_SIZE = 2.2;
 const SIGN_SIZE = 3;
-const ANSWER_SIZE = 2.7;
+export const ANSWER_SIZE = 2.7;
 const BOTTOM_PAD = 1.3;
 
 export interface EquationLayout {

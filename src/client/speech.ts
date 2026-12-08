@@ -220,9 +220,12 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
     },
     count(words, groupStarts = []): (i: number) => Promise<void> {
       const made = gen;
-      // 새 묶음이 시작하기 앞의 낱말 뒤에는 낱말 쉼 대신 문장 쉼만큼 쉰다(앞 칸을 다 센 뒤 쉬고 뒤 칸을 센다)
-      const restAfter = (i: number): number => (groupStarts.includes(i + 1) ? sentenceGapMs : wordGapMs);
-      const joined: RenderedLine = { display: '', speech: words.join(', '), voices: [] };
+      // 새 묶음이 시작하기 앞의 낱말 뒤에는 낱말 쉼에 문장 쉼을 더해 쉰다(앞 칸을 다 센 뒤 쉬고 뒤 칸을 센다)
+      const restAfter = (i: number): number => wordGapMs + (groupStarts.includes(i + 1) ? sentenceGapMs : 0);
+      // 기기 음성은 묶음마다 따로 읽는다(한 문장으로 읽으면 묶음 사이 쉼이 들리지 않는다)
+      const starts = [0, ...[...new Set(groupStarts)].filter((g) => g > 0 && g < words.length).sort((x, y) => x - y)];
+      const partOf = (k: number): RenderedLine => ({ display: '', speech: words.slice(starts[k], starts[k + 1] ?? words.length).join(', '), voices: [] });
+      let reading: Promise<void> = Promise.resolve();
       const keys = words.map(speechKey);
       if (mode === 'pack' && words.length > 0 && keys.every((k) => (clips as ClipPlayer).has(k))) {
         return (i) => {
@@ -237,11 +240,14 @@ export function createSpeaker(opts: SpeakerOptions): Speaker {
         };
       }
       return (i) => {
-        if (i === 0 && mode !== 'off' && made === gen) {
-          if (mode === 'device') void device.say(joined);
-          else void enqueue(() => device.say(joined));
+        const k = starts.indexOf(i);
+        if (k >= 0 && mode !== 'off' && made === gen) {
+          const part = partOf(k);
+          reading = mode === 'device' ? device.say(part) : enqueue(() => device.say(part));
         }
-        return wait(highlightMs + (groupStarts.includes(i + 1) ? sentenceGapMs : 0));
+        if (!groupStarts.includes(i + 1)) return wait(highlightMs);
+        // 묶음 끝: 읽기가 끝나고 문장 쉼만큼 쉰 뒤에 강조가 다음 묶음으로 넘어간다
+        return Promise.all([wait(highlightMs), reading]).then(() => wait(sentenceGapMs));
       };
     },
     prefetch(keys): void {

@@ -843,7 +843,7 @@ test('math.b2.s4 그림 → 식 정답 경로: 그림 확인 → 식 카드 → 
   await openStep(page, app.origin, id, EQ);
   const p = await equationOf(page);
   await expect(page.locator('[data-testid="picture"]')).toBeVisible();
-  await expect(page.locator('[data-testid="picture"] rect')).toHaveCount(Math.floor(p.a / 10)); // 왼쪽 막대
+  await expect(page.locator('[data-testid="picture"] rect')).toHaveCount(Math.floor(p.a / 10)); // 왼쪽 막대(칸은 path라 rect는 막대뿐)
   await expect(page.locator('[data-testid="picture"] circle')).toHaveCount((p.a % 10) + p.b); // 왼쪽 낱개 + 오른쪽 b개
   await expect(bubble(page)).toContainText('어떤 식일까?');
   // 그림이 식 모양이다: [앞 칸] + [뒤 칸] = [?]가 첫 화면부터 그림 안에 있고, 숫자는 아직 없다
@@ -879,6 +879,16 @@ test('math.b2.s4 그림 → 식 배치: 가로·세로 화면 모두 [앞 칸] +
   await unlockEquation(api, id);
   const errors = watchErrors(page);
   await openStep(page, app.origin, id, EQ);
+  // 앞 수가 막대와 낱개를 모두 가진 문제(11..22, 일의 자리 ≠ 0)가 나올 때까지 "다른 문제"를 눌러 간격 비교가 늘 실행되게 한다
+  for (let i = 0; i < 60; i++) {
+    const q = await equationOf(page);
+    if (q.a >= 11 && q.a % 10 !== 0) break;
+    await page.locator('[data-testid="skip"]').click();
+    await page.waitForTimeout(150);
+  }
+  const shown = await equationOf(page);
+  expect(shown.a).toBeGreaterThanOrEqual(11);
+  expect(shown.a % 10).not.toBe(0);
   for (const vp of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }]) {
     await page.setViewportSize(vp);
     const box = async (tid: string) => (await page.locator(`[data-testid="${tid}"]`).boundingBox()) as { x: number; y: number; width: number; height: number };
@@ -895,7 +905,9 @@ test('math.b2.s4 그림 → 식 배치: 가로·세로 화면 모두 [앞 칸] +
     // 막대(rect)와 같은 칸 낱개(circle) 사이: 막대가 있으면 칸 사이 간격의 절반보다 가깝다
     const rods = await page.locator('[data-testid="picture"] rect').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().right));
     const ones = await page.locator('[data-piece^="au"] circle').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
-    if (rods.length > 0 && ones.length > 0) expect(Math.min(...ones) - Math.max(...rods)).toBeLessThan(gapBetweenBoxes / 2);
+    expect(rods.length).toBeGreaterThan(0);
+    expect(ones.length).toBeGreaterThan(0);
+    expect(Math.min(...ones) - Math.max(...rods)).toBeLessThan(gapBetweenBoxes / 2);
     await expect(page.locator('[data-testid="picture-text-plus"]')).toBeVisible();
   }
   expect(errors).toEqual([]);
@@ -915,6 +927,14 @@ test('math.b2.s4 그림 → 식 오답 경로: 틀린 식은 왼쪽 그림 뒤 �
   await expect.poll(async () => (await state(page)).phase).toBe('helping');
   await expect(bubble(page)).toContainText('같이 세어 볼까?');
   await noWrongMark(page);
+  // 세는 칸의 테두리가 강조된다: 앞 칸 → 뒤 칸 순서, ? 칸은 세지 않는다
+  const boxActive = (box: string) => page.locator(`[data-testid="picture-box-${box}"][stroke-width="0.3"]`);
+  const boxPlain = (box: string) => page.locator(`[data-testid="picture-box-${box}"][stroke-width="0.1"]`);
+  await expect(boxActive('a')).toHaveCount(1, { timeout: 15_000 });
+  await expect(boxPlain('b')).toHaveCount(1);
+  await expect(boxActive('b')).toHaveCount(1, { timeout: 25_000 });
+  await expect(boxPlain('a')).toHaveCount(1);
+  await expect(boxActive('sum')).toHaveCount(0);
   await expect.poll(async () => (await state(page)).phase, { timeout: 25_000 }).toBe('ask'); // 그림을 하나씩 강조하며 센 뒤 식을 다시 묻는다
   await expect(bubble(page)).toContainText('어떤 식일까?');
   await expect(eqCard(page, p.a, p.b)).toHaveCount(1);

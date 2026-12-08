@@ -1,6 +1,7 @@
-// place-value-build의 그림(picture) 문제: 막대 그림과 점을 평평한 SVG로 보여 준다. 3D 무대 위에 덮고, 장식은 넣지 않는다.
+// 평평한 SVG 그림: place-value-build의 그림 문제(막대와 점)와 to-equation(둥근 칸 3개 + "+" "=" 와 숫자·?)이 쓴다. 3D 무대 위에 덮고, 장식은 넣지 않는다.
 import type { PictureScene, PieceView } from '../../../logic/activities/contract.js';
-import { COLORS, ROD_LENGTH } from '../blocks.js';
+import { ROD_HALF, ROD_LENGTH, UNIT_RADIUS } from '../../../logic/activities/geometry.js';
+import { COLORS } from '../blocks.js';
 
 export interface PictureShape {
   id: string;
@@ -9,8 +10,6 @@ export interface PictureShape {
   y: number;
 }
 
-const RADIUS = 0.4; // 점 반지름(로직 칸)
-const ROD_HALF_WIDTH = 0.45;
 const MARGIN = 0.8;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export const BACKGROUND = '#fbf9f4';
@@ -31,7 +30,7 @@ export function roundedRectPath(x: number, y: number, w: number, h: number, r: n
 /** 그림이 모두 들어오는 viewBox(로직 좌표). 그림이 없으면 null. scene이 있으면 칸·글자 범위도 담는다. */
 export function pictureViewBox(shapes: PictureShape[], scene: PictureScene | null = null): { x: number; y: number; w: number; h: number } | null {
   if (shapes.length === 0) return null;
-  const half = (s: PictureShape): { hx: number; hy: number } => (s.kind === 'rod' ? { hx: ROD_HALF_WIDTH, hy: ROD_LENGTH / 2 } : { hx: RADIUS, hy: RADIUS });
+  const half = (s: PictureShape): { hx: number; hy: number } => (s.kind === 'rod' ? { hx: ROD_HALF, hy: ROD_LENGTH / 2 } : { hx: UNIT_RADIUS, hy: UNIT_RADIUS });
   const ex = scene?.extent;
   const minX = Math.min(...shapes.map((s) => s.x - half(s).hx), ...(ex ? [ex.x] : [])) - MARGIN;
   const maxX = Math.max(...shapes.map((s) => s.x + half(s).hx), ...(ex ? [ex.x + ex.w] : [])) + MARGIN;
@@ -98,15 +97,15 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
       const g = el('g', { 'data-piece': s.id });
       const base = s.kind === 'rod' ? COLORS.rod : COLORS.unit;
       if (s.kind === 'rod') {
-        const body = el('rect', { x: s.x - ROD_HALF_WIDTH, y: s.y - ROD_LENGTH / 2, width: ROD_HALF_WIDTH * 2, height: ROD_LENGTH, rx: 0.12, fill: css(base), stroke: INK, 'stroke-width': 0.05 });
+        const body = el('rect', { x: s.x - ROD_HALF, y: s.y - ROD_LENGTH / 2, width: ROD_HALF * 2, height: ROD_LENGTH, rx: 0.12, fill: css(base), stroke: INK, 'stroke-width': 0.05 });
         g.append(body);
         fills.set(s.id, { el: body, base: css(base) });
         for (let i = 1; i < 10; i++) {
           const y = s.y - ROD_LENGTH / 2 + (ROD_LENGTH * i) / 10;
-          g.append(el('line', { x1: s.x - ROD_HALF_WIDTH, x2: s.x + ROD_HALF_WIDTH, y1: y, y2: y, stroke: INK, 'stroke-width': 0.04, 'stroke-opacity': 0.5 }));
+          g.append(el('line', { x1: s.x - ROD_HALF, x2: s.x + ROD_HALF, y1: y, y2: y, stroke: INK, 'stroke-width': 0.04, 'stroke-opacity': 0.5 }));
         }
       } else {
-        const dot = el('circle', { cx: s.x, cy: s.y, r: RADIUS, fill: css(base), stroke: INK, 'stroke-width': 0.05 });
+        const dot = el('circle', { cx: s.x, cy: s.y, r: UNIT_RADIUS, fill: css(base), stroke: INK, 'stroke-width': 0.05 });
         g.append(dot);
         fills.set(s.id, { el: dot, base: css(base) });
       }

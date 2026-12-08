@@ -418,30 +418,75 @@ test('speaker 팩: count 첫 낱말도 앞 문장 뒤 쉼을 지키고, 낱말 �
   expect(Date.now() - w).toBeLessThan(80); // 낱말 사이에 문장 쉼이 끼지 않는다
 });
 
-test('speaker 팩: count의 묶음 시작(groupStarts) 앞에서는 앞 낱말 뒤에 wordGapMs 대신 sentenceGapMs만큼 쉰다', async () => {
+test('speaker 팩: 묶음 시작(groupStarts) 앞 낱말 뒤에는 wordGapMs에 sentenceGapMs를 더해 쉰다(귀로 구분되는 쉼)', async () => {
   const device = fakeDevice();
   const clips = fakeClips(['하나', '둘', '셋']);
-  const sp = createSpeaker({ choice: 'mom', device, clips, sentenceGapMs: 150, wordGapMs: 10 });
+  const sp = createSpeaker({ choice: 'mom', device, clips, sentenceGapMs: 150, wordGapMs: 100 });
   const beat = sp.count(['하나', '둘', '셋'], [2]);
-  await beat(0);
+  const first = Date.now();
+  await beat(0); // 하나 → 다음은 같은 묶음: wordGapMs만
+  const within = Date.now() - first;
+  expect(within).toBeGreaterThanOrEqual(95);
+  expect(within).toBeLessThan(200);
   const w = Date.now();
   await beat(1); // 둘 → 다음이 묶음 시작
-  expect(Date.now() - w).toBeGreaterThanOrEqual(145);
+  expect(Date.now() - w).toBeGreaterThanOrEqual(245);
   const x = Date.now();
   await beat(2);
-  expect(Date.now() - x).toBeLessThan(100);
+  expect(Date.now() - x).toBeLessThan(200);
   expect(clips.plays).toEqual(['하나', '둘', '셋']);
 });
 
-test('speaker device: groupStarts 앞 박자는 highlightMs에 sentenceGapMs를 더해 쉰다', async () => {
-  const sp = createSpeaker({ choice: 'device', device: fakeDevice(), highlightMs: 5, sentenceGapMs: 120 });
-  const beat = sp.count(['하나', '둘', '셋'], [2]);
-  const w = Date.now();
+test('speaker device: 묶음마다 따로 읽는다(둘로 나눠 say), 뒤 묶음은 앞 묶음 읽기가 끝나고 sentenceGapMs 뒤 시작, 강조 박자가 그에 맞춘다', async () => {
+  const device = fakeDevice();
+  device.holdSay = true;
+  const sp = createSpeaker({ choice: 'device', device, highlightMs: 5, sentenceGapMs: 120 });
+  const beat = sp.count(['하나', '둘', '셋', '넷'], [2]);
   await beat(0);
-  expect(Date.now() - w).toBeLessThan(80);
-  const x = Date.now();
+  expect(device.said).toEqual(['하나, 둘']);
+  let released = false;
+  let b1Done = false;
+  const p1 = beat(1).then(() => { b1Done = true; });
+  await sleep(40);
+  expect(b1Done).toBe(false); // 앞 묶음 읽기가 끝나기 전에는 강조가 뒤 묶음으로 넘어가지 않는다
+  expect(device.said).toEqual(['하나, 둘']);
+  device.hold.shift()!();
+  released = true;
+  const t = Date.now();
+  await p1;
+  expect(released).toBe(true);
+  expect(Date.now() - t).toBeGreaterThanOrEqual(115); // 읽기가 끝난 뒤 sentenceGapMs
+  const p2 = beat(2);
+  expect(device.said).toEqual(['하나, 둘', '셋, 넷']); // 뒤 묶음 강조와 함께 읽기 시작
+  await p2;
+  device.hold.shift()!();
+  await beat(3);
+});
+
+test('speaker device: groupStarts가 없으면 한 번에 읽고 박자는 highlightMs뿐', async () => {
+  const device = fakeDevice();
+  const sp = createSpeaker({ choice: 'device', device, highlightMs: 5, sentenceGapMs: 500 });
+  const beat = sp.count(['하나', '둘', '셋']);
+  const t = Date.now();
+  for (const i of [0, 1, 2]) await beat(i);
+  expect(Date.now() - t).toBeLessThan(200);
+  expect(device.said).toEqual(['하나, 둘, 셋']);
+});
+
+test('speaker 팩 → 기기 음성으로 물러난 경우(클립 없음)에도 묶음마다 따로 읽고 쉰다', async () => {
+  const device = fakeDevice();
+  const clips = fakeClips(['하나']); // 둘·셋은 팩에 없다
+  const sp = createSpeaker({ choice: 'mom', device, clips, highlightMs: 5, sentenceGapMs: 120, wordGapMs: 5 });
+  const beat = sp.count(['하나', '둘', '셋'], [1]);
+  const t = Date.now();
+  await beat(0); // 묶음 끝: 읽기가 끝나고 sentenceGapMs 쉰다
+  expect(Date.now() - t).toBeGreaterThanOrEqual(115);
+  expect(device.said).toEqual(['하나']);
   await beat(1);
-  expect(Date.now() - x).toBeGreaterThanOrEqual(120);
+  await tick();
+  expect(device.said).toEqual(['하나', '둘, 셋']);
+  await beat(2);
+  expect(clips.plays).toEqual([]);
 });
 
 test('speaker 팩: 쉼 도중 cancel하면 그 클립은 시작하지 않고 새 say는 막히지 않는다', async () => {
