@@ -29,6 +29,17 @@ export async function expectPieceAtLogic(page: Page, id: string, x: number, y: n
     .toBeLessThan(2);
 }
 
+/** 놓은 조각이 규칙에 받아들여질 때까지 기다린다: 칸에 들어갔거나(slot이 채워짐) 묶여서 사라졌다(조각이 없음).
+ * 놓자마자 읽으면 아직 이전 상태라 다음 낱개·칸을 잘못 고른다. 칸 없음(slot null)은 아직이므로 기다린다(?? 로 뭉개지 않는다). */
+export async function expectDropApplied(page: Page, id: string): Promise<void> {
+  await expect
+    .poll(async () => {
+      const p = (await state(page)).pieces.find((x) => x.id === id);
+      return p === undefined ? 'gone' : p.slot;
+    })
+    .not.toBeNull();
+}
+
 export async function dragTo(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   await page.mouse.move(from[0], from[1]);
   await page.mouse.down();

@@ -137,6 +137,20 @@ test('controller: 시작하면 낱개 말풍선이 나오고 숫자 카드는 �
   h.ctl.dispose();
 });
 
+test('controller: 같은 질문 카드는 다시 그리지 않는다(고르던 카드가 지워지지 않게) — 새 질문·다시 묻기에서만 새로 그린다', async () => {
+  const h = harness();
+  h.ctl.start();
+  await tick();
+  fillFrame(h);
+  await tick(); // 효과가 끝나며 render가 다시 불린다
+  const asks = () => (h.ui['setChoices'] as ReturnType<typeof vi.fn>).mock.calls.filter((c: unknown[]) => c[0] !== null);
+  expect(asks()).toHaveLength(1);
+  h.ctl.answer(11); // 틀린 답: 카드를 지우고(null) 함께 세기 뒤 다시 묻는다
+  await tick(20);
+  expect(asks()).toHaveLength(2);
+  h.ctl.dispose();
+});
+
 test('controller: 틀린 답 → help_count_together 이벤트, 다시 맞히면 answer helpShown:true', async () => {
   const h = harness();
   h.ctl.start();

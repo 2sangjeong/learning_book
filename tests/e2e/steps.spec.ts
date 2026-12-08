@@ -5,7 +5,7 @@ import { type APIRequestContext, expect, type Page, test as base } from '@playwr
 import { makeQuickContent } from '../../scripts/make-quick-content.js';
 import { loadContentFile } from '../../src/content/loader.js';
 import { REAL_CONTENT } from '../fixtures/paths.js';
-import { clientOf, dragTo, expectPieceAtLogic, pieceAt, slotXY, state, typePin } from './helpers.js';
+import { clientOf, dragTo, expectDropApplied, expectPieceAtLogic, pieceAt, slotXY, state, typePin } from './helpers.js';
 import { type ActivityDef, activities } from '../../src/logic/activities/index.js';
 import { layout } from '../../src/logic/activities/placeValueBuild.js';
 import type { ActivityType } from '../../src/logic/problem.js';
@@ -64,11 +64,19 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
+/** 시험 훅(window.__mb)을 켠다. 확인용 겹침 화면은 접어 둔다: 펼쳐 두면 오른쪽 아래의 버튼(50블록 장면 등)이 무대 위에 얹혀,
+ * 그 자리에 놓인 낱개를 잡으려는 끌기가 버튼에 눌려 조용히 빗나간다(전체 실행에서만 가끔 실패하던 원인). */
+const enableDebugHook = (page: Page) =>
+  page.addInitScript(() => {
+    localStorage.setItem('debug', '1');
+    localStorage.setItem('debug.collapsed.v1', '1');
+  });
+
 const ready = (page: Page) =>
   page.waitForFunction(() => '__mb' in window && (window as unknown as { __mb: { state(): unknown } }).__mb.state() !== null);
 
 async function openStep(page: Page, origin: string, id: string, step = COUNT): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem('debug', '1'));
+  await enableDebugHook(page);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(`${origin}/#/step/${id}/${step}`);
   await expect(page.locator('[data-testid="stage-canvas"]')).toBeVisible();
@@ -290,7 +298,7 @@ async function bundleAll(page: Page): Promise<void> {
     const from = (await pieceAt(page, piece.id)) as [number, number];
     const to = slotXY(free);
     await dragTo(page, from, await clientOf(page, to.x, to.y));
-    await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === piece.id)?.slot ?? 'gone').not.toBeNull(); // 칸에 들어가거나(묶여서) 사라짐
+    await expectDropApplied(page, piece.id); // 칸에 들어가거나(묶여서) 사라질 때까지
   }
   await expect.poll(async () => (await state(page)).phase).toBe('ask');
 }
@@ -603,7 +611,7 @@ test('tap 프로필: 1권 1단계를 블록 누르기로 끝내도 지도에서 
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await makeChild(api, 'tap');
   const errors = watchErrors(page);
-  await page.addInitScript(() => localStorage.setItem('debug', '1'));
+  await enableDebugHook(page);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(`${app.origin}/#/map/${id}`);
   await expect(page.locator('[data-screen="map"]')).toBeVisible();
@@ -731,7 +739,7 @@ async function crossAll(page: Page): Promise<void> {
     await expectPieceAtLogic(page, piece.id, piece.home.x, piece.home.y); // 앞의 묶기 움직임이 끝난 뒤 잡는다
     const to = slotXY(free);
     await dragTo(page, (await pieceAt(page, piece.id)) as [number, number], await clientOf(page, to.x, to.y));
-    await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === piece.id)?.slot ?? 'gone').not.toBeNull(); // 칸에 들어가거나(묶여서) 사라짐
+    await expectDropApplied(page, piece.id); // 칸에 들어가거나(묶여서) 사라질 때까지
   }
   await expect.poll(async () => (await state(page)).phase).toBe('ask');
 }
@@ -1007,7 +1015,7 @@ test('전 단계 완주(K8): 1·2권 8단계를 순서대로 풀고 부모 확�
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await makeChild(api, 'drag');
   const errors = watchErrors(page);
-  await page.addInitScript(() => localStorage.setItem('debug', '1'));
+  await enableDebugHook(page);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(`${app.origin}/#/map/${id}`);
   const map = page.locator('[data-screen="map"]');
