@@ -2,7 +2,7 @@
 # 스테이징 배포: 깨끗한 트리 확인 → pack → 전송 → 스테이징 기동 → health 확인(실패 시 이전 sha로 복귀).
 # 사용: deploy/deploy.sh [--content slice|quick|full] [--dry-run]   (기본 full)
 # 종료 코드: 0 성공   1 실패(이전 버전으로 정상 복귀했거나 되돌릴 것이 없음, 인자·트리 오류 포함)
-#   3 복귀(재기동)까지 health 확인에 실패 → 스테이징이 내려가 있을 수 있음
+#   5 복귀(재기동)까지 health 확인에 실패 → 스테이징이 내려가 있을 수 있음
 #   --dry-run: pack과 원격 변경 없이 실행할 명령만 출력한다(상태 읽기만 실제로 한다).
 #   실패하면 이번에 올린 릴리스 폴더는 지운다(cur/prev가 가리키는 폴더, 복귀까지 실패한 경우는 남긴다).
 set -euo pipefail
@@ -88,7 +88,7 @@ else
     else
       echo "deploy.sh: 같은 릴리스 $prev 재기동도 health 확인에 실패했습니다." >&2
       log_row "$stage" deploy "$sha" "실패(같은 sha 재기동 실패)"
-      exit 3
+      exit 5
     fi
   elif remote_up "$stage" "$prev" "$prev_content" && wait_health "$stage" "$prev"; then
     echo "deploy.sh: 이전 버전 $prev 으로 복귀했습니다." >&2
@@ -98,6 +98,6 @@ else
   else
     echo "deploy.sh: 이전 버전 복귀도 실패했습니다(실패한 릴리스 폴더 $sha 는 아직 쓰일 수 있어 지우지 않았습니다)." >&2
     log_row "$stage" deploy "$sha" "실패→복귀 실패"
-    exit 3
+    exit 5
   fi
 fi

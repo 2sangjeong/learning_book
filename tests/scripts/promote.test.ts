@@ -213,23 +213,23 @@ describe('rollback.sh prod 승인자 라벨(I4)', () => {
     expect(t.log()).toMatch(/\| old0001 \| prod \| rollback \| 아빠 \| 실패→복귀 \|/);
   });
 
-  test('원래 버전 재시작 뒤에도 health가 실패하면 exit 3, "실패→복귀 실패"가 남는다', () => {
+  test('원래 버전 재시작 뒤에도 health가 실패하면 exit 5, "실패→복귀 실패"가 남는다', () => {
     const t = setup(state, 'zzz9999'); // health 응답이 계속 다른 sha
     const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠']);
-    expect(r.status).toBe(3);
+    expect(r.status).toBe(5);
     expect(r.stderr).toContain('복귀');
     expect(t.read('state/prod.cur')).toBe('new0002\n');
     expect(t.log()).toMatch(/\| old0001 \| prod \| rollback \| 아빠 \| 실패→복귀 실패 \|/);
   });
 
-  test('staging 되돌리기도 같다: 복귀 정상은 exit 1, 복귀도 실패하면 exit 3(기존 기록 형식)', () => {
+  test('staging 되돌리기도 같다: 복귀 정상은 exit 1, 복귀도 실패하면 exit 5(기존 기록 형식)', () => {
     const s = { 'staging.cur': 'new0002', 'staging.prev': 'old0001' };
     const a = setup(s, 'zzz9999');
     writeFileSync(join(a.dir, 'health.seq'), 'zzz9999\nnew0002\n');
     expect(a.run(ROLLBACK, ['staging']).status).toBe(1);
     expect(a.log()).toMatch(/\| staging \| rollback \| old0001 \| 실패→복귀 \|/);
     const b = setup(s, 'zzz9999');
-    expect(b.run(ROLLBACK, ['staging']).status).toBe(3);
+    expect(b.run(ROLLBACK, ['staging']).status).toBe(5);
     expect(b.log()).toMatch(/\| staging \| rollback \| old0001 \| 실패→복귀 실패 \|/);
   });
 
@@ -312,10 +312,10 @@ describe('rollback.sh 내용 파일 확인(D3)', () => {
   });
 });
 describe('rollback.sh 복귀할 cur이 없을 때', () => {
-  test('되돌리기 health가 실패하고 복구할 원래 버전도 없으면 exit 3과 경고(조용한 exit 1이 아니다)', () => {
+  test('되돌리기 health가 실패하고 복구할 원래 버전도 없으면 exit 5과 경고(조용한 exit 1이 아니다)', () => {
     const t = setup({ 'staging.prev': 'old0001' }, 'zzz9999');
     const r = t.run(ROLLBACK, ['staging']);
-    expect(r.status).toBe(3);
+    expect(r.status).toBe(5);
     expect(r.stderr).toContain('비정상');
     expect(t.log()).toMatch(/\| staging \| rollback \| old0001 \| 실패 \|/);
   });

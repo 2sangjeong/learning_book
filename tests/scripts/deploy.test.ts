@@ -68,10 +68,10 @@ describe('deploy.sh 같은 sha 재시작(D1)', () => {
     expect(t.read('state/staging.cur')).toBe(t.sha + '\n');
   });
 
-  test('재시작 뒤에도 health가 실패하면 exit 3으로 알린다(조용히 넘어가지 않는다)', () => {
+  test('재시작 뒤에도 health가 실패하면 exit 5으로 알린다(조용히 넘어가지 않는다)', () => {
     const t = setup({ 'staging.cur': 'SHA' });
     const r = t.run();
-    expect(r.status).toBe(3);
+    expect(r.status).toBe(5);
     expect(r.stderr).toContain('재기동');
     expect(t.log()).toContain('실패(같은 sha 재기동 실패)');
     expect(t.read('calls.log')).not.toMatch(/rm -rf "[0-9a-f]{7}"/); // cur 릴리스는 지우지 않는다
@@ -109,10 +109,10 @@ describe('deploy.sh 실패한 릴리스 폴더 정리(D5)', () => {
     expect(cmd).toContain('grep -qx');
   });
 
-  test('복귀도 실패하면(exit 3) 폴더를 지우지 않는다: 아직 그 폴더로 돌고 있을 수 있다', () => {
+  test('복귀도 실패하면(exit 5) 폴더를 지우지 않는다: 아직 그 폴더로 돌고 있을 수 있다', () => {
     const t = setup({ 'staging.cur': 'old0001' }, { releaseExists: false });
     const r = t.run();
-    expect(r.status).toBe(3);
+    expect(r.status).toBe(5);
     expect(t.read('calls.log')).not.toMatch(removal(t.sha));
   });
 

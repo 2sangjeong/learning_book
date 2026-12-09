@@ -47,12 +47,12 @@ npm run content:check   # 내용 JSON 스키마·의미 검사 + K5(단계당 10
 스테이징 배포 → 아빠 태블릿 확인 → (승인) → 운영 반영 → 문제 시 되돌리기
 ```
 
-1. `deploy/deploy.sh [--content slice|quick|full]`: 깨끗한 트리에서 묶음을 만들어 스테이징에 올린다. health의 버전이 sha와 같아지지 않으면 이전 버전으로 자동 복귀하고(같은 sha 재배포가 실패하면 같은 릴리스를 다시 띄워 health까지 확인한다. 그것도 실패하면 exit 3), 이번에 올렸다가 실패한 릴리스 폴더는 지운다(cur/prev가 가리키는 폴더, 복귀까지 실패한 경우는 남긴다). `--dry-run`은 묶음 만들기와 원격 변경 없이 명령만 보여 준다. 묶음을 만들 때 `content/math.json`이 없으면 멈춘다. 결과는 `docs/records/deploy-log.md`에 남는다.
+1. `deploy/deploy.sh [--content slice|quick|full]`: 깨끗한 트리에서 묶음을 만들어 스테이징에 올린다. health의 버전이 sha와 같아지지 않으면 이전 버전으로 자동 복귀하고(같은 sha 재배포가 실패하면 같은 릴리스를 다시 띄워 health까지 확인한다. 그것도 실패하면 exit 5), 이번에 올렸다가 실패한 릴리스 폴더는 지운다(cur/prev가 가리키는 폴더, 복귀까지 실패한 경우는 남긴다). `--dry-run`은 묶음 만들기와 원격 변경 없이 명령만 보여 준다. 묶음을 만들 때 `content/math.json`이 없으면 멈춘다. 결과는 `docs/records/deploy-log.md`에 남는다.
 2. 아빠가 태블릿으로 스테이징을 확인한다.
 3. 아빠가 승인하면 `deploy/promote.sh --sha <sha> --approved-by <라벨> [--kind code|content]`로 운영에 올린다. `--dry-run`을 붙이면 실행할 명령만 보여 준다. sha가 스테이징에서 확인한 릴리스와 다르면(exit 3), 또는 스테이징 `/api/health`의 version이 그 sha가 아니면(exit 4) 올리지 않고, 인자가 빠지면(exit 2) 아무것도 하지 않는다. 다시 띄운 뒤에도 실패한 경우의 대처는 아래 "실패 종료 코드" 참고. 운영 health가 실패하면 이전 운영 버전으로 자동 복귀하고 exit 1로 끝난다(복귀한 버전이 정상). 복귀(재기동)까지 health 확인에 실패하면 exit 5: 운영이 내려가 있을 수 있다.
-4. 문제가 생기면 `deploy/rollback.sh staging`, 운영은 `deploy/rollback.sh prod --approved-by <라벨>`로 한 단계 전 릴리스로 돌아간다(`--dry-run` 지원). 운영은 승인자 라벨이 없으면 아무것도 바꾸지 않고 멈추고(exit 1), 기록은 promote.sh와 같은 승인자 표에 `종류=rollback`으로 남는다(라벨에 실명은 쓰지 않는다). 다시 실행하면 원래대로 돌아온다. 되돌릴 릴리스에 지금 쓰는 내용 파일(`content/math.quick.json` 등)이 없으면 시작 전에 멈춘다. 되돌리기 health가 실패하면 원래 버전을 다시 띄워 확인하고(정상이면 exit 1), 그것도 실패하거나 다시 띄울 버전이 없으면 exit 3이다.
+4. 문제가 생기면 `deploy/rollback.sh staging`, 운영은 `deploy/rollback.sh prod --approved-by <라벨>`로 한 단계 전 릴리스로 돌아간다(`--dry-run` 지원). 운영은 승인자 라벨이 없으면 아무것도 바꾸지 않고 멈추고(exit 1), 기록은 promote.sh와 같은 승인자 표에 `종류=rollback`으로 남는다(라벨에 실명은 쓰지 않는다). 다시 실행하면 원래대로 돌아온다. 되돌릴 릴리스에 지금 쓰는 내용 파일(`content/math.quick.json` 등)이 없으면 시작 전에 멈춘다. 되돌리기 health가 실패하면 원래 버전을 다시 띄워 확인하고(정상이면 exit 1), 그것도 실패하거나 다시 띄울 버전이 없으면 exit 5다.
 
-**실패 종료 코드(deploy.sh·promote.sh·rollback.sh 공통 뜻):** exit 1 = 실패했지만 이전 버전으로 돌아가 정상이다(deploy-log에 `실패→복귀` 등). 복귀까지 실패하면 대상이 내려가 있을 수 있다(deploy.sh·rollback.sh는 exit 3, promote.sh는 exit 3이 이미 "sha 불일치"라서 exit 5. deploy-log에 `복귀 실패`/`재기동 실패`). 이때는 ① 대상의 `/api/health`를 확인하고 ② 정상이 아니면 `deploy/rollback.sh <대상>`(운영은 `--approved-by <라벨>`)이나 `deploy/deploy.sh`를 다시 실행하고 ③ 그래도 안 되면 부모에게 알린다. 남은 릴리스 폴더(복귀 실패 시 지우지 않음)는 상태 파일의 cur/prev가 가리킨다.
+**실패 종료 코드(deploy.sh·promote.sh·rollback.sh 공통 뜻):** exit 1 = 실패했지만 이전 버전으로 돌아가 정상이다(deploy-log에 `실패→복귀` 등). 복귀까지 실패하면 대상이 내려가 있을 수 있다(세 스크립트 모두 exit 5, 기억할 번호는 5 하나. deploy-log에 `복귀 실패`/`재기동 실패`). 이때는 ① 대상의 `/api/health`를 확인하고 ② 정상이 아니면 `deploy/rollback.sh <대상>`(운영은 `--approved-by <라벨>`)이나 `deploy/deploy.sh`를 다시 실행하고 ③ 그래도 안 되면 부모에게 알린다. 남은 릴리스 폴더(복귀 실패 시 지우지 않음)는 상태 파일의 cur/prev가 가리킨다.
 
 운영을 처음 띄울 때는 아빠의 승인(G-5)이 먼저 필요하다.
 
