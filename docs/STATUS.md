@@ -1,10 +1,10 @@
 # 현재 상태와 다음 작업 (인계 문서)
 
-갱신: 2026-12-09. 새 세션은 이 문서 → 설계 문서 → 계획 → SDD 원장 순서로 읽는다. 사이트 값(IP·호스트·도메인)은 쓰지 않고 키 이름만 쓴다(값은 `.env.site`, git 제외).
+갱신: 2026-12-09(M5b 최종 검토 I-1 반영). 새 세션은 이 문서 → 설계 문서 → 계획 → SDD 원장 순서로 읽는다. 사이트 값(IP·호스트·도메인)은 쓰지 않고 키 이름만 쓴다(값은 `.env.site`, git 제외).
 
 ## 1. 한 줄 요약
 
-v1(M0–M4, T1–T26)과 운영 전 정비 M5(T27–T30)는 구현·독립 검증·아빠 실기(M3)를 마치고 main에 병합·push됐다(afc2a36, G-4 아빠 승인 2026-12-09). 스테이징은 main(afc2a36) 내용 full로 동작한다. 운영 주소(키 `APP_PUBLIC_HOST`)는 Cloudflare에 등록됐다(Access 로그인 확인). **운영(prod) 앱은 아직 배포 전이다** — 다음은 아빠의 스테이징 확인 → G-5부터 아래 §5 순서대로.
+v1(M0–M4, T1–T26)과 운영 전 정비 M5(T27–T30)는 구현·독립 검증·아빠 실기(M3)를 마치고 main에 병합·push됐다(afc2a36, G-4 아빠 승인 2026-12-09). 그 뒤 부모 피드백 M5b(T31 더한 블록 색, T32 묶은 뒤 안내·자동 옮김)를 브랜치 `feat/m5b-feedback`에서 구현·독립 검증했고 최종 검토는 With fixes(이 문서 갱신과 stepController reject 처리)다. **M5b는 아직 main에 병합되지 않았다(병합은 아빠 승인).** 운영 주소(키 `APP_PUBLIC_HOST`)는 Cloudflare에 등록됐다(Access 로그인 확인). **운영(prod) 앱은 아직 배포 전이다** — 다음은 M5b 병합 → 아빠의 스테이징 확인 → G-5부터 아래 §5 순서대로.
 
 ## 2. 문서 위치
 
@@ -19,7 +19,7 @@ v1(M0–M4, T1–T26)과 운영 전 정비 M5(T27–T30)는 구현·독립 검�
 
 ## 3. 작업 환경
 
-- **작업 트리:** 작업 PC(`RELAY_HOST`)의 clone 하나뿐. 현재 브랜치 main. `feat/m5-prod`는 main에 병합됨(2026-12-09). 새 작업은 main에서 브랜치를 새로 딴다.
+- **작업 트리:** 작업 PC(`RELAY_HOST`)의 clone 하나뿐. 현재 브랜치 `feat/m5b-feedback`(main 42ef849에서 분기, T31·T32). `feat/m5-prod`는 main에 병합됨(2026-12-09). 새 작업은 main에서 브랜치를 새로 딴다.
 - **GitHub push:** 작업 PC는 GitHub에 닿지 않는다. 중계 clone에서 `git fetch dev177 main` → `git merge --ff-only FETCH_HEAD` → `git push origin main`. push 전에 사이트 값·음성 파일이 없는지 검사한다. push·main 병합·운영 반영은 아빠 승인.
 - **Node:** 24 LTS. 원격 명령은 `source ~/.config/learning_book/env.sh` 경유(작업 PC의 원격 셸은 zsh라 `ssh ... bash -s` heredoc 사용).
 - **주요 명령:** `npm run verify`(검사 묶음), `npm run test:cov`, `npx playwright test`(chromium·webkit·insecure, CPU 소프트웨어 렌더라 수 분), `npm run check:site`, `npm run voice:check -- --pack <팩> --strict`.
@@ -29,19 +29,21 @@ v1(M0–M4, T1–T26)과 운영 전 정비 M5(T27–T30)는 구현·독립 검�
 
 | 항목 | 상태 |
 |---|---|
-| main / GitHub | afc2a36 (M0–M5, T1–T30). 그 뒤 작업 PC main에 기록 커밋만 있음(push 전) |
-| 스테이징 | afc2a36, 내용 full, 목소리 팩 `papa` v4(554개). 데이터는 2026-12-03 초기화 뒤 시험 데이터 |
+| main / GitHub | GitHub의 main은 afc2a36 (M0–M5, T1–T30). 작업 PC main에는 기록 커밋 2개(13cc98b, 42ef849)가 push 전으로 더 있음 |
+| M5b 브랜치 | `feat/m5b-feedback`(main 42ef849에서 분기). Task 31(더한 블록 색: given/added 두 톤, `COLORS.added` 연한 연두는 임시 값 — 부모가 색을 다시 정함, 그 상수 하나만 바꾸면 됨)과 Task 32(더하기 숲 3단계 묶은 뒤 안내 keepGoing "10개가 막대가 됐네! 남은 것도 옮겨 볼까?" + 강조, 8초 가만히 있으면 autoPlace) 완료·독립 검증(`tasks.md` 행). 최종 검토 With fixes → 이 수정으로 닫음. 병합 전 |
+| 스테이징 | cf10246, 내용 full(M5b 포함 브랜치 상태), 목소리 팩 `papa` v4(554개). 데이터는 2026-12-03 초기화 뒤 시험 데이터 |
 | 운영 | 앱 배포 전(G-5 대기). 운영 주소 키 `APP_PUBLIC_HOST`·`APP_PORT`는 `.env.site`에 설정. cf-host로 운영 주소 등록 완료(2026-12-09, 아빠 승인, Access 로그인으로 넘어감 확인) |
 | M3 실기 | 통과(`2026-12-08-m3.md`). K1 53.8 fps, 기기별 값·K2 측정 방식은 아빠 면제 |
-| 아빠 목소리 | 팩 v3 청취 승인(K18), M4 실기 통과(일부 값 아빠 면제). 팩 v4의 새 문장 9개(b1.s2)는 청취 대기 |
+| 아빠 목소리 | 팩 v3 청취 승인(K18), M4 실기 통과(일부 값 아빠 면제). 팩 v4의 새 문장 9개(b1.s2)와 T32의 keepGoing 문장 1개는 청취 대기. keepGoing은 팩에 아직 클립이 없다(그 한 줄만 기기 음성으로 나옴) |
 | 엄마 목소리 | 보류(엄마 사정). 녹음 26문장 중 1–4·6–8번만 올라옴(5·9–26번 남음) |
 | 검증 기간 허락 | 스테이징의 PIN 보호 설정은 에이전트가 직접 바꾸고 알린다(운영은 해당 없음) |
 
 ## 5. 남은 일 (권장 순서)
 
 1. **완료:** Task 27–30(운영 전 정비·확인용 화면 접기·2권 4단계 그림→식·운영 rollback 승인자 라벨 "아빠"·webkit 간헐 실패), 독립 검증은 `docs/records/verification/tasks.md`. M5 최종 전체 검토 With fixes → I-1 수정·재검토, I-2 아빠 값·면제. G-4 병합·push(afc2a36), 스테이징 full 재배포, cf-host 운영 주소 등록(2026-12-09).
-2. **남은 순서:** 아빠 스테이징 확인(full 내용) → **G-5** `deploy/promote.sh --sha afc2a36 --approved-by 아빠`(기록 커밋 sha는 exit 3 거절이 정상) → 운영 health·주소 확인 → K11 관찰(아이 혼자 1권 1단계) → **G-8** `deploy/voice.sh promote papa --approved-by 아빠` → 문서 동기화(T21 Step 7).
-3. **G-8 선행 조건:** 아빠가 팩 v4의 새 b1.s2 클립 9개를 듣고 승인(K18), T29 묶음 쉼의 귀 체감도 확인. 승인 없이 올리면 b1.s2 질문만 기기 음성으로 섞인다.
+2. **남은 순서:** M5b 병합(아빠 승인) → 아빠 스테이징 확인(full 내용, 아래 부모 결정 포함) → **G-5** `deploy/promote.sh --sha <M5b 병합 뒤 스테이징 sha> --approved-by 아빠`(afc2a36이 아니다 — T31·T32가 빠진다. 기록 커밋 sha는 exit 3 거절이 정상) → 운영 health·주소 확인 → K11 관찰(아이 혼자 1권 1단계) → **G-8** `deploy/voice.sh promote papa --approved-by 아빠` → 문서 동기화(T21 Step 7).
+3. **G-8 선행 조건:** 아빠가 팩 v4의 새 b1.s2 클립 9개를 듣고 승인(K18), T29 묶음 쉼의 귀 체감도 확인. 승인 없이 올리면 b1.s2 질문만 기기 음성으로 섞인다. 그리고 T32의 keepGoing 클립을 팩에 생성해 넣거나, 아빠가 면제(그 한 줄은 기기 음성으로 둠)해야 한다. 그 전에는 `voice:check -- --pack <팩> --strict`가 exit 1이다(`voice.sh`의 push·promote는 `--strict`를 쓰지 않아 반영 자체는 막히지 않음).
+3-1. **부모(아빠) 결정 대기(M5b):** 자동 옮김을 학습 기록 이벤트로 남길지, b1.s2 공급 더미 10개가 전부 연두인 것이 의도인지, keepGoing 강조 1.4초 동안 남은 연두 낱개가 옅은 노랑으로 보이는 것(강조가 색을 덮음)을 둘지, keepGoing 클립을 만들지 면제할지. 색(`COLORS.added`)을 바꿀 때는 명도 차와 시험 제목의 색 이름도 함께 본다.
 4. **두 번째 운영 변경 전 후속(검토 Minor):** `promote.sh` 같은 sha 실패 분기와 `rollback.sh` 실패 분기가 health 확인 없이 재시작함(`deploy.sh`에서 고친 D1과 같은 모양) → health 확인·exit 2 분리. `deploy-log.md`에 5열 스테이징 행이 6열 승인자 표 아래에 붙는 문제 → 표 분리(G-5 전에 하면 좋음).
 5. **엄마 목소리(재개 시, 현재 보류):** 홈 서버 `~/voice-recorder/`의 녹음 앱(`app-mom`: 녹음마다 마이크를 새로 여는 수정본, 문장 26개 = 아빠와 같은 24개 + 31–40·41–49 세기)을 다시 띄움(토큰 새로, `timeout`) → 5·9–26번 녹음 → 작업 PC `~/voice-lab/data/`로 옮김 → 아빠 팩 v3와 같은 방식으로 생성(평서문 서술 녹음 참고, ‘?’ 문장 묻는 녹음 참고 6시드 선택, 숫자 1–49 실제 녹음) → 청취 승인 → `voice.sh push`(새 id, 코드 수정 없음). 아빠가 31–49 세기를 녹음하면 아빠 숫자도 전부 실제 녹음으로 바꿀 수 있다.
 
