@@ -38,3 +38,4 @@
 |---|---|---|---|---|---|
 | 2026-12-09 11:42 | fb4535d | prod | code | 아빠 | ok |
 | 2026-12-09 16:01 | staging | voice-push | fb4535d | ok(papa) |
+| 2026-12-09 17:35 | staging | deploy | 8b4307e | ok(full) |
