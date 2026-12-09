@@ -113,6 +113,22 @@ test('idle: 8초는 keepGoing 문장이 끝난 때부터 센다(읽는 중에는
   h.ctl.dispose();
 });
 
+test('idle: keepGoing 읽기가 reject해도 8초 뒤 autoPlace가 돈다(멈춤 방지가 speaker 계약에 걸리지 않는다)', async () => {
+  let fail: () => void = () => {};
+  const h = setup({ sayGate: new Promise<void>((_r, rej) => { fail = () => rej(new Error('speaker failed')); }) });
+  await bundled(h);
+  fail();
+  await h.advance(0);
+  expect(h.autoCalls).toHaveLength(0);
+  await h.advance(IDLE_AUTOPLACE_MS - 1);
+  expect(h.phase()).toBe('manipulate');
+  expect(h.autoCalls).toHaveLength(0);
+  await h.advance(1);
+  expect(h.autoCalls).toHaveLength(1);
+  expect(h.phase()).toBe('ask');
+  h.ctl.dispose();
+});
+
 test('idle: pointerdown이나 놓기가 있으면 8초를 다시 센다', async () => {
   const h = setup();
   await bundled(h);

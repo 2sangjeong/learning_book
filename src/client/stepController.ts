@@ -142,11 +142,12 @@ export function createStepController(deps: StepControllerDeps): StepController {
       const spoken = say(e.line, e.vars);
       if (e.line === KEEP_GOING_LINE) {
         const g = gen;
-        void spoken.then(() => {
+        const arm = (): void => {
           if (g !== gen || disposed || state.phase !== 'manipulate') return; // 그 사이 문제가 바뀌었거나 아이가 직접 끝냈다
           idleOn = true;
           armIdle();
-        }, () => undefined);
+        };
+        void spoken.then(arm, arm); // 읽기가 실패해도 대기는 시작한다(멈춤 방지가 speaker의 항상 resolve 계약에 걸리지 않게)
       }
       if (next?.t === 'say') await spoken;
       return;
