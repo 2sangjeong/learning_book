@@ -43,6 +43,8 @@ export function validateEvent(x: unknown): Event | null {
   if (typeof device !== 'string' || !(DEVICES as readonly string[]).includes(device)) return null;
   if (typeof stepId !== 'string') return null;
   if (typeof type !== 'string' || !(EVENT_TYPES as readonly string[]).includes(type)) return null;
+  // 복습·미리 하기 표시. 있으면 'review' 또는 'peek'만 받는다(서버는 이 이벤트를 진도·부모 요약에 세지 않는다).
+  if ('mode' in x && x['mode'] !== 'review' && x['mode'] !== 'peek') return null;
   if (type === 'answer') {
     const ms = x['msSinceProblemStart'];
     if (!('value' in x) || x['value'] === undefined) return null;

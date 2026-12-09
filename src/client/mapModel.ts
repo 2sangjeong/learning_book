@@ -1,6 +1,7 @@
 import type { ContentDoc } from '../content/types.js';
 import { bookComplete, nextStep, type ProgressMap, type StepState } from '../logic/mastery.js';
 import type { StepId } from '../logic/problem.js';
+import type { StepMode } from './router.js';
 
 export interface MapRegion {
   bookId: string;
@@ -35,9 +36,44 @@ export function pendingBookCard(regions: MapRegion[], shownBookIds: readonly str
   return regions.find((r) => r.stamp && !shownBookIds.includes(r.bookId))?.bookId ?? null;
 }
 
-/** 서버 진도(잠금 규칙 적용)에서 이 단계가 잠겨 있는가. 주소를 직접 쳐서 들어오는 것을 막는 데 쓴다. */
-export function isStepLocked(progress: ProgressMap, stepId: StepId): boolean {
-  return progress[stepId]?.state === 'locked';
+export type DotAction = 'play' | 'review' | 'explain' | 'peek' | 'none';
+
+/** 지도 동그라미를 눌렀을 때 할 일. 끝낸 단계는 복습, 잠긴 단계는 부모 PIN 뒤 미리 하기, 쓸 수 없는 권은 아무 일도 없다. */
+export function dotAction(state: StepState, bookAvailable: boolean): DotAction {
+  switch (state) {
+    case 'open':
+      return 'play';
+    case 'complete':
+      return 'review';
+    case 'awaitingConfirm':
+      return 'explain';
+    case 'locked':
+      return bookAvailable ? 'peek' : 'none';
+  }
+}
+
+/** 완성 뒤 true로 (2026-12-09 아빠: 개발 단계에서는 PIN 보류). true면 잠긴 단계 미리 하기가 부모 PIN과 메모리 허가를 거친다. */
+export const PEEK_NEEDS_PIN = false;
+
+/**
+ * 단계 화면에 들어갈 수 있는가. peek는 PIN이 필요 없으면(needsPin=false) 잠긴 단계에도 들어가고, 필요하면 메모리 허가가 있어야 한다.
+ * normal·review는 잠긴 단계에 들어가지 못한다(주소를 직접 쳐도).
+ */
+export function canEnterStep(state: StepState, mode: StepMode, hasGrant: boolean, needsPin: boolean): boolean {
+  if (mode === 'peek') return !needsPin || hasGrant;
+  return state !== 'locked';
+}
+
+/**
+ * 서버 진도로 확인한 단계 상태에 맞는 실제 모드. 서버는 mode가 있는 풀이를 진도에 세지 않으므로, 옛 주소(뒤로 가기·홈 화면 앱 복원·직접 입력)로
+ * 열린 단계를 peek로, 끝나지 않은 단계를 review로 열면 푼 것이 조용히 사라진다: peek는 잠긴 단계에서만, review는 끝낸 단계에서만 그대로 쓰고
+ * 아니면 normal로 바꾼다. 상태를 모르면(진도를 못 받음) null: 확인할 수 없는 review·peek는 열지 않는다(normal은 지금처럼 그대로 연다).
+ */
+export function effectiveMode(state: StepState | undefined, mode: StepMode): StepMode | null {
+  if (mode === 'normal') return 'normal';
+  if (state === undefined) return null;
+  if (mode === 'peek') return state === 'locked' ? 'peek' : 'normal';
+  return state === 'complete' ? 'review' : 'normal';
 }
 
 /** "이어서 하기"가 갈 곳. 설명 대기(awaitingConfirm) 단계가 있으면 설명 화면, 아니면 nextStep. */

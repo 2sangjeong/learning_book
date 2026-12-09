@@ -320,7 +320,7 @@ async function render(): Promise<void> {
     case 'setup': screen = setupScreen(ctx); break;
     case 'profiles': screen = profilesScreen(ctx); break;
     case 'map': screen = mapScreen(ctx, route.profileId); break;
-    case 'step': screen = stepScreen(ctx, route.profileId, route.stepId, route.explain); break;
+    case 'step': screen = stepScreen(ctx, route.profileId, route.stepId, route.explain, route.mode); break;
     case 'parent': screen = parentScreen(ctx); break;
     case 'settings': screen = settingsScreen(ctx, route.profileId); break;
   }

@@ -44,7 +44,7 @@ function fakeView() {
   return { view, played, renders, resets, order, emit: (a: Action) => intent?.(a) };
 }
 
-function harness(opts: { problems?: Problem[]; progress?: ProgressMap | Error; interaction?: 'drag' | 'tap'; explain?: boolean } = {}) {
+function harness(opts: { problems?: Problem[]; progress?: ProgressMap | Error; interaction?: 'drag' | 'tap'; explain?: boolean; mode?: 'normal' | 'review' | 'peek' } = {}) {
   const sent: Event[] = [];
   const problems = [...(opts.problems ?? [P1, P2, P1, P2])];
   const lines: string[] = [];
@@ -91,6 +91,7 @@ function harness(opts: { problems?: Problem[]; progress?: ProgressMap | Error; i
     equationHoldMs: 0, // 식을 보여 두는 시간은 stepControllerEquation.test.ts에서 따로 본다
     interaction: opts.interaction ?? 'drag',
     ...(opts.explain === undefined ? {} : { explain: opts.explain }),
+    ...(opts.mode === undefined ? {} : { mode: opts.mode }),
     ui,
   });
   return { ctl, sent, ui, api, fv, lines, speech, prefetched, counted, paced, draws: () => draws, types: () => sent.map((e) => e.type) };
@@ -433,4 +434,52 @@ test('controller: countTogether → view.play(effect, pace)로 speaker.count 박
   expect(h.paced).toEqual(ct.highlight.map((_, i) => i));
   expect(h.speech.some((s) => s === ct.spoken.join(', '))).toBe(false);
   h.ctl.dispose();
+});
+test('controller: 복습·미리 하기 모드는 complete·awaitingConfirm 진도를 받아도 단계 끝·설명 알림을 부르지 않고, normal은 부른다', async () => {
+  const complete: ProgressMap = { [step.id]: { stepId: step.id, cleanKeys: ['a', 'b', 'c'], state: 'complete' } };
+  const waiting: ProgressMap = { [step.id]: { stepId: step.id, cleanKeys: ['a', 'b', 'c'], state: 'awaitingConfirm' } };
+  for (const mode of ['review', 'peek'] as const) {
+    for (const progress of [complete, waiting]) {
+      const h = harness({ progress, mode });
+      h.ctl.start();
+      fillFrame(h);
+      await tick();
+      h.ctl.answer(13);
+      await tick(12);
+      expect(h.ui['onStepDone']).not.toHaveBeenCalled();
+      expect(h.ui['requestExplain']).not.toHaveBeenCalled();
+      expect(h.sent.filter((e) => e.type === 'problem_start')).toHaveLength(2); // 문제는 계속 이어진다
+      h.ctl.dispose();
+    }
+  }
+  const normal = harness({ progress: complete, mode: 'normal' });
+  normal.ctl.start();
+  fillFrame(normal);
+  await tick();
+  normal.ctl.answer(13);
+  await tick(12);
+  expect(normal.ui['onStepDone']).toHaveBeenCalledTimes(1);
+  normal.ctl.dispose();
+});
+
+test('controller: 복습·미리 하기 모드의 모든 이벤트 payload에 mode가 실리고, normal은 mode 필드가 없다', async () => {
+  for (const mode of ['review', 'peek'] as const) {
+    const h = harness({ mode });
+    h.ctl.start();
+    fillFrame(h);
+    await tick();
+    h.ctl.answer(13);
+    await tick(12);
+    h.ctl.skip();
+    expect(h.types()).toEqual(expect.arrayContaining(['step_start', 'problem_start', 'drag_drop', 'answer', 'problem_skip']));
+    expect(h.sent.every((e) => (e as unknown as Record<string, unknown>)['mode'] === mode)).toBe(true);
+    expect(h.types()).not.toContain('step_complete');
+    expect(h.types()).not.toContain('book_complete');
+    h.ctl.dispose();
+  }
+  const n = harness();
+  n.ctl.start();
+  await tick();
+  expect(n.sent.some((e) => 'mode' in e)).toBe(false);
+  n.ctl.dispose();
 });

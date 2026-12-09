@@ -64,9 +64,13 @@ h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .book-icon { font-size: 2.6rem; }
 .book-title { font-size: 1.2rem; }
 .soon { color: var(--muted); }
-.dots { display: flex; gap: 10px; }
-.dot { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--accent); background: transparent; }
-.dot.filled { background: var(--accent); }
+.dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+/* 누르는 영역은 48×48, 보이는 동그라미는 26px. 움직임·소리 없이 채움/빈칸만 보인다. */
+.dot { position: relative; width: 48px; height: 48px; padding: 0; border: 0; background: transparent; }
+.dot::before { content: ''; position: absolute; inset: 11px; box-sizing: border-box; border-radius: 50%; border: 3px solid var(--accent); background: transparent; }
+.dot.filled::before { background: var(--accent); }
+.dot[data-state='locked']::before { opacity: 0.45; }
+.dot:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; border-radius: 50%; }
 .stamp { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; }
 .sculpture { width: 88px; height: 88px; }
 .book-card { padding: 24px; gap: 16px; }

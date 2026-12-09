@@ -42,6 +42,8 @@ export interface StepControllerDeps {
   /** L9 계약에 없던 추가 항목: 조작 방식, 설명 모드, 화면 알림 */
   interaction?: 'drag' | 'tap';
   explain?: boolean;
+  /** 복습(review)·미리 하기(peek)는 진도에 세지 않는다: 이벤트에 mode를 싣고, 단계 끝·설명 화면으로 보내지 않는다. 기본 normal. */
+  mode?: 'normal' | 'review' | 'peek';
   ui?: ControllerUi;
   /** 맞힌 뒤 식을 보여 두는 최소 시간(ms). 기본 2500. 읽어 주는 음성이 더 길면 끝날 때까지 기다린다. */
   equationHoldMs?: number;
@@ -76,6 +78,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
   const { step, activity, generator, view, speaker, outbox, api, profileId, device, now } = deps;
   const interaction = deps.interaction ?? 'drag';
   const explain = deps.explain ?? false;
+  const mode = deps.mode ?? 'normal';
   const ui = deps.ui ?? {};
   const equationHoldMs = deps.equationHoldMs ?? EQUATION_HOLD_MS;
   const idleAutoPlaceMs = deps.idleAutoPlaceMs ?? IDLE_AUTOPLACE_MS;
@@ -95,7 +98,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
 
   const emit = (type: EventType, payload: Record<string, unknown> = {}): void => {
     if (explain) return; // 설명 모드는 진도에 세지 않는다
-    const ev: Event = { eventId: newId(), ts: new Date(now()).toISOString(), device, stepId: step.id, type, ...payload };
+    const ev: Event = { eventId: newId(), ts: new Date(now()).toISOString(), device, stepId: step.id, type, ...(mode === 'normal' ? {} : { mode }), ...payload };
     outbox.push(ev, profileId);
   };
 
@@ -170,7 +173,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
     try {
       await outbox.flush();
       const prog = await api.progress(profileId);
-      if (disposed) return;
+      if (disposed || mode !== 'normal') return; // 복습·미리 하기는 문제가 계속 이어진다
       const st = prog[step.id]?.state;
       if (st === 'awaitingConfirm') ui.requestExplain?.();
       else if (st === 'complete' && interaction === 'drag') ui.onStepDone?.();

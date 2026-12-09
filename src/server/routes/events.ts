@@ -46,7 +46,8 @@ export function registerEventRoutes(app: FastifyInstance, db: Db, content: Conte
         }
         accepted += 1;
         // 나머지는 기록만 한다. 그림→식의 식 고르기(stage 'equation')는 맞아도 풀이로 세지 않는다: 합까지 맞힌 answer만 센다.
-        if (type !== 'answer' || ev['correct'] !== true || ev['stage'] === 'equation') continue;
+        // 복습·미리 하기(mode)는 기록만 하고 진도에 세지 않는다.
+        if (type !== 'answer' || ev['mode'] !== undefined || ev['correct'] !== true || ev['stage'] === 'equation') continue;
         progress = unlocked(content, progress, interaction);
         const cur = progress[stepId];
         if (cur === undefined) continue;

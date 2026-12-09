@@ -182,3 +182,48 @@ test('events: 그림→식의 식 고르기(stage equation)는 correct여도 풀
   await h.app.close();
   await only.h.app.close();
 });
+test('미리 하기: 잠긴 단계에 맞는 answer를 보내도 진도는 그대로 locked(이벤트는 기록만)', async () => {
+  const { h, id } = await fresh();
+  const r = await postEvents(h, id, ['a', 'b', 'c', 'd'].map((k) => answerEvent('math.b2.s3', k, { mode: 'peek' })));
+  expect(r.json()).toMatchObject({ accepted: 4 });
+  const p = await getProgress(h, id);
+  expect(p['math.b2.s3']?.state).toBe('locked');
+  expect(p['math.b2.s3']?.cleanKeys).toEqual([]);
+  // mode 없이 보내도 잠긴 단계는 그대로다
+  await postEvents(h, id, ['e', 'f', 'g'].map((k) => answerEvent('math.b2.s3', k)));
+  expect((await getProgress(h, id))['math.b2.s3']?.state).toBe('locked');
+  await h.app.close();
+});
+
+test('복습: 끝낸 단계에 answer를 더 보내도 진도는 그대로 complete, cleanKeys도 그대로', async () => {
+  const { h, id } = await fresh();
+  await postEvents(h, id, ['a', 'b', 'c'].map((k) => answerEvent(S1, k)));
+  await postEvents(h, id, ['r1', 'r2', 'r3', 'r4'].map((k) => answerEvent(S1, k, { mode: 'review' })));
+  const p = await getProgress(h, id);
+  expect(p[S1]?.state).toBe('complete');
+  expect(p[S1]?.cleanKeys).toEqual(['a', 'b', 'c']);
+  await h.app.close();
+});
+
+test('mode가 있는 answer는 열린 단계에서도 진도에 세지 않는다(주소로 review를 직접 열어도 진도가 몰래 늘지 않는다)', async () => {
+  const { h, id } = await fresh();
+  await postEvents(h, id, ['a', 'b', 'c', 'd'].map((k) => answerEvent(S1, k, { mode: 'review' })));
+  const p = await getProgress(h, id);
+  expect(p[S1]?.state).toBe('open');
+  expect(p[S1]?.cleanKeys).toEqual([]);
+  await h.app.close();
+});
+
+test('validateEvent: mode가 있으면 review 또는 peek만 받는다', () => {
+  for (const mode of ['review', 'peek']) expect(validateEvent(answerEvent(S1, 'k', { mode }))).toMatchObject({ mode });
+  for (const mode of ['normal', '', null, 1, 'Review']) expect(validateEvent(answerEvent(S1, 'k', { mode }))).toBeNull();
+  expect(validateEvent(answerEvent(S1, 'k'))).not.toBeNull();
+});
+
+test('잘못된 mode 이벤트는 rejected로 세고 진도에 반영하지 않는다', async () => {
+  const { h, id } = await fresh();
+  const r = await postEvents(h, id, ['a', 'b', 'c'].map((k) => answerEvent(S1, k, { mode: 'normal' })));
+  expect(r.json()).toMatchObject({ accepted: 0, rejected: 3 });
+  expect((await getProgress(h, id))[S1]?.cleanKeys).toEqual([]);
+  await h.app.close();
+});
