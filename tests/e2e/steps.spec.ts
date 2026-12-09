@@ -1241,3 +1241,101 @@ test('math.b2.s3: 옮겨서 더한 낱개는 연두색, 틀의 있던 낱개는 
   expect(errors).toEqual([]);
   await api.dispose();
 });
+
+// 지도에서 단계 고르기(T33): 끝낸 단계는 복습, 잠긴 단계는 미리 하기(진도에 세지 않는다). 지금은 PIN 없이(PEEK_NEEDS_PIN=false), 완성 뒤 PIN을 건다.
+const SKEY = 'math.b2.s3';
+const openMap = async (page: Page, origin: string, id: string): Promise<void> => {
+  await enableDebugHook(page);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`${origin}/#/map/${id}`);
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+};
+
+test('지도 복습: 채워진 동그라미를 누르면 그 단계가 열리고, 한 문제를 맞혀도 지도로 나가지 않고 다음 문제가 나온다', async ({ page, playwright, app }) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  const solved = { eventId: 'e2e-done-' + COUNT, ts: new Date().toISOString(), device: 'other', stepId: COUNT, type: 'answer', value: 7, correct: true, helpShown: false, problemKey: 'count:7', msSinceProblemStart: 1000 };
+  expect((await api.post(`/api/profiles/${id}/events`, { data: [solved] })).status()).toBe(200);
+  expect((await progressOf(api, id))[COUNT]?.state).toBe('complete');
+  const errors = watchErrors(page);
+  await openMap(page, app.origin, id);
+  const dot = page.locator(`.dot[data-step="${COUNT}"]`);
+  await expect(dot).toHaveAttribute('data-state', 'complete');
+  const box = (await dot.boundingBox()) as { width: number; height: number };
+  expect(box.width).toBeGreaterThanOrEqual(48);
+  expect(box.height).toBeGreaterThanOrEqual(48);
+  await dot.click();
+  await expect(page.locator('[data-screen="step"][data-mode="review"]')).toBeVisible();
+  await ready(page);
+  await skipTo(page, 'count');
+  const { problem } = await state(page);
+  await placeAll(page, 'drag');
+  await cardLabeled(page, problem.n as number).click();
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(0, { timeout: 20_000 }); // 맞힌 뒤 다음 문제로 넘어간다
+  await expect.poll(async () => (await state(page)).phase).toBe('manipulate');
+  await expect.poll(() => outboxSize(page), { timeout: 20_000 }).toBe(0);
+  await page.waitForTimeout(1500); // 지도로 쫓겨나지 않는다
+  await expect(page.locator('[data-screen="step"][data-mode="review"]')).toBeVisible();
+  expect((await progressOf(api, id))[COUNT]?.state).toBe('complete');
+  await page.locator('.back-button').click();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('지도 미리 하기(PIN 보류 중): 잠긴 2권 3단계 동그라미를 누르면 바로 열린다', async ({ page, playwright, app }) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  const errors = watchErrors(page);
+  await openMap(page, app.origin, id);
+  const dot = page.locator(`.dot[data-step="${SKEY}"]`);
+  await expect(dot).toHaveAttribute('data-state', 'locked');
+  await dot.click();
+  await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.pin-pad')).toHaveCount(0);
+  await ready(page);
+  expect(page.url()).toContain(`/${SKEY}/peek`);
+  expect((await progressOf(api, id))[SKEY]?.state).toBe('locked');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('미리 하기 주소를 직접 열어도(PIN 보류 중) 잠긴 단계가 열린다. review·normal 주소는 지도로 돌아간다', async ({ page, playwright, app }) => {
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await enableDebugHook(page);
+  await page.goto(`${app.origin}/#/step/${id}/${SKEY}/peek`);
+  await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
+  for (const tail of ['review', '']) {
+    await page.goto(`${app.origin}/#/step/${id}/${SKEY}/${tail}`); // 해시만 바뀌므로 라우터가 다시 그린다
+    await expect(page.locator('[data-screen="map"]')).toBeVisible();
+    await expect(page.locator('[data-screen="step"]')).toHaveCount(0);
+  }
+  await api.dispose();
+});
+
+test('미리 하기: 한 문제를 맞혀도 서버 진도에서 그 단계는 여전히 locked', async ({ page, playwright, app }) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  const errors = watchErrors(page);
+  await openMap(page, app.origin, id);
+  await page.locator(`.dot[data-step="${FILL}"]`).click();
+  await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
+  await ready(page);
+  const a = (await state(page)).problem.a;
+  await fillFrame(page);
+  await cardLabeled(page, 10 - a).click();
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(0, { timeout: 20_000 });
+  await expect.poll(() => outboxSize(page), { timeout: 20_000 }).toBe(0); // 이벤트가 서버에 닿았다
+  await page.waitForTimeout(1500);
+  await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible(); // 지도로 쫓겨나지 않는다
+  expect((await progressOf(api, id))[FILL]).toEqual(expect.objectContaining({ state: 'locked', cleanKeys: [] }));
+  await page.locator('.back-button').click();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  await expect(page.locator(`.dot[data-step="${FILL}"]`)).toHaveAttribute('data-state', 'locked');
+  expect(errors).toEqual([]);
+  await api.dispose();
+});

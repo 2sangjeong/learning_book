@@ -2,7 +2,9 @@ import { AuthExpiredError } from '../api.js';
 import { button, clear, h } from '../dom.js';
 import { iconGlyph } from '../icons.js';
 import { newId } from '../ids.js';
-import { mapModel, pendingBookCard, resumeTarget } from '../mapModel.js';
+import { type DotAction, dotAction, mapModel, PEEK_NEEDS_PIN, pendingBookCard, resumeTarget } from '../mapModel.js';
+import { grantPeek } from '../peekGrant.js';
+import type { Route } from '../router.js';
 import type { Ctx, Screen } from './context.js';
 import { createVoicePicker } from './voicePicker.js';
 
@@ -48,11 +50,42 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
     try {
       const progress = await ctx.api.progress(profileId);
       if (!alive) return;
+      // 목소리 저장·적용이 끝나기 전에 단계를 골라도 고른 목소리로 시작하도록, 진행 중인 저장을 기다린다.
+      let voiceChange: Promise<void> = Promise.resolve();
+      const enter = (route: Route): void => {
+        void Promise.race([voiceChange, new Promise<void>((r) => setTimeout(r, RESUME_WAIT_MS))]).then(() => {
+          if (alive) ctx.go(route);
+        });
+      };
+      const titleOf = (id: string): string => ctx.content.books.flatMap((b) => b.steps).find((s) => s.id === id)?.title ?? id;
+      let picking = false; // PIN 패드가 열려 있는 동안 다시 누르지 않는다
+      const pick = (stepId: string, action: DotAction): void => {
+        if (action === 'play') enter({ name: 'step', profileId, stepId, explain: false, mode: 'normal' });
+        else if (action === 'explain') enter({ name: 'step', profileId, stepId, explain: true, mode: 'normal' });
+        else if (action === 'review') enter({ name: 'step', profileId, stepId, explain: false, mode: 'review' });
+        else if (action === 'peek' && !PEEK_NEEDS_PIN) enter({ name: 'step', profileId, stepId, explain: false, mode: 'peek' });
+        else if (action === 'peek' && !picking) {
+          picking = true;
+          void ctx.requireParent().then((token) => {
+            picking = false;
+            if (token === null || !alive) return; // 패드를 닫으면 지도에 그대로 남는다
+            grantPeek(profileId, stepId);
+            enter({ name: 'step', profileId, stepId, explain: false, mode: 'peek' });
+          }, () => {
+            picking = false;
+          });
+        }
+      };
       const books = h('div', { class: 'books' });
       for (const r of mapModel(ctx.content, progress)) {
         const dots = h('div', { class: 'dots' });
         for (const s of r.steps) {
-          dots.append(h('span', { class: `dot${s.state === 'complete' ? ' filled' : ''}`, attrs: { 'data-step': s.id, 'data-state': s.state } }));
+          const action = dotAction(s.state, r.available);
+          dots.append(h('button', {
+            class: `dot${s.state === 'complete' ? ' filled' : ''}`,
+            attrs: { type: 'button', 'data-step': s.id, 'data-state': s.state, 'aria-label': titleOf(s.id) },
+            on: { click: () => pick(s.id, action) },
+          }));
         }
         books.append(
           h('section', { class: `book${r.available ? '' : ' dim'}`, attrs: { 'data-book': r.bookId, 'data-available': String(r.available) } },
@@ -64,8 +97,6 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
           ),
         );
       }
-      // 목소리 저장·적용이 끝나기 전에 "이어서 하기"를 눌러도 고른 목소리로 시작하도록, 진행 중인 저장을 기다린다.
-      let voiceChange: Promise<void> = Promise.resolve();
       const current = (): string => ctx.profiles.find((p) => p.id === profileId)?.settings.voice ?? profile.settings.voice;
       const picker = createVoicePicker({
         options: () => ctx.voices.options(),
@@ -91,9 +122,7 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
       const target = resumeTarget(ctx.content, progress, profile.settings.interaction);
       const resume = button('이어서 하기', () => {
         if (target === null) return;
-        void Promise.race([voiceChange, new Promise<void>((r) => setTimeout(r, RESUME_WAIT_MS))]).then(() => {
-          if (alive) ctx.go({ name: 'step', profileId, stepId: target.stepId, explain: target.mode === 'explain' });
-        });
+        enter({ name: 'step', profileId, stepId: target.stepId, explain: target.mode === 'explain', mode: 'normal' });
       }, 'big-button', { 'data-testid': 'resume' });
       resume.disabled = target === null;
       ctx.root.append(

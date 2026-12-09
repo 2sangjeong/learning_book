@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { isStepLocked, mapModel, pendingBookCard, resumeTarget } from '../../src/client/mapModel.js';
+import { canEnterStep, dotAction, PEEK_NEEDS_PIN, isStepLocked, mapModel, pendingBookCard, resumeTarget } from '../../src/client/mapModel.js';
 import type { BookDef, ContentDoc, StepDef } from '../../src/content/types.js';
 import { computeUnlocks, type ProgressMap, type StepProgress } from '../../src/logic/mastery.js';
 import { REPO_ROOT } from '../fixtures/paths.js';
@@ -88,4 +88,24 @@ test('pendingBookCard: 도장이 있고 아직 카드를 보인 적 없는 첫 �
   expect(pendingBookCard(m, [])).toBe('math.b1');
   expect(pendingBookCard(m, ['math.b1'])).toBeNull();
   expect(pendingBookCard(mapModel(twoBooks, {}), [])).toBeNull();
+});
+test('dotAction: 상태와 권 사용 여부에 따라 동그라미를 누르면 할 일이 정해진다', () => {
+  expect(dotAction('open', true)).toBe('play');
+  expect(dotAction('complete', true)).toBe('review');
+  expect(dotAction('awaitingConfirm', true)).toBe('explain');
+  expect(dotAction('locked', true)).toBe('peek');
+  expect(dotAction('locked', false)).toBe('none');
+});
+test('canEnterStep: PIN 보류(false)면 peek는 잠긴 단계에도 열리고, PIN 필요(true)면 허가가 있어야 한다. normal·review는 잠긴 단계에 못 들어간다', () => {
+  expect(canEnterStep('locked', 'peek', false, false)).toBe(true);
+  expect(canEnterStep('locked', 'peek', false, true)).toBe(false);
+  expect(canEnterStep('locked', 'peek', true, true)).toBe(true);
+  for (const mode of ['normal', 'review'] as const) {
+    for (const needsPin of [false, true]) {
+      expect(canEnterStep('locked', mode, true, needsPin)).toBe(false);
+      expect(canEnterStep('open', mode, false, needsPin)).toBe(true);
+      expect(canEnterStep('complete', mode, false, needsPin)).toBe(true);
+    }
+  }
+  expect(PEEK_NEEDS_PIN).toBe(false);
 });

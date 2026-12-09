@@ -35,6 +35,34 @@ export function pendingBookCard(regions: MapRegion[], shownBookIds: readonly str
   return regions.find((r) => r.stamp && !shownBookIds.includes(r.bookId))?.bookId ?? null;
 }
 
+export type DotAction = 'play' | 'review' | 'explain' | 'peek' | 'none';
+
+/** 지도 동그라미를 눌렀을 때 할 일. 끝낸 단계는 복습, 잠긴 단계는 부모 PIN 뒤 미리 하기, 쓸 수 없는 권은 아무 일도 없다. */
+export function dotAction(state: StepState, bookAvailable: boolean): DotAction {
+  switch (state) {
+    case 'open':
+      return 'play';
+    case 'complete':
+      return 'review';
+    case 'awaitingConfirm':
+      return 'explain';
+    case 'locked':
+      return bookAvailable ? 'peek' : 'none';
+  }
+}
+
+/** 완성 뒤 true로 (2026-12-09 아빠: 개발 단계에서는 PIN 보류). true면 잠긴 단계 미리 하기가 부모 PIN과 메모리 허가를 거친다. */
+export const PEEK_NEEDS_PIN = false;
+
+/**
+ * 단계 화면에 들어갈 수 있는가. peek는 PIN이 필요 없으면(needsPin=false) 잠긴 단계에도 들어가고, 필요하면 메모리 허가가 있어야 한다.
+ * normal·review는 잠긴 단계에 들어가지 못한다(주소를 직접 쳐도).
+ */
+export function canEnterStep(state: StepState, mode: 'normal' | 'review' | 'peek', hasGrant: boolean, needsPin: boolean): boolean {
+  if (mode === 'peek') return !needsPin || hasGrant;
+  return state !== 'locked';
+}
+
 /** 서버 진도(잠금 규칙 적용)에서 이 단계가 잠겨 있는가. 주소를 직접 쳐서 들어오는 것을 막는 데 쓴다. */
 export function isStepLocked(progress: ProgressMap, stepId: StepId): boolean {
   return progress[stepId]?.state === 'locked';

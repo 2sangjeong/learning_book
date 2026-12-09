@@ -68,3 +68,14 @@ test('achievements: book_complete를 보낸 권만 돌려준다(아이별, 중�
   expect((await get('nope')).statusCode).toBe(404);
   await h.app.close();
 });
+test('mode가 있는 이벤트(복습·미리 하기)는 요약의 시도·도움·평균 시간에서 빠진다', async () => {
+  const { h, token, id } = await fixture();
+  await postEvents(h, id, [
+    answerEvent(CORE, 'r1', { msSinceProblemStart: 1000, mode: 'review' }),
+    answerEvent(CORE, 'r2', { correct: false, msSinceProblemStart: 500, mode: 'review' }),
+    { eventId: 'rh1', ts: '2026-12-10T19:03:12+09:00', device: 'ipad', stepId: CORE, type: 'help_count_together', mode: 'review' },
+  ]);
+  const sum = (await h.app.inject({ url: '/api/parent/summary', headers: { 'x-parent-token': token } })).json() as Array<Record<string, unknown>>;
+  expect(sum.find((r) => r['stepId'] === CORE)).toMatchObject({ attempts: 5, helps: 2, avgMs: 12_000 });
+  await h.app.close();
+});

@@ -4,7 +4,9 @@ import { createRng } from '../../logic/rng.js';
 import type { Answer } from '../../logic/problem.js';
 import { AuthExpiredError } from '../api.js';
 import { confirmUnderstood } from '../confirmFlow.js';
-import { isStepLocked } from '../mapModel.js';
+import { canEnterStep, PEEK_NEEDS_PIN } from '../mapModel.js';
+import { clearPeek, hasPeek } from '../peekGrant.js';
+import type { StepMode } from '../router.js';
 import { button, clear, h } from '../dom.js';
 import type { ChoiceSpec } from '../choiceSpec.js';
 import { createStepController } from '../stepController.js';
@@ -51,32 +53,41 @@ function renderChoices(host: HTMLElement, spec: ChoiceSpec | null, answer: (v: A
 }
 
 /** 주소로 들어온 단계가 서버 진도에서 잠겨 있으면 지도로 돌려보낸다. 연결이 끊겨 확인하지 못하면 그대로 연다. */
-export function stepScreen(ctx: Ctx, profileId: string, stepId: string, explain: boolean): Screen {
+export function stepScreen(ctx: Ctx, profileId: string, stepId: string, explain: boolean, mode: StepMode = 'normal'): Screen {
   let inner: Screen = {};
   let alive = true;
   clear(ctx.root);
+  // 미리 하기: PEEK_NEEDS_PIN이 켜지면 지도에서 부모 PIN을 거친 메모리 허가가 있을 때만 열린다(새로고침·주소 직접 입력은 지도로 간다).
+  const peeking = mode === 'peek';
+  const grant = (): boolean => hasPeek(profileId, stepId);
+  if (peeking && !canEnterStep('locked', mode, grant(), PEEK_NEEDS_PIN)) {
+    ctx.go({ name: 'map', profileId });
+    return {};
+  }
   void (async () => {
     try {
       const progress = await ctx.api.progress(profileId);
       if (!alive) return;
-      if (isStepLocked(progress, stepId)) {
+      const st = progress[stepId]?.state;
+      if (st !== undefined && !canEnterStep(st, mode, grant(), PEEK_NEEDS_PIN)) {
         ctx.go({ name: 'map', profileId });
         return;
       }
     } catch (e) {
       if (e instanceof AuthExpiredError) return ctx.gate.trip();
     }
-    if (alive) inner = buildStep(ctx, profileId, stepId, explain);
+    if (alive) inner = buildStep(ctx, profileId, stepId, explain, mode);
   })();
   return {
     unmount: () => {
       alive = false;
+      if (peeking) clearPeek();
       inner.unmount?.();
     },
   };
 }
 
-function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean): Screen {
+function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean, mode: StepMode): Screen {
   const profile = ctx.profiles.find((p) => p.id === profileId);
   const step = ctx.content.books.flatMap((b) => b.steps).find((s) => s.id === stepId);
   if (profile === undefined || step === undefined) {
@@ -102,7 +113,7 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
   submitButton.style.display = 'none';
   bottom.append(submitButton);
   ctx.root.append(
-    h('main', { class: 'screen step-screen', attrs: { 'data-screen': 'step', 'data-explain': String(explain) } },
+    h('main', { class: 'screen step-screen', attrs: { 'data-screen': 'step', 'data-explain': String(explain), 'data-mode': mode } },
       h('header', { class: 'top-bar' }, button('← 지도', toMap, 'back-button'), h('div', { class: 'step-title', text: step.title })),
       bubble,
       stageEl,
@@ -134,6 +145,7 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
     now: () => Date.now(),
     interaction: profile.settings.interaction,
     explain,
+    mode,
     ui: {
       setLine: (l) => {
         bubble.textContent = l.display;
@@ -142,7 +154,7 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
       onState: (s) => {
         submitButton.style.display = s.problem.kind === 'build' && s.phase === 'manipulate' ? '' : 'none';
       },
-      requestExplain: () => ctx.go({ name: 'step', profileId, stepId, explain: true }),
+      requestExplain: () => ctx.go({ name: 'step', profileId, stepId, explain: true, mode: 'normal' }),
       onStepDone: toMap,
       onAuthExpired: () => ctx.gate.trip(),
       onFatal: () => {
