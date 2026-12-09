@@ -28,6 +28,7 @@ interface Disp {
   home: Vec2; // 공급대 같은 제 자리: 칸에서 쫓겨난 조각이 돌아갈 곳
   anim: { fn: (t: number) => Vec2; elapsed: number; dur: number; to: Vec2 } | null;
   fixed: boolean;
+  added: boolean;
   hidden: boolean;
 }
 
@@ -144,7 +145,7 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       if (d.anim !== null) moving = true;
       if (d.hidden) continue;
       const lift = d.id === dragging ? DRAG_LIFT : d.id === highlighted ? HIGHLIGHT_LIFT : 0;
-      items.push({ kind: d.kind, x: d.pos.x, y: d.pos.y, lift, highlight: d.id === highlighted });
+      items.push({ kind: d.kind, x: d.pos.x, y: d.pos.y, lift, highlight: d.id === highlighted, ...(d.added ? { tone: 'added' as const } : {}) });
     }
     blocks.setItems(items);
     settle();
@@ -325,9 +326,10 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
         const d = disp.get(p.id);
         if (d === undefined) {
           const bundling = !fresh && p.kind === 'rod' && p.fixed; // 묶여서 생긴 막대는 묶기 효과가 끝나야 보인다
-          disp.set(p.id, { id: p.id, kind: p.kind, pos: { ...to }, target: { ...to }, home: { ...p.home }, anim: null, fixed: p.fixed, hidden: bundling });
+          disp.set(p.id, { id: p.id, kind: p.kind, pos: { ...to }, target: { ...to }, home: { ...p.home }, anim: null, fixed: p.fixed, added: p.added === true, hidden: bundling });
         } else {
           d.fixed = p.fixed;
+          d.added = p.added === true;
           d.home = { ...p.home };
           if (tracker?.active() === p.id) d.target = to;
           else moveTo(d, to);
