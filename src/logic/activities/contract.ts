@@ -10,6 +10,8 @@ export interface PieceView {
   slot: string | null;
   home: Vec2;
   fixed: boolean;
+  /** 이 문제에서 아이가 옮겨서 더하는 낱개(처음부터 놓인 낱개·막대에는 없다). 뷰가 다른 색으로 그린다. */
+  added?: true;
 }
 export interface SlotView {
   id: string;

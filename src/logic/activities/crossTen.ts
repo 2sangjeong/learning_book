@@ -25,7 +25,7 @@ function init(problem: Problem, opts: { interaction: 'drag' | 'tap'; explain?: b
   }
   if (problem.tensChoices === undefined || problem.onesChoices === undefined) throw new Error('cross-ten: 자리별 선택지(tensChoices·onesChoices)가 없다');
   const rods: PieceView[] = Array.from({ length: Math.floor(a / 10) }, (_, i) => ({ id: `r${i}`, kind: 'rod', slot: null, home: rodHome(i), fixed: true }));
-  const loose: PieceView[] = Array.from({ length: b }, (_, i) => ({ id: `l${i}`, kind: 'unit', slot: null, home: looseHome(i), fixed: false }));
+  const loose: PieceView[] = Array.from({ length: b }, (_, i) => ({ id: `l${i}`, kind: 'unit', slot: null, home: looseHome(i), fixed: false, added: true }));
   return {
     problem,
     phase: 'manipulate',
