@@ -33,3 +33,7 @@
 | 2026-12-09 11:12 | staging | deploy | cf10246 | ok(full) |
 | 2026-12-09 11:35 | staging | deploy | fc367bb | ok(full) |
 | 2026-12-09 11:41 | staging | deploy | fb4535d | ok(full) |
+
+| 날짜 | sha | stage | 종류 | 승인자 | 결과 |
+|---|---|---|---|---|---|
+| 2026-12-09 11:42 | fb4535d | prod | code | 아빠 | ok |
