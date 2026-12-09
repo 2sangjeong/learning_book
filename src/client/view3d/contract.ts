@@ -12,6 +12,8 @@ export interface Bounds {
 
 /** 같이 세기에서 블록 하나를 강조해 두는 기본 간격(ms). 목소리가 없으면 이 박자로 센다. */
 export const HIGHLIGHT_MS = 450;
+/** highlight 효과(남은 낱개 안내)가 조각들을 함께 강조해 두는 시간(ms). */
+export const FLASH_MS = 1400;
 
 export interface Stage {
   readonly canvas: HTMLCanvasElement;
@@ -41,6 +43,8 @@ export interface ActivityView {
   /** countTogether는 i번째 강조 뒤 pace(i)를 기다린다(없으면 HIGHLIGHT_MS). 다른 효과는 pace를 쓰지 않는다. */
   play(effect: Effect, pace?: (i: number) => Promise<void>): Promise<void>;
   onIntent(cb: (a: Action) => void): void;
+  /** 아이가 화면을 누른 것(끌기 시작 포함)을 알린다. 가만히 있는 시간을 재는 컨트롤러가 쓴다. */
+  onTouch?(cb: () => void): void;
   unmount(): void;
   /** 확인용: 조각이 지금 화면에 그려진 로직 위치(움직이는 중이면 그 순간 값). 보이지 않거나 없으면 null. */
   piecePos?(id: string): Vec2 | null;

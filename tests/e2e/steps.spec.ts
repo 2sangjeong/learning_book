@@ -824,6 +824,67 @@ test('math.b2.s3 10 넘어가기 오답 경로: 막대를 바꿔 고르면 X 표
   await api.dispose();
 });
 
+/** b 낱개를 하나씩 틀에 놓다가 막대로 묶이는 순간(또는 ask)에서 멈춘다. 묶은 뒤 낱개가 남는 문제만 시험하려고, 정확히 10이 되는 문제(바로 ask)는 새로 받는다. */
+async function crossUntilBundled(page: Page, origin: string, id: string): Promise<void> {
+  await openStep(page, origin, id, CROSS);
+  for (let tries = 0; tries < 40; tries++) {
+    const p = await crossOf(page);
+    if (p.a % 10 + p.b === 10) {
+      // 묶으면서 다 놓이는 문제: keepGoing이 없다. "다른 문제"로 넘긴다.
+      const before = (await state(page)).problem;
+      await page.locator('[data-testid="skip"]').click();
+      await expect.poll(async () => JSON.stringify((await state(page)).problem) !== JSON.stringify(before)).toBe(true);
+      continue;
+    }
+    const rods = Math.floor(p.a / 10);
+    for (let guard = 0; guard < 20 && (await state(page)).pieces.filter((x) => x.kind === 'rod').length === rods; guard++) {
+      const s = await state(page);
+      const used = new Set(s.pieces.filter((x) => x.slot !== null).map((x) => x.slot));
+      const free = Array.from({ length: 10 }, (_, i) => i).find((i) => !used.has('f' + i)) as number;
+      const piece = s.pieces.find((x) => x.kind === 'unit' && !x.fixed && x.slot === null) as { id: string; home: { x: number; y: number } };
+      await expectPieceAtLogic(page, piece.id, piece.home.x, piece.home.y);
+      const to = slotXY(free);
+      await dragTo(page, (await pieceAt(page, piece.id)) as [number, number], await clientOf(page, to.x, to.y));
+      await expectDropApplied(page, piece.id);
+    }
+    return;
+  }
+  throw new Error('묶은 뒤 낱개가 남는 문제를 받지 못했다');
+}
+
+test('math.b2.s3 묶은 뒤 안내(bug31): 남은 낱개를 옮기라는 말이 나오고, 직접 옮기면 질문이 나온다', async ({ page, playwright, app }) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCross(api, id);
+  const errors = watchErrors(page);
+  await crossUntilBundled(page, app.origin, id);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('남은 것도 옮겨 볼까?');
+  expect((await state(page)).phase).toBe('manipulate');
+  await crossAll(page);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('막대가 몇 개, 낱개가 몇 개일까?');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(6);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b2.s3 묶은 뒤 아무것도 안 하면 약 8초 뒤 남은 낱개가 저절로 옮겨지고 질문이 나온다', async ({ page, playwright, app }) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCross(api, id);
+  const errors = watchErrors(page);
+  await crossUntilBundled(page, app.origin, id);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('남은 것도 옮겨 볼까?');
+  await expect.poll(async () => (await state(page)).phase, { timeout: 30_000 }).toBe('ask');
+  const s = await state(page);
+  expect(s.pieces.filter((x) => x.kind === 'unit' && !x.fixed).every((x) => x.slot !== null)).toBe(true);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('막대가 몇 개, 낱개가 몇 개일까?');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(6);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
 const EQ = 'math.b2.s4';
 
 /** 2권 3단계까지 깨끗하게 한 번씩 풀고(3단계는 부모 확인까지) 2권 4단계를 연다. */
@@ -1055,6 +1116,128 @@ test('전 단계 완주(K8): 1·2권 8단계를 순서대로 풀고 부모 확�
   await expect(page.locator('.dot.filled')).toHaveCount(8);
   await expect(page.locator('[data-book="math.b2"] .stamp')).toBeVisible();
   await expect(page.locator('[data-testid="book-card"]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+
+// ---- Task 31: 있던 블록(노란색)과 옮겨서 더한 블록(연두색)이 화면에서 다른 색으로 보인다 ----
+
+/** 화면(캔버스 포함 전체 스크린샷)의 한 점 둘레 5×5 평균 색. 다른 새 탭에서 PNG를 풀어 읽는다(앱 쪽 CSP·훅과 무관, 두 엔진 공통). */
+async function pixelsAt(page: Page, points: Array<[number, number]>): Promise<Array<[number, number, number]>> {
+  const png = (await page.screenshot({ type: 'png' })).toString('base64');
+  const size = page.viewportSize() as { width: number; height: number };
+  const reader = await page.context().newPage();
+  try {
+    await reader.setContent('<canvas id="c"></canvas>');
+    return await reader.evaluate(
+      async ([b64, pts, w]) => {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + b64;
+        await img.decode();
+        const canvas = document.getElementById('c') as HTMLCanvasElement;
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+        ctx.drawImage(img, 0, 0);
+        const k = img.width / (w as number);
+        return (pts as Array<[number, number]>).map(([x, y]) => {
+          const d = ctx.getImageData(Math.round(x * k) - 2, Math.round(y * k) - 2, 5, 5).data;
+          const sum: [number, number, number] = [0, 0, 0];
+          for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) sum[c] = (sum[c] as number) + (d[i + c] as number);
+          const n = d.length / 4;
+          return sum.map((v) => v / n) as [number, number, number];
+        });
+      },
+      [png, points, size.width] as [string, Array<[number, number]>, number],
+    );
+  } finally {
+    await reader.close();
+  }
+}
+// 색 계열(노랑·연두)에 묶지 않는다: COLORS.added 한 곳만 바꿔도 통과해야 한다.
+// 있던 블록끼리·옮긴 블록끼리는 서로 비슷하고, 두 무리의 평균색은 뚜렷이 다르면 된다.
+type Rgb = [number, number, number];
+const rgbDist = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const meanRgb = (xs: Rgb[]): Rgb => [0, 1, 2].map((c) => xs.reduce((s, x) => s + (x[c] as number), 0) / xs.length) as Rgb;
+const WITHIN_MAX = 35; // 같은 무리 안에서 평균과의 거리 상한(조명·그림자 차이)
+const BETWEEN_MIN = 50; // 두 무리 평균색의 거리 하한
+function expectTwoTones(old: Rgb[], added: Rgb[]): void {
+  const info = JSON.stringify({ old, added });
+  const [mo, ma] = [meanRgb(old), meanRgb(added)];
+  for (const x of old) expect(rgbDist(x, mo), info).toBeLessThan(WITHIN_MAX);
+  for (const x of added) expect(rgbDist(x, ma), info).toBeLessThan(WITHIN_MAX);
+  expect(rgbDist(mo, ma), info).toBeGreaterThan(BETWEEN_MIN);
+}
+const SHOTS = '.e2e-shots/t31';
+
+test('math.b1.s2: 옮겨서 더한 낱개만 연두색이고, 처음부터 있던 낱개는 노란색이다(옮기기 전·후)', async ({ page, playwright, app }, info) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockFill(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, FILL);
+  // 3개를 옮겨도 틀이 차지 않는 문제(a ≤ 6)로 간다.
+  for (let i = 0; i < 60 && (await state(page)).problem.a > 6; i++) {
+    await page.locator('[data-testid="skip"]').click();
+    await page.waitForTimeout(150);
+  }
+  const a = (await state(page)).problem.a;
+  expect(a).toBeLessThanOrEqual(6);
+  const fixed = (await state(page)).pieces.filter((p) => p.fixed);
+  expect(fixed).toHaveLength(a);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('10칸을 채워 볼까?');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-b1s2-before.png` });
+  const loose = (await state(page)).pieces.filter((p) => !p.fixed).map((p) => p.id);
+
+  const moved: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const id0 = loose[i] as string;
+    const to = slotXY(a + i);
+    await dragTo(page, (await pieceAt(page, id0)) as [number, number], await clientOf(page, to.x, to.y));
+    await expect.poll(async () => (await state(page)).pieces.find((p) => p.id === id0)?.slot).toBe('f' + (a + i));
+    await expectPieceAtLogic(page, id0, to.x, to.y);
+    moved.push(id0);
+  }
+  expect((await state(page)).phase).toBe('manipulate');
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-b1s2-after.png` });
+
+  const at = async (ids: string[]) => Promise.all(ids.map(async (p) => (await pieceAt(page, p)) as [number, number]));
+  const shot = await pixelsAt(page, [...(await at(fixed.map((p) => p.id))), ...(await at(moved))]);
+  const old = shot.slice(0, a);
+  const added = shot.slice(a);
+  expectTwoTones(old, added); // 있던 a개 한 색, 옮긴 3개 다른 한 색
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b2.s3: 옮겨서 더한 낱개는 연두색, 틀의 있던 낱개는 노란색(2권)', async ({ page, playwright, app }, info) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCross(api, id);
+  const errors = watchErrors(page);
+  await openStep(page, app.origin, id, CROSS);
+  // 한 개를 옮겨도 틀이 차지 않는 문제(낱개 ≤ 8)로 간다.
+  for (let i = 0; i < 60 && ((await crossOf(page)).a % 10 > 8 || (await crossOf(page)).a % 10 === 0); i++) {
+    await page.locator('[data-testid="skip"]').click();
+    await page.waitForTimeout(150);
+  }
+  const p = await crossOf(page);
+  const ones = p.a % 10;
+  const s0 = await state(page);
+  const fixed = s0.pieces.filter((x) => x.fixed && x.kind === 'unit').map((x) => x.id);
+  expect(fixed).toHaveLength(ones);
+  const mover = s0.pieces.find((x) => !x.fixed) as { id: string };
+  const to = slotXY(ones);
+  await dragTo(page, (await pieceAt(page, mover.id)) as [number, number], await clientOf(page, to.x, to.y));
+  await expect.poll(async () => (await state(page)).pieces.find((x) => x.id === mover.id)?.slot).toBe('f' + ones);
+  await expectPieceAtLogic(page, mover.id, to.x, to.y);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-b2s3-after.png` });
+  const shot = await pixelsAt(page, [...(await Promise.all(fixed.map(async (f) => (await pieceAt(page, f)) as [number, number]))), (await pieceAt(page, mover.id)) as [number, number]]);
+  expectTwoTones(shot.slice(0, ones), shot.slice(ones));
   expect(errors).toEqual([]);
   await api.dispose();
 });

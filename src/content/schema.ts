@@ -21,7 +21,7 @@ export const REQUIRED_LINES: Record<ActivityType, readonly string[]> = {
   'place-value-build': ['introBuild', 'tooManyOnes', 'introPicture', 'ask', 'help'],
   combine: ['intro', 'countTick', 'ask', 'equation', 'help'],
   'ten-frame-add': ['intro', 'ask', 'equation', 'help'],
-  'cross-ten': ['intro', 'askParts', 'explain', 'equation', 'help'],
+  'cross-ten': ['intro', 'keepGoing', 'askParts', 'explain', 'equation', 'help'],
   'to-equation': ['introPicture', 'askEquation', 'ask', 'equation', 'help'],
 };
 

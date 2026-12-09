@@ -13,7 +13,8 @@ import { PITCH, ROD_LENGTH, UNIT_SIZE } from '../../logic/activities/geometry.js
 /** L10 치수·색(치수는 로직의 geometry.ts가 정본) */
 export { PITCH, ROD_LENGTH, UNIT_SIZE };
 export const BLOCK_CENTER_Y = UNIT_SIZE / 2;
-export const COLORS = { unit: 0xe9b949, rod: 0xc98e1e, slot: 0xd9d4c7, bg: 0xf6f3ec, highlight: 0xf6dc8a } as const;
+// added = "옮겨서 더하는 낱개"(PieceView.added)의 색(연두). 이 색은 여기 한 곳에서만 정한다: 나중에 취향에 맞게 바꿀 값이다.
+export const COLORS = { unit: 0xe9b949, rod: 0xc98e1e, slot: 0xd9d4c7, bg: 0xf6f3ec, highlight: 0xf6dc8a, added: 0x9bd770 } as const;
 
 export interface BlockItem {
   kind: 'unit' | 'rod';
@@ -23,6 +24,15 @@ export interface BlockItem {
   /** 바닥에서 띄운 높이 */
   lift?: number;
   highlight?: boolean;
+  /** 'added'면 낱개를 연두색으로 그린다(막대에는 먹지 않는다). 우선순위: highlight > added > 종류 색 */
+  tone?: 'added';
+}
+
+/** 블록 하나의 색. highlight > added(낱개만) > 종류 색. */
+export function colorOf(it: Pick<BlockItem, 'kind' | 'highlight' | 'tone'>): number {
+  if (it.highlight === true) return COLORS.highlight;
+  if (it.tone === 'added' && it.kind === 'unit') return COLORS.added;
+  return COLORS[it.kind];
 }
 
 export interface Blocks {
@@ -59,7 +69,6 @@ export function createBlocks(scene: Scene, opts: BlocksOptions): Blocks {
 
   const mtx = new Matrix4();
   const tint = new Color();
-  const base = { unit: new Color(COLORS.unit), rod: new Color(COLORS.rod), highlight: new Color(COLORS.highlight) };
 
   return {
     setSlots(centers): void {
@@ -82,7 +91,7 @@ export function createBlocks(scene: Scene, opts: BlocksOptions): Blocks {
         if (i >= (it.kind === 'rod' ? opts.rodCap : opts.unitCap)) continue;
         mtx.makeTranslation(it.x, BLOCK_CENTER_Y + (it.lift ?? 0), it.y);
         mesh.setMatrixAt(i, mtx);
-        mesh.setColorAt(i, tint.copy(it.highlight === true ? base.highlight : base[it.kind]));
+        mesh.setColorAt(i, tint.set(colorOf(it)));
         if (it.kind === 'rod') nr++;
         else nu++;
       }

@@ -45,6 +45,8 @@ export interface StepControllerDeps {
   ui?: ControllerUi;
   /** 맞힌 뒤 식을 보여 두는 최소 시간(ms). 기본 2500. 읽어 주는 음성이 더 길면 끝날 때까지 기다린다. */
   equationHoldMs?: number;
+  /** keepGoing 문장이 끝난 뒤 아이가 가만히 있으면 autoPlace를 보내기까지의 시간(ms). 기본 IDLE_AUTOPLACE_MS. */
+  idleAutoPlaceMs?: number;
 }
 
 export interface StepController {
@@ -58,6 +60,9 @@ export interface StepController {
 
 const MAX_REDRAW = 20;
 export const EQUATION_HOLD_MS = 2500;
+/** 묶은 뒤 남은 낱개 안내(keepGoing)가 끝나고 아이 조작이 이만큼 없으면 남은 낱개를 대신 옮긴다(보이지 않는 대기). 아빠가 조정할 수 있는 값 하나. */
+export const IDLE_AUTOPLACE_MS = 8000;
+const KEEP_GOING_LINE = 'keepGoing';
 const hold = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** 칸에 놓인 막대·낱개 수(만들기의 답) */
@@ -73,6 +78,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
   const explain = deps.explain ?? false;
   const ui = deps.ui ?? {};
   const equationHoldMs = deps.equationHoldMs ?? EQUATION_HOLD_MS;
+  const idleAutoPlaceMs = deps.idleAutoPlaceMs ?? IDLE_AUTOPLACE_MS;
 
   let state: BaseState;
   let key = '';
@@ -83,6 +89,8 @@ export function createStepController(deps: StepControllerDeps): StepController {
   let disposed = false;
   let intentBound = false;
   let upcoming: Problem | null = null; // 한 문제 앞서 뽑아 둔 다음 문제(미리 받기용)
+  let idleOn = false; // keepGoing 문장이 끝난 뒤 manipulate인 동안 true. 조작이 있을 때마다 시간을 다시 센다.
+  let idleWait: ReturnType<typeof setTimeout> | null = null;
   let choicesShown: string | null | undefined; // 지금 그려 둔 숫자 카드의 내용(카드 없음 null, 아직 안 그림 undefined). 같은 카드는 다시 그리지 않는다.
 
   const emit = (type: EventType, payload: Record<string, unknown> = {}): void => {
@@ -103,6 +111,22 @@ export function createStepController(deps: StepControllerDeps): StepController {
     ui.onState?.(state);
   };
 
+  const clearIdle = (): void => {
+    idleOn = false;
+    if (idleWait !== null) clearTimeout(idleWait);
+    idleWait = null;
+  };
+
+  const armIdle = (): void => {
+    if (idleWait !== null) clearTimeout(idleWait);
+    const g = gen;
+    idleWait = setTimeout(() => {
+      idleWait = null;
+      if (g !== gen || disposed || state.phase !== 'manipulate') return clearIdle();
+      intent({ t: 'autoPlace' }); // 질문으로 넘어가면 intent가 대기를 정리한다
+    }, idleAutoPlaceMs);
+  };
+
   /** 말풍선을 바꾸고 읽기를 줄 세운다(앞 말을 끊지 않는다). 읽기가 끝나면 resolve한다. */
   const say = (lineKey: string, vars: Record<string, number>): Promise<void> => {
     const frags = step.lines[lineKey];
@@ -116,6 +140,15 @@ export function createStepController(deps: StepControllerDeps): StepController {
   async function playEffect(e: Effect, next?: Effect): Promise<void> {
     if (e.t === 'say') {
       const spoken = say(e.line, e.vars);
+      if (e.line === KEEP_GOING_LINE) {
+        const g = gen;
+        const arm = (): void => {
+          if (g !== gen || disposed || state.phase !== 'manipulate') return; // 그 사이 문제가 바뀌었거나 아이가 직접 끝냈다
+          idleOn = true;
+          armIdle();
+        };
+        void spoken.then(arm, arm); // 읽기가 실패해도 대기는 시작한다(멈춤 방지가 speaker의 항상 resolve 계약에 걸리지 않게)
+      }
       if (next?.t === 'say') await spoken;
       return;
     }
@@ -188,6 +221,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
 
   function begin(problem: Problem): void {
     gen += 1;
+    clearIdle();
     speaker.cancel();
     key = problemKey(problem);
     startedAt = now();
@@ -207,6 +241,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
       begin(pick());
     } catch (e) {
       gen += 1;
+      clearIdle();
       speaker.cancel();
       if (ui.onFatal === undefined) throw e;
       ui.onFatal(e);
@@ -288,6 +323,10 @@ export function createStepController(deps: StepControllerDeps): StepController {
       emitAnswer({ built: builtOf(activity.pieces(next)) }, before, next);
     }
     state = next;
+    if (idleOn) {
+      if (next.phase !== 'manipulate') clearIdle();
+      else if (a.t === 'drop') armIdle(); // 놓기도 조작이다: 8초를 다시 센다
+    }
     render();
     kick();
   }
@@ -298,6 +337,9 @@ export function createStepController(deps: StepControllerDeps): StepController {
       if (!intentBound) {
         intentBound = true;
         view.onIntent(intent);
+        view.onTouch?.(() => {
+          if (idleOn) armIdle(); // 누르기(끌기 시작 포함)도 조작이다
+        });
       }
       if (!started) {
         started = true;
@@ -317,6 +359,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
     dispose(): void {
       disposed = true;
       gen += 1;
+      clearIdle();
       speaker.cancel();
       view.unmount();
     },

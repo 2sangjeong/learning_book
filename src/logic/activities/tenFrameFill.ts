@@ -27,6 +27,7 @@ function init(problem: Problem, opts: { interaction: 'drag' | 'tap'; explain?: b
     slot: null,
     home: { x: LOOSE_HOME_X + (i % LOOSE_COLS), y: Math.floor(i / LOOSE_COLS) } satisfies Vec2,
     fixed: false,
+    added: true,
   }));
   return {
     problem,

@@ -37,7 +37,7 @@ function init(problem: Problem, opts: { interaction: 'drag' | 'tap'; explain?: b
     home: rodHome(i),
     fixed: true,
   }));
-  const loose: PieceView[] = Array.from({ length: problem.b }, (_, i) => ({ id: `l${i}`, kind: 'unit', slot: null, home: looseHome(i), fixed: false }));
+  const loose: PieceView[] = Array.from({ length: problem.b }, (_, i) => ({ id: `l${i}`, kind: 'unit', slot: null, home: looseHome(i), fixed: false, added: true }));
   return {
     problem,
     phase: 'manipulate',

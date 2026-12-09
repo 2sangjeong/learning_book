@@ -33,6 +33,7 @@ function init(problem: Problem, opts: { interaction: 'drag' | 'tap'; explain?: b
     slot: null,
     home: { x: LOOSE_HOME_X + i, y: LOOSE_HOME_Y },
     fixed: false,
+    added: true,
   }));
   return {
     problem,
