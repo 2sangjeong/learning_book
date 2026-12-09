@@ -21,11 +21,16 @@ test('colorOf: 막대에는 tone이 먹지 않는다', () => {
   expect(colorOf({ kind: 'rod', tone: 'added', highlight: true })).toBe(COLORS.highlight);
 });
 
-test('added 색은 노란 낱개 색과 확실히 다르다(연두 쪽: 초록 성분이 빨강보다 크다)', () => {
-  expect(COLORS.added).not.toBe(COLORS.unit);
-  const c = new THREE.Color(COLORS.added);
-  expect(c.g).toBeGreaterThan(c.r);
-  expect(c.g).toBeGreaterThan(c.b);
+// 어떤 색으로 바꿔도(COLORS.added 한 곳만 고쳐도) 통과해야 한다: 색 계열이 아니라 다른 색과 구별되는지만 본다.
+test('added 색은 낱개·막대·강조·칸·배경 색과 눈에 띄게 다르다', () => {
+  const dist = (a: number, b: number): number => {
+    const ch = (v: number, s: number): number => (v >> s) & 0xff;
+    return Math.hypot(ch(a, 16) - ch(b, 16), ch(a, 8) - ch(b, 8), ch(a, 0) - ch(b, 0));
+  };
+  for (const k of ['unit', 'rod', 'highlight', 'slot', 'bg'] as const) {
+    expect(COLORS.added, k).not.toBe(COLORS[k]);
+    expect(dist(COLORS.added, COLORS[k]), k).toBeGreaterThan(40);
+  }
 });
 
 test('createBlocks.setItems: 인스턴스 색이 colorOf를 따른다', () => {

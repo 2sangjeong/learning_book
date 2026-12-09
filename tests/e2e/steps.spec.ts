@@ -1094,9 +1094,20 @@ async function pixelsAt(page: Page, points: Array<[number, number]>): Promise<Ar
     await reader.close();
   }
 }
-// 연두(0x9bd770)는 초록이 빨강보다 크고, 노랑(0xe9b949)은 빨강이 초록보다 크다. 조명이 입혀져도 이 순서는 그대로다.
-const isGreen = ([r, g]: [number, number, number]) => g > r * 1.1;
-const isYellow = ([r, g]: [number, number, number]) => r > g * 1.1;
+// 색 계열(노랑·연두)에 묶지 않는다: COLORS.added 한 곳만 바꿔도 통과해야 한다.
+// 있던 블록끼리·옮긴 블록끼리는 서로 비슷하고, 두 무리의 평균색은 뚜렷이 다르면 된다.
+type Rgb = [number, number, number];
+const rgbDist = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const meanRgb = (xs: Rgb[]): Rgb => [0, 1, 2].map((c) => xs.reduce((s, x) => s + (x[c] as number), 0) / xs.length) as Rgb;
+const WITHIN_MAX = 35; // 같은 무리 안에서 평균과의 거리 상한(조명·그림자 차이)
+const BETWEEN_MIN = 50; // 두 무리 평균색의 거리 하한
+function expectTwoTones(old: Rgb[], added: Rgb[]): void {
+  const info = JSON.stringify({ old, added });
+  const [mo, ma] = [meanRgb(old), meanRgb(added)];
+  for (const x of old) expect(rgbDist(x, mo), info).toBeLessThan(WITHIN_MAX);
+  for (const x of added) expect(rgbDist(x, ma), info).toBeLessThan(WITHIN_MAX);
+  expect(rgbDist(mo, ma), info).toBeGreaterThan(BETWEEN_MIN);
+}
 const SHOTS = '.e2e-shots/t31';
 
 test('math.b1.s2: 옮겨서 더한 낱개만 연두색이고, 처음부터 있던 낱개는 노란색이다(옮기기 전·후)', async ({ page, playwright, app }, info) => {
@@ -1136,8 +1147,7 @@ test('math.b1.s2: 옮겨서 더한 낱개만 연두색이고, 처음부터 있�
   const shot = await pixelsAt(page, [...(await at(fixed.map((p) => p.id))), ...(await at(moved))]);
   const old = shot.slice(0, a);
   const added = shot.slice(a);
-  expect(old.every(isYellow), JSON.stringify(old)).toBe(true); // 있던 a개: 노란색 계열
-  expect(added.every(isGreen), JSON.stringify(added)).toBe(true); // 옮긴 3개: 연두색 계열
+  expectTwoTones(old, added); // 있던 a개 한 색, 옮긴 3개 다른 한 색
   expect(errors).toEqual([]);
   await api.dispose();
 });
@@ -1166,8 +1176,7 @@ test('math.b2.s3: 옮겨서 더한 낱개는 연두색, 틀의 있던 낱개는 
   await expectPieceAtLogic(page, mover.id, to.x, to.y);
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-b2s3-after.png` });
   const shot = await pixelsAt(page, [...(await Promise.all(fixed.map(async (f) => (await pieceAt(page, f)) as [number, number]))), (await pieceAt(page, mover.id)) as [number, number]]);
-  expect(shot.slice(0, ones).every(isYellow), JSON.stringify(shot)).toBe(true);
-  expect(isGreen(shot[ones] as [number, number, number]), JSON.stringify(shot)).toBe(true);
+  expectTwoTones(shot.slice(0, ones), shot.slice(ones));
   expect(errors).toEqual([]);
   await api.dispose();
 });
