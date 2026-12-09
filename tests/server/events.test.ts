@@ -213,3 +213,17 @@ test('mode가 있는 answer는 열린 단계에서도 진도에 세지 않는다
   expect(p[S1]?.cleanKeys).toEqual([]);
   await h.app.close();
 });
+
+test('validateEvent: mode가 있으면 review 또는 peek만 받는다', () => {
+  for (const mode of ['review', 'peek']) expect(validateEvent(answerEvent(S1, 'k', { mode }))).toMatchObject({ mode });
+  for (const mode of ['normal', '', null, 1, 'Review']) expect(validateEvent(answerEvent(S1, 'k', { mode }))).toBeNull();
+  expect(validateEvent(answerEvent(S1, 'k'))).not.toBeNull();
+});
+
+test('잘못된 mode 이벤트는 rejected로 세고 진도에 반영하지 않는다', async () => {
+  const { h, id } = await fresh();
+  const r = await postEvents(h, id, ['a', 'b', 'c'].map((k) => answerEvent(S1, k, { mode: 'normal' })));
+  expect(r.json()).toMatchObject({ accepted: 0, rejected: 3 });
+  expect((await getProgress(h, id))[S1]?.cleanKeys).toEqual([]);
+  await h.app.close();
+});

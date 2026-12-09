@@ -1273,7 +1273,11 @@ test('지도 복습: 채워진 동그라미를 누르면 그 단계가 열리고
   await placeAll(page, 'drag');
   await cardLabeled(page, problem.n as number).click();
   await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(0, { timeout: 20_000 }); // 맞힌 뒤 다음 문제로 넘어간다
-  await expect.poll(async () => (await state(page)).phase).toBe('manipulate');
+  // 다음 문제가 시작됨: 비교 문제는 질문(ask)으로 바로 시작하므로 phase 대신 "방금 푼 결과가 지워진 새 문제"인지 본다.
+  await expect.poll(async () => {
+    const s = (await state(page)) as unknown as { phase: string; result: unknown };
+    return s.result === null && (s.phase === 'manipulate' || s.phase === 'ask');
+  }, { timeout: 20_000 }).toBe(true);
   await expect.poll(() => outboxSize(page), { timeout: 20_000 }).toBe(0);
   await page.waitForTimeout(1500); // 지도로 쫓겨나지 않는다
   await expect(page.locator('[data-screen="step"][data-mode="review"]')).toBeVisible();
@@ -1337,5 +1341,18 @@ test('미리 하기: 한 문제를 맞혀도 서버 진도에서 그 단계는 �
   await expect(page.locator('[data-screen="map"]')).toBeVisible();
   await expect(page.locator(`.dot[data-step="${FILL}"]`)).toHaveAttribute('data-state', 'locked');
   expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+
+test('열린 단계를 peek·review 주소로 열면 normal로 열린다(풀이가 서버에서 사라지지 않게). 주소도 맞게 고쳐진다', async ({ page, playwright, app }) => {
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await enableDebugHook(page);
+  for (const tail of ['peek', 'review']) {
+    await page.goto(`${app.origin}/#/step/${id}/${COUNT}/${tail}`);
+    await expect(page.locator('[data-screen="step"][data-mode="normal"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(new RegExp(`/${COUNT}$`)); // 앞 반복의 화면이 남아 있을 수 있어 주소가 고쳐질 때까지 기다린다
+  }
   await api.dispose();
 });

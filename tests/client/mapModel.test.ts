@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { canEnterStep, dotAction, PEEK_NEEDS_PIN, isStepLocked, mapModel, pendingBookCard, resumeTarget } from '../../src/client/mapModel.js';
+import { canEnterStep, dotAction, PEEK_NEEDS_PIN, effectiveMode, mapModel, pendingBookCard, resumeTarget } from '../../src/client/mapModel.js';
 import type { BookDef, ContentDoc, StepDef } from '../../src/content/types.js';
 import { computeUnlocks, type ProgressMap, type StepProgress } from '../../src/logic/mastery.js';
 import { REPO_ROOT } from '../fixtures/paths.js';
@@ -41,11 +41,6 @@ test('mapModel: 진도에 없는 단계는 locked, 사용할 수 없는 권은 s
   expect(m.map((r) => r.available)).toEqual([false, true, false, false]); // slice는 1권도 아직 닫혀 있다
   expect(m.every((r) => !r.stamp)).toBe(true);
   expect(m[1]!.steps).toEqual([{ id: 'math.b2.s2', state: 'locked' }]);
-});
-
-test('isStepLocked: 서버 진도가 locked인 단계만 잠김(주소로 들어와도 지도로 보낸다)', () => {
-  const p: ProgressMap = { a: prog('a', 'locked'), b: prog('b', 'open'), c: prog('c', 'awaitingConfirm'), d: prog('d', 'complete') };
-  expect(['a', 'b', 'c', 'd', 'zzz'].map((id) => isStepLocked(p, id))).toEqual([true, false, false, false, false]);
 });
 
 test('resumeTarget: open이면 play, awaitingConfirm이면 explain, 없으면 null', () => {
@@ -108,4 +103,14 @@ test('canEnterStep: PIN 보류(false)면 peek는 잠긴 단계에도 열리고, 
     }
   }
   expect(PEEK_NEEDS_PIN).toBe(false);
+});
+
+test('effectiveMode: peek는 잠긴 단계에서만, review는 끝낸 단계에서만 그대로이고 아니면 normal(풀이가 조용히 사라지지 않게). 상태를 모르면 review·peek는 null', () => {
+  const states = ['locked', 'open', 'awaitingConfirm', 'complete'] as const;
+  expect(states.map((s) => effectiveMode(s, 'peek'))).toEqual(['peek', 'normal', 'normal', 'normal']);
+  expect(states.map((s) => effectiveMode(s, 'review'))).toEqual(['normal', 'normal', 'normal', 'review']);
+  expect(states.map((s) => effectiveMode(s, 'normal'))).toEqual(['normal', 'normal', 'normal', 'normal']);
+  expect(effectiveMode(undefined, 'peek')).toBeNull();
+  expect(effectiveMode(undefined, 'review')).toBeNull();
+  expect(effectiveMode(undefined, 'normal')).toBe('normal');
 });

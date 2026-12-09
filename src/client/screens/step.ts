@@ -4,9 +4,9 @@ import { createRng } from '../../logic/rng.js';
 import type { Answer } from '../../logic/problem.js';
 import { AuthExpiredError } from '../api.js';
 import { confirmUnderstood } from '../confirmFlow.js';
-import { canEnterStep, PEEK_NEEDS_PIN } from '../mapModel.js';
+import { canEnterStep, effectiveMode, PEEK_NEEDS_PIN } from '../mapModel.js';
 import { clearPeek, hasPeek } from '../peekGrant.js';
-import type { StepMode } from '../router.js';
+import { formatRoute, type StepMode } from '../router.js';
 import { button, clear, h } from '../dom.js';
 import type { ChoiceSpec } from '../choiceSpec.js';
 import { createStepController } from '../stepController.js';
@@ -52,7 +52,10 @@ function renderChoices(host: HTMLElement, spec: ChoiceSpec | null, answer: (v: A
   }
 }
 
-/** 주소로 들어온 단계가 서버 진도에서 잠겨 있으면 지도로 돌려보낸다. 연결이 끊겨 확인하지 못하면 그대로 연다. */
+/**
+ * 주소로 들어온 단계가 서버 진도에서 잠겨 있으면 지도로 돌려보낸다. 연결이 끊겨 확인하지 못하면 normal은 그대로 열고, review·peek는 지도로 보낸다.
+ * 서버 진도에 맞지 않는 review·peek(열린 단계의 peek, 끝나지 않은 단계의 review)는 normal로 열고 주소도 맞게 고쳐 둔다(풀이가 사라지지 않게).
+ */
 export function stepScreen(ctx: Ctx, profileId: string, stepId: string, explain: boolean, mode: StepMode = 'normal'): Screen {
   let inner: Screen = {};
   let alive = true;
@@ -65,18 +68,27 @@ export function stepScreen(ctx: Ctx, profileId: string, stepId: string, explain:
     return {};
   }
   void (async () => {
+    let eff: StepMode | null = mode;
     try {
       const progress = await ctx.api.progress(profileId);
       if (!alive) return;
       const st = progress[stepId]?.state;
-      if (st !== undefined && !canEnterStep(st, mode, grant(), PEEK_NEEDS_PIN)) {
+      eff = effectiveMode(st, mode);
+      if (eff === null || (st !== undefined && !canEnterStep(st, eff, grant(), PEEK_NEEDS_PIN))) {
         ctx.go({ name: 'map', profileId });
         return;
       }
     } catch (e) {
       if (e instanceof AuthExpiredError) return ctx.gate.trip();
+      eff = effectiveMode(undefined, mode);
+      if (eff === null) {
+        ctx.go({ name: 'map', profileId });
+        return;
+      }
     }
-    if (alive) inner = buildStep(ctx, profileId, stepId, explain, mode);
+    if (!alive) return;
+    if (eff !== mode) history.replaceState(null, '', formatRoute({ name: 'step', profileId, stepId, explain, mode: eff }));
+    inner = buildStep(ctx, profileId, stepId, explain, eff);
   })();
   return {
     unmount: () => {
