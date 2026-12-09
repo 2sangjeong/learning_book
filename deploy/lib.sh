@@ -141,20 +141,23 @@ log_append() {
   local tmp="$DEPLOY_LOG.tmp.$$"
   LOG_H="$1" LOG_COLS="$2" LOG_SEP="$3" LOG_ROW="$4" awk '
     function flush() { if (!done) { print ENVIRON["LOG_ROW"]; done = 1 } }
+    function table() { if (!seen) { print ENVIRON["LOG_COLS"]; print ENVIRON["LOG_SEP"]; seen = 1 } }
     BEGIN { found = 0; done = 0; in_sec = 0; seen = 0 }
     {
-      if (in_sec && !done && $0 !~ /^\|/ && seen) { flush(); in_sec = 0 }
-      if (in_sec && $0 ~ /^\|/) seen = 1
-      if (in_sec && $0 ~ /^## /) in_sec = 0
+      line = $0; sub(/[ \t\r]+$/, "", line)
+      if (in_sec && !done) {
+        if (line ~ /^## /) { table(); flush(); print ""; in_sec = 0 }   # 표 없이 다음 제목이 나옴: 이 제목 바로 아래에 만든다
+        else if (line ~ /^\|/) seen = 1
+        else if (seen) { flush(); in_sec = 0 }
+      }
       print
-      if ($0 == ENVIRON["LOG_H"]) { found = 1; in_sec = 1; seen = 0 }
+      if (line == ENVIRON["LOG_H"]) { found = 1; in_sec = 1; seen = 0 }
     }
     END {
       if (!found) {
         if (NR > 0) print ""
-        print ENVIRON["LOG_H"]; print ""; print ENVIRON["LOG_COLS"]; print ENVIRON["LOG_SEP"]
-        flush()
-      } else if (!done) { flush() }
+        print ENVIRON["LOG_H"]; print ""; table(); flush()
+      } else if (!done) { table(); flush() }
     }' "$DEPLOY_LOG" > "$tmp" && mv "$tmp" "$DEPLOY_LOG"
 }
 

@@ -78,6 +78,30 @@ describe('deploy-log 표 분리', () => {
     expect(rows(t, PROD_H)).toHaveLength(1);
   });
 
+  test('제목만 있고 표가 없으면(뒤에 다른 표가 이어져도) 그 제목 바로 아래에 머리글과 행을 만든다', () => {
+    const orphan = ['# 배포 기록', '', STAGING_H, '', PROD_H, '', PROD_COLS, '|---|---|---|---|---|---|', '| 2026-01-01 11:00 | aaa1111 | prod | code | 아빠 | ok |', ''].join('\n');
+    const t = run(orphan, 'log_row staging deploy bbb2222 ok');
+    expect(rows(t, STAGING_H)).toHaveLength(1);
+    expect(rows(t, STAGING_H)[0]).toContain('bbb2222');
+    expect(t.indexOf(STAGING_COLS)).toBeGreaterThan(t.indexOf(STAGING_H));
+    expect(t.indexOf(STAGING_COLS)).toBeLessThan(t.indexOf(PROD_H));
+    expect(rows(t, PROD_H)).toHaveLength(1);
+    expect(rows(t, PROD_H)[0]).toContain('아빠');
+  });
+
+  test('파일 끝에 제목만 있어도 같다', () => {
+    const t = run(['# 배포 기록', '', STAGING_H, ''].join('\n'), 'log_row staging deploy bbb2222 ok');
+    expect(rows(t, STAGING_H)).toHaveLength(1);
+    expect(t).toContain(STAGING_COLS);
+  });
+
+  test('제목 줄 끝의 공백·CR은 무시한다(표를 새로 만들지 않는다)', () => {
+    const crlf = twoTables.replace(STAGING_H, STAGING_H + ' \r');
+    const t = run(crlf, 'log_row staging deploy bbb2222 ok');
+    expect(t.split('\n').filter((x) => x.startsWith('## 스테이징 기록'))).toHaveLength(1);
+    expect(rows(t.replace(' \r', ''), STAGING_H)).toHaveLength(2);
+  });
+
   test('실제 docs/records/deploy-log.md는 두 표로 나뉘어 있고 열 수가 맞다', () => {
     const t = readFileSync(resolve('docs/records/deploy-log.md'), 'utf8');
     expect(t).toContain(STAGING_COLS);
