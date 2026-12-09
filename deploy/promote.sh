@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # 운영 반영: 스테이징에서 아빠가 확인한 릴리스(sha)를 운영으로 올린다. 승인(G-7)은 사람이 하고, 이 스크립트는 승인자 라벨을 기록한다.
 # 사용: deploy/promote.sh --sha <sha> --approved-by <라벨> [--kind code|content] [--dry-run]
-#   exit 2: 인자 오류(--sha·--approved-by 없음 등)   exit 3: sha가 스테이징의 현재 릴리스와 다름
-#   exit 4: 스테이징 /api/health 의 version이 그 sha가 아님(상태 파일만 맞고 실제로는 다른 릴리스가 돌고 있음)
+# 종료 코드: 0 성공   1 반영 실패(이전 운영 버전으로 정상 복귀했거나 되돌릴 것이 없음)   2 인자 오류(--sha·--approved-by 없음 등)
+#   3 sha가 스테이징의 현재 릴리스와 다름   4 스테이징 /api/health 의 version이 그 sha가 아님(상태 파일만 맞고 다른 릴리스가 돌고 있음)
+#   5 복귀(재기동)까지 health 확인에 실패 → 운영이 내려가 있을 수 있음
 #   --dry-run: 실행할 원격 명령만 출력한다(상태 읽기만 실제로 한다). health 실패 시 이전 운영 sha로 자동 복귀.
 set -euo pipefail
 
@@ -66,15 +67,23 @@ else
     log_promote_row "$sha" prod "$kind" "$approver" "실패(이전 없음)"
     exit 1
   elif [ "$prev" = "$sha" ]; then
-    remote_up prod "$prev" "$prev_content" || true
-    log_promote_row "$sha" prod "$kind" "$approver" "실패(같은 sha 재기동)"
-    exit 1
+    # 같은 sha 재배포 실패: 이전 내용으로 같은 릴리스를 다시 띄우고 health까지 확인한다(서비스는 내리지 않는다).
+    if remote_up prod "$prev" "$prev_content" && wait_health prod "$prev"; then
+      echo "promote.sh: 같은 릴리스 $prev 를 다시 띄웠고 정상입니다(이번 반영은 실패)." >&2
+      log_promote_row "$sha" prod "$kind" "$approver" "실패(같은 sha 재기동 정상)"
+      exit 1
+    else
+      echo "promote.sh: 같은 릴리스 $prev 재기동도 health 확인에 실패했습니다." >&2
+      log_promote_row "$sha" prod "$kind" "$approver" "실패(같은 sha 재기동 실패)"
+      exit 5
+    fi
   elif remote_up prod "$prev" "$prev_content" && wait_health prod "$prev"; then
     echo "promote.sh: 이전 운영 버전 $prev 으로 복귀했습니다." >&2
     log_promote_row "$sha" prod "$kind" "$approver" "실패→복귀"
     exit 1
   else
+    echo "promote.sh: 이전 운영 버전 복귀도 실패했습니다." >&2
     log_promote_row "$sha" prod "$kind" "$approver" "실패→복귀 실패"
-    exit 2
+    exit 5
   fi
 fi

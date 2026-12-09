@@ -127,23 +127,50 @@ wait_health() {
   return 1
 }
 
-# log_row <stage> <동작> <sha> <결과>: deploy-log.md에 한 줄 추가(값 없음).
-log_row() {
-  if [ ! -f "$DEPLOY_LOG" ]; then
-    mkdir -p "$(dirname "$DEPLOY_LOG")"
-    printf '| 시각 | 대상 | 동작 | sha | 결과 |\n|---|---|---|---|---|\n' > "$DEPLOY_LOG"
-  fi
-  printf '| %s | %s | %s | %s | %s |\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" "$4" >> "$DEPLOY_LOG"
+# deploy-log.md는 두 표로 나뉜다: "## 스테이징 기록"(5열)과 "## 운영 승인자 기록"(6열). 행은 각자 표의 끝에 붙는다.
+LOG_STAGING_H='## 스테이징 기록'
+LOG_STAGING_COLS='| 시각 | 대상 | 동작 | sha | 결과 |'
+LOG_PROD_H='## 운영 승인자 기록'
+LOG_PROD_COLS='| 날짜 | sha | stage | 종류 | 승인자 | 결과 |'
+
+# log_append <제목> <열 머리글> <구분선> <행>: 제목 아래 표의 마지막 행 뒤에 행을 넣는다.
+# 제목(과 표)이 없으면 파일 끝에 새로 만든다. 다른 줄은 그대로 둔다(값은 ENVIRON으로 넘겨 백슬래시를 해석하지 않는다).
+log_append() {
+  mkdir -p "$(dirname "$DEPLOY_LOG")"
+  [ -f "$DEPLOY_LOG" ] || : > "$DEPLOY_LOG"
+  local tmp="$DEPLOY_LOG.tmp.$$"
+  LOG_H="$1" LOG_COLS="$2" LOG_SEP="$3" LOG_ROW="$4" awk '
+    function flush() { if (!done) { print ENVIRON["LOG_ROW"]; done = 1 } }
+    function table() { if (!seen) { print ENVIRON["LOG_COLS"]; print ENVIRON["LOG_SEP"]; seen = 1 } }
+    BEGIN { found = 0; done = 0; in_sec = 0; seen = 0 }
+    {
+      line = $0; sub(/[ \t\r]+$/, "", line)
+      if (in_sec && !done) {
+        if (line ~ /^## /) { table(); flush(); print ""; in_sec = 0 }   # 표 없이 다음 제목이 나옴: 이 제목 바로 아래에 만든다
+        else if (line ~ /^\|/) seen = 1
+        else if (seen) { flush(); in_sec = 0 }
+      }
+      print
+      if (line == ENVIRON["LOG_H"]) { found = 1; in_sec = 1; seen = 0 }
+    }
+    END {
+      if (!found) {
+        if (NR > 0) print ""
+        print ENVIRON["LOG_H"]; print ""; table(); flush()
+      } else if (!done) { table(); flush() }
+    }' "$DEPLOY_LOG" > "$tmp" && mv "$tmp" "$DEPLOY_LOG"
 }
 
-# log_promote_row <sha> <stage> <code|content> <승인자 라벨> <결과>: 운영 반영 기록(값 없음).
-# 열: | 날짜 | sha | stage | 종류 | 승인자 | 결과 |  (승인자 열이 있는 표가 없으면 새 표를 시작한다)
+# log_row <stage> <동작> <sha> <결과>: 스테이징 표에 한 줄 추가(값 없음).
+log_row() {
+  log_append "$LOG_STAGING_H" "$LOG_STAGING_COLS" '|---|---|---|---|---|' \
+    "$(printf '| %s | %s | %s | %s | %s |' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" "$4")"
+}
+
+# log_promote_row <sha> <stage> <code|content|rollback|voice> <승인자 라벨> <결과>: 운영 승인자 표에 한 줄 추가(값 없음).
 log_promote_row() {
-  mkdir -p "$(dirname "$DEPLOY_LOG")"
-  if ! grep -q '승인자' "$DEPLOY_LOG" 2>/dev/null; then
-    { [ -s "$DEPLOY_LOG" ] && printf '\n'; printf '| 날짜 | sha | stage | 종류 | 승인자 | 결과 |\n|---|---|---|---|---|---|\n'; } >> "$DEPLOY_LOG"
-  fi
-  printf '| %s | %s | %s | %s | %s | %s |\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" "$4" "$5" >> "$DEPLOY_LOG"
+  log_append "$LOG_PROD_H" "$LOG_PROD_COLS" '|---|---|---|---|---|---|' \
+    "$(printf '| %s | %s | %s | %s | %s | %s |' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" "$4" "$5")"
 }
 
 # --dry-run: 이 뒤로 remote·health·기록은 실행하지 않고 명령만 출력한다. 읽기(상태 확인)는 이 호출 전에 끝낸다.
