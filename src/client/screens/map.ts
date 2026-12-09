@@ -36,7 +36,7 @@ async function showBookCard(ctx: Ctx, profileId: string, regions: ReturnType<typ
 /** "이어서 하기"가 목소리 저장을 기다리는 최대 시간(ms). 연결이 느려도 아이가 오래 멈춰 있지 않게 한다(main.ts의 ENSURE_MS와 같은 값). */
 export const RESUME_WAIT_MS = 1500;
 
-/** 길 지도: 4권. 단계 동그라미는 채움/빈칸뿐이고 움직임도 소리도 없다. */
+/** 길 지도: 4권. 단계 동그라미는 번호가 적힌 누르는 버튼(끝냄=채움, 지금=굵은 테두리, 잠김=흐림)이고 움직임도 소리도 없다. */
 export function mapScreen(ctx: Ctx, profileId: string): Screen {
   let alive = true;
   const profile = ctx.profiles.find((p) => p.id === profileId);
@@ -79,13 +79,17 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
       const books = h('div', { class: 'books' });
       for (const r of mapModel(ctx.content, progress)) {
         const dots = h('div', { class: 'dots' });
-        for (const s of r.steps) {
+        for (const [i, s] of r.steps.entries()) {
+          const title = titleOf(s.id);
           const action = dotAction(s.state, r.available);
           dots.append(h('button', {
             class: `dot${s.state === 'complete' ? ' filled' : ''}`,
-            attrs: { type: 'button', 'data-step': s.id, 'data-state': s.state, 'aria-label': titleOf(s.id) },
+            attrs: { type: 'button', 'data-step': s.id, 'data-state': s.state, 'aria-label': title },
             on: { click: () => pick(s.id, action) },
-          }));
+          },
+            h('span', { class: 'dot-num', text: String(i + 1) }),
+            h('span', { class: 'dot-title', text: title }),
+          ));
         }
         books.append(
           h('section', { class: `book${r.available ? '' : ' dim'}`, attrs: { 'data-book': r.bookId, 'data-available': String(r.available) } },
@@ -133,6 +137,7 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
             button('어른', () => ctx.openAdult(profileId), 'adult-button', { 'data-testid': 'adult' }),
           ),
           picker.el,
+          h('p', { class: 'hint pick-hint', text: '번호를 누르면 그 단계로 가요', attrs: { 'data-testid': 'pick-hint' } }),
           books,
           target === null ? h('p', { class: 'hint', text: '다음 길이 곧 열려요' }) : null,
           resume,

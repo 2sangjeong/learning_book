@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type APIRequestContext, expect, type Page, test as base } from '@playwright/test';
@@ -146,6 +146,79 @@ test('부모 보기: PIN을 눌러야 열리고, 단계별 표에 시도·같이
   await expect(third.nth(6)).toContainText('iPad');
   await expect(rows.nth(0).locator('td').nth(6)).toHaveText('-'); // 확인이 필요 없는 단계
   if (SHOTS) await page.screenshot({ path: join(SHOTS, 'parent-view.png') });
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+// 지도 동그라미가 고를 수 있게 보인다(T35): 번호가 적힌 큰 원 + 단계 이름. 1권 완료 + 2권 일부 진행 상태로 세 화면 크기를 본다.
+const T35_SHOTS = join(process.cwd(), '.e2e-shots', 't35');
+const T35_SIZES = [
+  { name: 'desktop-1180x820', width: 1180, height: 820 },
+  { name: 'landscape-844x390', width: 844, height: 390 },
+  { name: 'portrait-390x844', width: 390, height: 844 },
+] as const;
+
+test('지도 동그라미: 번호 1–4와 단계 이름이 보이고, 누르는 영역이 48 이상이며, 세 화면 크기에서 겹치거나 잘리지 않는다', async ({ page, playwright, app }) => {
+  test.setTimeout(60_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await finishBook1(api);
+  const solved = { eventId: 'seed-b2s1', ts: new Date().toISOString(), device: 'ipad', stepId: 'math.b2.s1', type: 'answer', value: 1, correct: true, helpShown: false, problemKey: 'kb2', msSinceProblemStart: 4000 };
+  expect((await (await api.post(`/api/profiles/${id}/events`, { data: [solved] })).json()).accepted).toBe(1);
+  const errors = watchErrors(page);
+  const content = loadContentFile(REAL_CONTENT);
+  mkdirSync(T35_SHOTS, { recursive: true });
+  await page.setViewportSize({ width: T35_SIZES[0].width, height: T35_SIZES[0].height });
+  await page.goto(`${app.origin}/#/map/${id}`);
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  await page.locator('[data-testid="book-card-close"]').click();
+  await expect(page.locator('[data-testid="pick-hint"]')).toHaveText('번호를 누르면 그 단계로 가요');
+  for (const size of T35_SIZES) {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    for (const book of content.books.filter((b) => b.steps.length > 0)) {
+      const card = (await page.locator(`[data-book="${book.id}"]`).boundingBox()) as { x: number; y: number; width: number; height: number };
+      const boxes: Array<{ x: number; y: number; width: number; height: number }> = [];
+      for (const [i, step] of book.steps.entries()) {
+        const dot = page.locator(`.dot[data-step="${step.id}"]`);
+        await dot.scrollIntoViewIfNeeded();
+        await expect(dot.locator('.dot-num')).toHaveText(String(i + 1));
+        await expect(dot.locator('.dot-title')).toHaveText(step.title);
+        await expect(dot).toHaveAttribute('aria-label', step.title);
+        const hit = (await dot.boundingBox()) as { x: number; y: number; width: number; height: number };
+        expect(hit.width, `${size.name} ${step.id} 너비`).toBeGreaterThanOrEqual(48);
+        expect(hit.height, `${size.name} ${step.id} 높이`).toBeGreaterThanOrEqual(48);
+        const num = (await dot.locator('.dot-num').boundingBox()) as { width: number; height: number };
+        expect(num.width).toBeGreaterThanOrEqual(48);
+        expect(num.height).toBeGreaterThanOrEqual(48);
+        // 이름은 단추 안에 들어 있고 최대 2줄이다(더 길면 말줄임)
+        const fit = await dot.locator('.dot-title').evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, lines: r.height / parseFloat(getComputedStyle(el).lineHeight) };
+        });
+        expect(fit.left, `${size.name} ${step.id} 이름 왼쪽 밖`).toBeGreaterThanOrEqual(hit.x - 0.5);
+        expect(fit.right, `${size.name} ${step.id} 이름 오른쪽 밖`).toBeLessThanOrEqual(hit.x + hit.width + 0.5);
+        expect(fit.lines).toBeLessThanOrEqual(2.05);
+        boxes.push(hit);
+      }
+      for (const [i, b] of boxes.entries()) {
+        for (const o of boxes.slice(i + 1)) {
+          const apart = b.x + b.width <= o.x + 0.5 || o.x + o.width <= b.x + 0.5 || b.y + b.height <= o.y + 0.5 || o.y + o.height <= b.y + 0.5;
+          expect(apart, `${size.name} ${book.id} 동그라미 겹침`).toBe(true);
+        }
+        expect(b.x, `${size.name} 카드 왼쪽 밖`).toBeGreaterThanOrEqual(card.x - 0.5);
+        expect(b.x + b.width, `${size.name} 카드 오른쪽 밖`).toBeLessThanOrEqual(card.x + card.width + 0.5);
+      }
+    }
+    if (size.height > 500) await expect(page.locator('[data-testid="resume"]')).toBeInViewport(); // 키가 충분하면 이어서 하기는 아래에 붙어 늘 보인다
+    await page.evaluate(() => { const s = document.querySelector('[data-screen="map"]'); if (s) s.scrollTop = 0; });
+    await page.screenshot({ path: join(T35_SHOTS, `${size.name}.png`) });
+    await page.evaluate(() => { const s = document.querySelector('[data-screen="map"]'); if (s) s.scrollTop = s.scrollHeight; });
+    await page.screenshot({ path: join(T35_SHOTS, `${size.name}-bottom.png`) });
+  }
+  // 상태: 끝냄=채움, 지금=open, 잠김=locked. 3·4권은 버튼이 없다.
+  await expect(page.locator('.dot[data-step="math.b1.s1"]')).toHaveClass(/filled/);
+  await expect(page.locator('.dot[data-step="math.b2.s2"]')).toHaveAttribute('data-state', 'open');
+  await expect(page.locator('.dot[data-step="math.b2.s3"]')).toHaveAttribute('data-state', 'locked');
+  await expect(page.locator('[data-book="math.b3"] .dot, [data-book="math.b4"] .dot')).toHaveCount(0);
   expect(errors).toEqual([]);
   await api.dispose();
 });
