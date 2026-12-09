@@ -13,6 +13,8 @@ function setup(state: Record<string, string>, health: string, appPort = '45680',
   mkdirSync(join(dir, 'state'));
   copyFileSync(resolve('tests/fixtures/fake-ssh.sh'), join(dir, 'bin/ssh'));
   chmodSync(join(dir, 'bin/ssh'), 0o755);
+  writeFileSync(join(dir, 'bin/sleep'), '#!/usr/bin/env bash\nexit 0\n');
+  chmodSync(join(dir, 'bin/sleep'), 0o755);
   for (const [k, v] of Object.entries(state)) writeFileSync(join(dir, 'state', k), v + '\n');
   writeFileSync(join(dir, 'health'), health);
   if (extra.healthProd !== undefined) writeFileSync(join(dir, `health.${appPort}`), extra.healthProd); // 운영 포트만 다른 응답
@@ -202,11 +204,33 @@ describe('rollback.sh prod 승인자 라벨(I4)', () => {
     expect(t.log()).toContain('| 날짜 | sha | stage | 종류 | 승인자 | 결과 |');
   });
 
-  test('health 실패로 원래 버전으로 돌아가도 승인자 라벨과 실패가 남는다', () => {
+  test('health 실패 뒤 원래 버전이 다시 정상이면 exit 1, 승인자 라벨과 "실패→복귀"가 남는다', () => {
     const t = setup(state, 'zzz9999');
+    writeFileSync(join(t.dir, 'health.seq'), 'zzz9999\nnew0002\n'); // 이전 버전 확인 실패 → 원래 버전 확인 정상
     const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠']);
     expect(r.status).toBe(1);
-    expect(t.log()).toMatch(/\| old0001 \| prod \| rollback \| 아빠 \| 실패 \|/);
+    expect(t.read('state/prod.cur')).toBe('new0002\n');
+    expect(t.log()).toMatch(/\| old0001 \| prod \| rollback \| 아빠 \| 실패→복귀 \|/);
+  });
+
+  test('원래 버전 재시작 뒤에도 health가 실패하면 exit 2, "실패→복귀 실패"가 남는다', () => {
+    const t = setup(state, 'zzz9999'); // health 응답이 계속 다른 sha
+    const r = t.run(ROLLBACK, ['prod', '--approved-by', '아빠']);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('복귀');
+    expect(t.read('state/prod.cur')).toBe('new0002\n');
+    expect(t.log()).toMatch(/\| old0001 \| prod \| rollback \| 아빠 \| 실패→복귀 실패 \|/);
+  });
+
+  test('staging 되돌리기도 같다: 복귀 정상은 exit 1, 복귀도 실패하면 exit 2(기존 기록 형식)', () => {
+    const s = { 'staging.cur': 'new0002', 'staging.prev': 'old0001' };
+    const a = setup(s, 'zzz9999');
+    writeFileSync(join(a.dir, 'health.seq'), 'zzz9999\nnew0002\n');
+    expect(a.run(ROLLBACK, ['staging']).status).toBe(1);
+    expect(a.log()).toMatch(/\| staging \| rollback \| old0001 \| 실패→복귀 \|/);
+    const b = setup(s, 'zzz9999');
+    expect(b.run(ROLLBACK, ['staging']).status).toBe(2);
+    expect(b.log()).toMatch(/\| staging \| rollback \| old0001 \| 실패→복귀 실패 \|/);
   });
 
   test('--dry-run과 함께 쓰면 기록 행을 쓰지 않고 라벨을 보여 준다', () => {
@@ -285,5 +309,36 @@ describe('rollback.sh 내용 파일 확인(D3)', () => {
     const r = t.run(ROLLBACK, ['staging']);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('math.json');
+  });
+});
+describe('promote.sh 같은 sha 재시작(D1과 같은 모양)', () => {
+  const state = { 'staging.cur': 'abc1234', 'prod.cur': 'abc1234' };
+
+  test('재시작 뒤 health가 정상이면 exit 1, health를 한 번 더 확인했고 기록에 남는다', () => {
+    const t = setup(state, 'abc1234');
+    // 읽기 순서: 스테이징 확인 → 운영 처음 확인(실패) → 재시작 뒤 확인(정상)
+    writeFileSync(join(t.dir, 'health.seq'), 'abc1234\nunhealthy\nabc1234\n');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠']);
+    expect(r.status).toBe(1);
+    expect(t.read('calls.log').split('\n').filter((l) => l.includes('curl -s')).length).toBe(3);
+    expect(t.log()).toMatch(/\| abc1234 \| prod \| code \| 아빠 \| 실패\(같은 sha 재기동 정상\) \|/);
+    expect(t.read('state/prod.cur')).toBe('abc1234\n');
+  });
+
+  test('재시작 뒤에도 health가 실패하면 exit 2로 알린다(조용히 넘어가지 않는다)', () => {
+    const t = setup(state, 'abc1234');
+    writeFileSync(join(t.dir, 'health.seq'), 'abc1234\nunhealthy\nunhealthy\n');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠']);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('재기동');
+    expect(t.log()).toMatch(/\| abc1234 \| prod \| code \| 아빠 \| 실패\(같은 sha 재기동 실패\) \|/);
+  });
+
+  test('다른 이전 버전으로 복귀도 실패하면 exit 2("실패→복귀 실패")', () => {
+    const t = setup({ 'staging.cur': 'abc1234', 'prod.cur': 'old0001' }, 'abc1234');
+    writeFileSync(join(t.dir, 'health.seq'), 'abc1234\nunhealthy\nunhealthy\n');
+    const r = t.run(PROMOTE, ['--sha', 'abc1234', '--approved-by', '아빠']);
+    expect(r.status).toBe(2);
+    expect(t.log()).toMatch(/\| abc1234 \| prod \| code \| 아빠 \| 실패→복귀 실패 \|/);
   });
 });

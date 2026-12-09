@@ -1,3 +1,7 @@
+# 배포 기록
+
+## 스테이징 기록
+
 | 시각 | 대상 | 동작 | sha | 결과 |
 |---|---|---|---|---|
 | 2026-12-02 12:08 | staging | deploy | 879551e | ok |
@@ -33,9 +37,11 @@
 | 2026-12-09 11:12 | staging | deploy | cf10246 | ok(full) |
 | 2026-12-09 11:35 | staging | deploy | fc367bb | ok(full) |
 | 2026-12-09 11:41 | staging | deploy | fb4535d | ok(full) |
+| 2026-12-09 16:01 | staging | voice-push | fb4535d | ok(papa) |
+| 2026-12-09 17:35 | staging | deploy | 8b4307e | ok(full) |
+
+## 운영 승인자 기록
 
 | 날짜 | sha | stage | 종류 | 승인자 | 결과 |
 |---|---|---|---|---|---|
 | 2026-12-09 11:42 | fb4535d | prod | code | 아빠 | ok |
-| 2026-12-09 16:01 | staging | voice-push | fb4535d | ok(papa) |
-| 2026-12-09 17:35 | staging | deploy | 8b4307e | ok(full) |

@@ -2,6 +2,7 @@
 # 되돌리기: rollback.sh staging [--dry-run] | rollback.sh prod --approved-by <라벨> [--dry-run]
 # → .prev 릴리스로 바꾸고 기록한다. 다시 실행하면 원래대로 돌아온다.
 # prod는 승인한 사람의 라벨(--approved-by)이 없으면 아무것도 하지 않고 멈춘다(실명 말고 라벨). 기록은 promote.sh와 같은 승인자 표에 남는다.
+# 실패하면 원래 버전을 다시 띄워 health까지 확인한다. exit 1: 실패(원래 버전은 정상)   exit 2: 원래 버전 복귀도 실패.
 # --dry-run: 실행할 원격 명령만 출력한다(상태 읽기만 실제로 한다).
 set -euo pipefail
 stage="${1:-}"
@@ -58,7 +59,16 @@ if remote_up "$stage" "$prev" "$content" && wait_health "$stage" "$prev"; then
   if [ "$dry" = 1 ]; then echo "[dry-run] 끝: 아무것도 실행하지 않았습니다"; else echo "되돌리기 완료: $stage $prev"; fi
 else
   echo "rollback.sh: health 확인 실패" >&2
-  [ -n "$cur" ] && { remote_up "$stage" "$cur" "$content" || true; }
-  log_rollback "$prev" "실패"
-  exit 1
+  if [ -z "$cur" ]; then
+    log_rollback "$prev" "실패"
+    exit 1
+  elif remote_up "$stage" "$cur" "$content" && wait_health "$stage" "$cur"; then
+    echo "rollback.sh: 원래 버전 $cur 으로 복귀했습니다." >&2
+    log_rollback "$prev" "실패→복귀"
+    exit 1
+  else
+    echo "rollback.sh: 원래 버전 $cur 복귀도 health 확인에 실패했습니다. 지금 $stage 가 비정상일 수 있습니다" >&2
+    log_rollback "$prev" "실패→복귀 실패"
+    exit 2
+  fi
 fi
