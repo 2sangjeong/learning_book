@@ -30,10 +30,10 @@ v1(M0–M4, T1–T26), 운영 전 정비 M5(T27–T30), 부모 피드백 M5b(T31
 | 항목 | 상태 |
 |---|---|
 | main / GitHub | fb4535d (M0–M5b, T1–T32). 그 뒤 기록 커밋은 push로 함께 올림 |
-| 스테이징 | fb4535d, 내용 full, 목소리 팩 `papa` v4(554개). 데이터는 2026-12-03 초기화 뒤 시험 데이터 |
+| 스테이징 | fb4535d, 내용 full, 목소리 팩 `papa` v5(555개, 2026-12-09 keepGoing 1문장 추가). 데이터는 2026-12-03 초기화 뒤 시험 데이터 |
 | 운영 | fb4535d, 내용 full(2026-12-09 G-5 아빠 승인, deploy-log 승인자 표). 운영 목소리 팩 없음(기기 음성, G-8 대기). 운영 데이터는 새로 시작(data-prod). 운영 주소는 cf-host 등록(Access 로그인 확인) |
 | M3 실기 | 통과(`2026-12-08-m3.md`). K1 53.8 fps, 기기별 값·K2 측정 방식은 아빠 면제 |
-| 아빠 목소리 | 팩 v3 청취 승인(K18), M4 실기 통과(일부 값 아빠 면제). 팩 v4의 새 문장 9개(b1.s2)와 T32의 keepGoing 문장 1개는 청취 대기. keepGoing은 팩에 아직 클립이 없다(그 한 줄만 기기 음성으로 나옴) |
+| 아빠 목소리 | 팩 v3 청취 승인(K18), M4 실기 통과(일부 값 아빠 면제). 팩 v4의 새 문장 9개(b1.s2)와 T32의 keepGoing 문장 1개는 청취 대기. keepGoing은 팩 v5에 생성해 스테이징에 올림(2026-12-09, 시드 6개 모두 필터 통과·시드 1 선택, `voice:check --strict` exit 0) — 아빠 청취 대기 |
 | 엄마 목소리 | 보류(엄마 사정). 녹음 26문장 중 1–4·6–8번만 올라옴(5·9–26번 남음) |
 | 검증 기간 허락 | 스테이징의 PIN 보호 설정은 에이전트가 직접 바꾸고 알린다(운영은 해당 없음) |
 
@@ -49,7 +49,7 @@ v1(M0–M4, T1–T26), 운영 전 정비 M5(T27–T30), 부모 피드백 M5b(T31
 
 ## 6. 목소리 작업 폴더 (저장소 밖, 본인 전용 700)
 
-- 작업 PC `~/voice-lab/`: 모델·venv, 원본 녹음 `data/dad/`, 팩 `pack/papa`(현재 v4, 554개) · `pack/papa-v1`·`-v2`·`-v3`(되돌림용), 생성 스크립트 `pack/gen.py`·`build.py`·`question.py`·`v2/`·`v3/`, 보고서 `pack/REPORT-*.md`. 청취 비교용 `listen-*`은 2026-12-08 삭제.
+- 작업 PC `~/voice-lab/`: 모델·venv, 원본 녹음 `data/dad/`, 팩 `pack/papa`(v4, 554개) · `pack/v5/papa`(v5, 555개, 스테이징에 올라간 판) · `pack/papa-v1`·`-v2`·`-v3`·`-v4`(되돌림용), 생성 스크립트 `pack/gen.py`·`build.py`·`question.py`·`v2/`·`v3/`, 보고서 `pack/REPORT-*.md`. 청취 비교용 `listen-*`은 2026-12-08 삭제.
 - 생성 규칙: `unshare -rn` + HF/TRANSFORMERS offline, umask 077, 음성 파일은 저장소·git·릴리스에 절대 넣지 않음(K14), 테스트는 임시 팩·ffmpeg 톤.
 - 홈 서버: 스테이징 팩 `~/mathbook/voices-staging/papa`(700/600, `voice.sh push` 뒤 손으로 맞춤), 녹음 `~/voice-recorder/recordings/`.
 
