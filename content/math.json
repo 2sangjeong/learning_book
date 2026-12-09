@@ -251,6 +251,9 @@
               { "text": "{b}", "read": "native-counter", "voice": null },
               { "text": "개를 합쳐 볼까?", "voice": null }
             ],
+            "keepGoing": [
+              { "text": "10개가 막대가 됐네! 남은 것도 옮겨 볼까?", "say": "열 개가 막대가 됐네! 남은 것도 옮겨 볼까?", "voice": null }
+            ],
             "askParts": [
               { "text": "막대가 몇 개, 낱개가 몇 개일까?", "voice": null }
             ],

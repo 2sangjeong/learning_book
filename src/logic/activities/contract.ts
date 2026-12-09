@@ -51,7 +51,9 @@ export type Action =
   | { t: 'submit' }
   | { t: 'answer'; value: Answer }
   | { t: 'helpDone' }
-  | { t: 'effectsConsumed' };
+  | { t: 'effectsConsumed' }
+  /** 아이가 한동안 가만히 있을 때 컨트롤러가 보낸다: cross-ten이 묶은 뒤 남은 낱개를 대신 빈 칸에 놓는다. 다른 상태·활동에서는 no-op. */
+  | { t: 'autoPlace' };
 
 export type Effect =
   | { t: 'say'; line: string; vars: Record<string, number> }
@@ -60,7 +62,9 @@ export type Effect =
   | { t: 'bundle'; pieceIds: string[]; rodId: string }
   // 같은 길이. 하나씩 강조하며 읽음. groupStarts: 새 묶음이 시작하는 낱말 번호(앞 묶음을 다 센 뒤 문장 쉼만큼 쉰다)
   | { t: 'countTogether'; spoken: string[]; highlight: string[]; groupStarts?: number[] }
-  | { t: 'showEquation'; line: string; vars: Record<string, number> };
+  | { t: 'showEquation'; line: string; vars: Record<string, number> }
+  // 조각들을 잠깐 함께 강조한다(소리 없음). cross-ten이 묶은 뒤 남은 낱개를 가리킨다.
+  | { t: 'highlight'; ids: string[] };
 
 /** 활동이 낼 수 있는 한 줄: say·showEquation의 (line, vars). 목소리 문장 목록(voice.ts)이 쓴다. */
 export interface LineVarsEntry {

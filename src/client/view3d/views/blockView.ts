@@ -2,7 +2,7 @@
 // 활동마다 다른 것(화면 범위, 조작 방식, 더미 누르기)은 BlockViewConfig로 받는다.
 import type { Action, Effect, PieceView, SlotView, Vec2 } from '../../../logic/activities/contract.js';
 import { type BlockItem, type Blocks, createBlocks, PITCH, ROD_LENGTH } from '../blocks.js';
-import { type ActivityView, type Bounds, HIGHLIGHT_MS, type Stage } from '../contract.js';
+import { type ActivityView, type Bounds, FLASH_MS, HIGHLIGHT_MS, type Stage } from '../contract.js';
 import { createDragTracker, type DragTracker } from '../drag.js';
 import { tween } from '../tween.js';
 
@@ -75,7 +75,8 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
   const disp = new Map<string, Disp>();
   const ghosts = new Map<string, Disp>(); // 묶이면서 사라진 낱개: 묶기 효과가 끝날 때까지 남겨 둔다
   const slotCenters = new Map<string, Vec2>();
-  let highlighted: string | null = null;
+  let highlighted: ReadonlySet<string> | null = null;
+  let touchCb: (() => void) | null = null;
   let needFresh = true; // reset이 불린 뒤 첫 render는 틀·카메라를 새로 맞춘다
   let dragOffset: Vec2 = { x: 0, y: 0 };
   /** 누르는 중인 포인터: 낱개(tap 방식) 또는 더미. 손가락이 별로 움직이지 않고 떼면 입력이 된다. */
@@ -144,8 +145,8 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       advance(d);
       if (d.anim !== null) moving = true;
       if (d.hidden) continue;
-      const lift = d.id === dragging ? DRAG_LIFT : d.id === highlighted ? HIGHLIGHT_LIFT : 0;
-      items.push({ kind: d.kind, x: d.pos.x, y: d.pos.y, lift, highlight: d.id === highlighted, ...(d.added ? { tone: 'added' as const } : {}) });
+      const lift = d.id === dragging ? DRAG_LIFT : highlighted?.has(d.id) === true ? HIGHLIGHT_LIFT : 0;
+      items.push({ kind: d.kind, x: d.pos.x, y: d.pos.y, lift, highlight: highlighted?.has(d.id) === true, ...(d.added ? { tone: 'added' as const } : {}) });
     }
     blocks.setItems(items);
     settle();
@@ -201,6 +202,7 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
     const at = (e: PointerEvent): Vec2 => s.toLogic(e.clientX, e.clientY);
     const onDown = (e: PointerEvent): void => {
       if (tracker === null || e.button !== 0) return; // 마우스의 오른쪽·가운데 버튼은 끌기가 아니다
+      touchCb?.();
       const p = at(e);
       if (pending !== null) return; // 한 번에 손가락 하나
       if (tapMode) {
@@ -381,11 +383,20 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
         }
         case 'countTogether': {
           for (const [i, id] of e.highlight.entries()) {
-            highlighted = id;
+            highlighted = new Set([id]);
             stage.invalidate();
             await (pace === undefined ? wait(HIGHLIGHT_MS) : pace(i));
           }
           highlighted = null;
+          stage?.invalidate();
+          return;
+        }
+        case 'highlight': {
+          const mine = new Set(e.ids);
+          highlighted = mine;
+          stage.invalidate();
+          await wait(FLASH_MS);
+          if (highlighted === mine) highlighted = null; // 그 사이 다른 강조가 시작됐으면 건드리지 않는다
           stage?.invalidate();
           return;
         }
@@ -399,6 +410,10 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
 
     onIntent(fn): void {
       cb = fn;
+    },
+
+    onTouch(fn): void {
+      touchCb = fn;
     },
 
     piecePos(id): Vec2 | null {
@@ -418,6 +433,7 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       blocks = null;
       tracker = null;
       cb = null;
+      touchCb = null;
       highlighted = null;
       pending = null;
     },

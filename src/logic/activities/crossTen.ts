@@ -49,18 +49,42 @@ function drop(state: CrossTenState, pieceId: string, at: Vec2): CrossTenState {
   let rods = state.rods;
   let phase: Phase = state.phase;
 
+  let bundledNow = false;
   if (isFull(SLOTS, occupiedBy(pieces))) {
+    bundledNow = true;
     const bundled = bundleFrame(pieces, SLOTS, rods, rodHome(rods));
     pieces = bundled.pieces;
     rods += 1;
     effects.push(bundled.effect);
   }
   // 한 번 묶은 뒤 b를 모두 놓았으면(틀에 남은 것이 있든 없든) 합을 묻는다.
-  if (!state.explain && pieces.every((p) => p.kind !== 'unit' || p.fixed || p.slot !== null) && rods > Math.floor(state.problem.a / 10)) {
+  if (!state.explain && remainingOf(pieces).length === 0 && rods > Math.floor(state.problem.a / 10)) {
     phase = 'ask';
     effects.push({ t: 'say', line: 'askParts', vars: varsOf(state.problem) });
+  } else if (!state.explain && bundledNow) {
+    // 묶였는데 b의 낱개가 남았다: 이어 옮기라고 알리고 남은 낱개를 잠깐 강조한다(안내가 없으면 끝난 줄 알고 멈춘다).
+    effects.push({ t: 'say', line: 'keepGoing', vars: varsOf(state.problem) }, { t: 'highlight', ids: remainingOf(pieces).map((p) => p.id) });
   }
   return { ...state, pieces, rods, phase, effects };
+}
+
+/** 묶인 뒤 아직 칸에 없는 b의 낱개(바닥에 놓았다 돌아온 것 포함). */
+const remainingOf = (pieces: PieceView[]): PieceView[] => pieces.filter((p) => p.kind === 'unit' && !p.fixed && p.slot === null);
+
+/** 아이가 가만히 있을 때: 남은 낱개를 빈 칸에 칸 순서대로 놓고 질문으로 간다. 묶은 뒤 manipulate가 아니면 그대로. */
+function autoPlace(state: CrossTenState): CrossTenState {
+  const remaining = remainingOf(state.pieces);
+  if (state.phase !== 'manipulate' || state.explain || state.rods <= Math.floor(state.problem.a / 10) || remaining.length === 0) return state;
+  const taken = occupiedBy(state.pieces);
+  const free = SLOTS.filter((s) => !taken.has(s.id));
+  const to = new Map(remaining.map((p, i) => [p.id, free[i]?.id ?? null]));
+  if ([...to.values()].includes(null)) return state; // 빈 칸이 모자라면(조건상 없다) 건드리지 않는다
+  const effects: Effect[] = [
+    ...state.effects,
+    ...remaining.map((p): Effect => ({ t: 'snap', pieceId: p.id, slot: to.get(p.id) as string })),
+    { t: 'say', line: 'askParts', vars: varsOf(state.problem) },
+  ];
+  return { ...state, phase: 'ask', pieces: state.pieces.map((p) => (to.has(p.id) ? { ...p, slot: to.get(p.id) as string } : p)), effects };
 }
 
 function reduce(state: CrossTenState, action: Action): CrossTenState {
@@ -71,6 +95,8 @@ function reduce(state: CrossTenState, action: Action): CrossTenState {
       return judgeByCounting(state, action.value, varsOf(state.problem));
     case 'helpDone':
       return resumeAsk(state, { t: 'say', line: 'askParts', vars: varsOf(state.problem) });
+    case 'autoPlace':
+      return autoPlace(state);
     case 'effectsConsumed':
       return consumeEffects(state);
     default: // tap, submit: 이 활동은 쓰지 않는다
@@ -80,7 +106,7 @@ function reduce(state: CrossTenState, action: Action): CrossTenState {
 
 function lineVars(problem: Problem, opts: { explain: boolean }): LineVarsEntry[] {
   if (problem.kind !== 'add') throw new Error(`cross-ten: add 문제가 아니다: ${problem.kind}`);
-  return linesOf(varsOf(problem), ...(opts.explain ? ['explain'] : ['intro', 'askParts', 'equation', 'help']));
+  return linesOf(varsOf(problem), ...(opts.explain ? ['explain'] : ['intro', 'keepGoing', 'askParts', 'equation', 'help']));
 }
 
 export const crossTen: ActivityDef<CrossTenState> = {

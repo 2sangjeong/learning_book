@@ -824,6 +824,67 @@ test('math.b2.s3 10 넘어가기 오답 경로: 막대를 바꿔 고르면 X 표
   await api.dispose();
 });
 
+/** b 낱개를 하나씩 틀에 놓다가 막대로 묶이는 순간(또는 ask)에서 멈춘다. 묶은 뒤 낱개가 남는 문제만 시험하려고, 정확히 10이 되는 문제(바로 ask)는 새로 받는다. */
+async function crossUntilBundled(page: Page, origin: string, id: string): Promise<void> {
+  await openStep(page, origin, id, CROSS);
+  for (let tries = 0; tries < 40; tries++) {
+    const p = await crossOf(page);
+    if (p.a % 10 + p.b === 10) {
+      // 묶으면서 다 놓이는 문제: keepGoing이 없다. "다른 문제"로 넘긴다.
+      const before = (await state(page)).problem;
+      await page.locator('[data-testid="skip"]').click();
+      await expect.poll(async () => JSON.stringify((await state(page)).problem) !== JSON.stringify(before)).toBe(true);
+      continue;
+    }
+    const rods = Math.floor(p.a / 10);
+    for (let guard = 0; guard < 20 && (await state(page)).pieces.filter((x) => x.kind === 'rod').length === rods; guard++) {
+      const s = await state(page);
+      const used = new Set(s.pieces.filter((x) => x.slot !== null).map((x) => x.slot));
+      const free = Array.from({ length: 10 }, (_, i) => i).find((i) => !used.has('f' + i)) as number;
+      const piece = s.pieces.find((x) => x.kind === 'unit' && !x.fixed && x.slot === null) as { id: string; home: { x: number; y: number } };
+      await expectPieceAtLogic(page, piece.id, piece.home.x, piece.home.y);
+      const to = slotXY(free);
+      await dragTo(page, (await pieceAt(page, piece.id)) as [number, number], await clientOf(page, to.x, to.y));
+      await expectDropApplied(page, piece.id);
+    }
+    return;
+  }
+  throw new Error('묶은 뒤 낱개가 남는 문제를 받지 못했다');
+}
+
+test('math.b2.s3 묶은 뒤 안내(bug31): 남은 낱개를 옮기라는 말이 나오고, 직접 옮기면 질문이 나온다', async ({ page, playwright, app }) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCross(api, id);
+  const errors = watchErrors(page);
+  await crossUntilBundled(page, app.origin, id);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('남은 것도 옮겨 볼까?');
+  expect((await state(page)).phase).toBe('manipulate');
+  await crossAll(page);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('막대가 몇 개, 낱개가 몇 개일까?');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(6);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test('math.b2.s3 묶은 뒤 아무것도 안 하면 약 8초 뒤 남은 낱개가 저절로 옮겨지고 질문이 나온다', async ({ page, playwright, app }) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await unlockCross(api, id);
+  const errors = watchErrors(page);
+  await crossUntilBundled(page, app.origin, id);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('남은 것도 옮겨 볼까?');
+  await expect.poll(async () => (await state(page)).phase, { timeout: 30_000 }).toBe('ask');
+  const s = await state(page);
+  expect(s.pieces.filter((x) => x.kind === 'unit' && !x.fixed).every((x) => x.slot !== null)).toBe(true);
+  await expect(page.locator('[data-testid="bubble"]')).toContainText('막대가 몇 개, 낱개가 몇 개일까?');
+  await expect(page.locator('[data-testid="cards"] .card')).toHaveCount(6);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
 const EQ = 'math.b2.s4';
 
 /** 2권 3단계까지 깨끗하게 한 번씩 풀고(3단계는 부모 확인까지) 2권 4단계를 연다. */

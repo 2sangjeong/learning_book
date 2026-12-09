@@ -79,6 +79,12 @@
                 "voice": null
               }
             ],
+            "keepGoing": [
+              {
+                "text": "t",
+                "voice": null
+              }
+            ],
             "askParts": [
               {
                 "text": "막대가 몇 개, 낱개가 몇 개일까?",
