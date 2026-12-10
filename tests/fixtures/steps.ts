@@ -39,8 +39,9 @@ export const steps = {
   b3s2: pick<SubGen>('math.b3.s2'),
   b3s3: pick<SubGen>('math.b3.s3'),
   b3s4: pick<EquationGen>('math.b3.s4'),
-  // 4권(곱하기 산): 내용 JSON에 들어온 단계(2·3·5단계는 T45·T46·T48이 더한다)
+  // 4권(곱하기 산): 내용 JSON에 들어온 단계(3·5단계는 T46·T48이 더한다)
   b4s1: pick<GroupsGen>('math.b4.s1'),
+  b4s2: pick<GroupsGen>('math.b4.s2'),
   b4s4: pick<GroupsGen>('math.b4.s4'),
 };
 
@@ -97,7 +98,7 @@ export const b4Inline = {
     answer: 'n',
     choicesUnit: 'k',
     noRepeatLast: 3,
-    choices: nearTight,
+    choices: near, // 검토 결정 M8-2: n = 30(10씩 3묶음)에도 오답 10·20이 나오게 -2도 쓴다
   } satisfies GroupsGen),
   s3: inline('math.b4.s3', 'build-groups', { k: [2, 5], m: [2, 5], n: [4, 25], answer: 'n', noRepeatLast: 5, choices: near } satisfies GroupsGen),
   s4: inline('math.b4.s4', 'times-of', { k: [2, 5], m: [2, 5], n: [4, 20], answer: 'm', noRepeatLast: 5, choices: nearTight } satisfies GroupsGen),

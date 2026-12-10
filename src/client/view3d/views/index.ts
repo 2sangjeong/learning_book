@@ -21,6 +21,7 @@ export const viewFactories: Partial<Record<ActivityType, (interaction: 'drag' | 
   'cross-ten': createCrossTenView,
   'make-groups': createPlatesView,
   'place-value-build': createPlaceValueBuildView,
+  'skip-count': createPlatesView,
   'ten-frame-add': createTenFrameAddView,
   'ten-frame-fill': createTenFrameFillView,
   'ten-frame-take': createRiverView,

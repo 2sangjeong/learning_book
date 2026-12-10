@@ -14,6 +14,7 @@ function varsFor(p: Problem): Record<string, number> {
   out['ones'] = p.kind === 'bundle' ? p.ones : total % 10;
   out['k'] = 'a' in p ? p.a : 0;
   if (p.kind === 'add') out['rest'] = p.sum - 10;
+  if (p.kind === 'groups') out['count'] = p.n; // 뛰어 세기의 countTick
   return out;
 }
 

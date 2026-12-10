@@ -301,8 +301,10 @@ describe('4권 groups 생성기(인라인 단계)', () => {
   });
   test('내용 JSON의 4권 1·4단계 생성기 값은 인라인 값(M8 계획 §1.1)과 같다', () => {
     expect(steps.b4s1.generator).toEqual(b4Inline.s1.generator);
+    expect(steps.b4s2.generator).toEqual(b4Inline.s2.generator);
     expect(steps.b4s4.generator).toEqual(b4Inline.s4.generator);
     expect(steps.b4s1.activity).toBe('make-groups');
+    expect(steps.b4s2.activity).toBe('skip-count');
     expect(steps.b4s4.activity).toBe('times-of');
   });
   test('skip-count는 k가 2·5·10뿐이고 10씩은 m ≤ 3', () => {
@@ -326,7 +328,7 @@ describe('4권 groups 생성기(인라인 단계)', () => {
       }
     }
   });
-  test('choicesUnit k: skip-count 5씩 4묶음(20) 오답은 15·25·30 중에서', () => {
+  test('choicesUnit k: skip-count 5씩 4묶음(20) 오답은 10·15·25·30 중에서(분포 [-2,-1,1,2]×k, 검토 결정 M8-2)', () => {
     const one = { ...b4Inline.s2, generator: { ...b4Inline.s2.generator, k: [5, 5], m: [4, 4], noRepeatLast: 0 } as never };
     const gen = createGenerator(one, createRng(2));
     const wrongs = new Set<number>();
@@ -336,7 +338,20 @@ describe('4권 groups 생성기(인라인 단계)', () => {
       expect(p.answer).toBe(20);
       for (const c of p.choices) if (c !== 20) wrongs.add(c);
     }
-    expect([...wrongs].sort((a, b) => a - b)).toEqual([15, 25, 30]);
+    expect([...wrongs].sort((a, b) => a - b)).toEqual([10, 15, 25, 30]);
+  });
+  test('choicesUnit k: skip-count 10씩 3묶음(30)에도 오답 10·20이 나온다(M8-2)', () => {
+    const one = { ...b4Inline.s2, generator: { ...b4Inline.s2.generator, k: [10, 10], m: [3, 3], noRepeatLast: 0 } as never };
+    const gen = createGenerator(one, createRng(3));
+    const wrongs = new Set<number>();
+    for (let i = 0; i < 100; i++) {
+      const p = gen.next();
+      if (p.kind !== 'groups') throw new Error('kind');
+      expect(p.answer).toBe(30);
+      expect(p.choices).toContain(30);
+      for (const c of p.choices) if (c !== 30) wrongs.add(c);
+    }
+    expect(wrongs).toEqual(new Set([10, 20]));
   });
   test('choicesUnit가 없으면 오답은 정답 ±1, 2 곁이다(2씩 3묶음, answer n)', () => {
     const one = { ...b4Inline.s3, generator: { ...b4Inline.s3.generator, k: [2, 2], m: [3, 3], noRepeatLast: 0 } as never };

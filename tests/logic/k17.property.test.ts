@@ -12,6 +12,7 @@ import type { Answer, Problem } from '../../src/logic/problem.js';
 import { TAP_SUPPORTED } from '../../src/logic/problem.js';
 import { createRng, type Rng } from '../../src/logic/rng.js';
 import { MAT_CAPACITY } from '../../src/logic/activities/placeValueBuild.js';
+import { skipGroupOf, type SkipCountState } from '../../src/logic/activities/skipCount.js';
 import { buildManifest, COUNT_WORDS, GROUP_WORDS, MAX_COUNT, speechKey } from '../../src/logic/voice.js';
 
 const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../content/math.json'));
@@ -85,6 +86,12 @@ function randomAction(def: ActivityDef, state: BaseState, rng: Rng, interaction:
       const pool = rng.next() < 0.7 ? free.filter((s) => load(s.zone) === fullest) : free;
       return { t: 'drop', pieceId: rng.pick(pile).id, at: { ...rng.pick(pool).center } };
     }
+  }
+  // 뛰어 세기는 안 센 접시(막대)의 블록을 눌러야 끝까지 간다: 그쪽으로 자주 치우친다(센 접시를 다시 누르는 경우도 남는다).
+  if (def.type === 'skip-count' && state.phase === 'manipulate' && rng.next() < 0.6) {
+    const counted = (state as SkipCountState).counted;
+    const fresh = pieces.filter((p) => !counted.includes(skipGroupOf(p.id) ?? -1));
+    if (fresh.length > 0) return { t: 'tap', pieceId: rng.pick(fresh).id };
   }
   const movable = pieces.filter((p) => !p.fixed);
   const piece = rng.pick(movable.length > 0 && rng.next() < 0.9 ? movable : pieces);
@@ -160,6 +167,7 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
       if (step.activity === 'place-value-build') expect(beyondThirty).toBeGreaterThan(0); // 넘친 매트까지 실제로 닿는다
       if (step.activity === 'make-groups') expect(groupWords).toBeGreaterThan(0); // 오답 도움의 묶음 세기에 실제로 닿는다
       if (step.activity === 'times-of') expect(lines.has('fillPlates')).toBe(true); // 덜 찬 접시 안내에 실제로 닿는다
+      if (step.activity === 'skip-count') expect(lines.has('countTick') && lines.has('help')).toBe(true); // 누적 세기와 오답 도움에 실제로 닿는다
     });
   }
 });

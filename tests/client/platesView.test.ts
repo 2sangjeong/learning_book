@@ -2,8 +2,9 @@ import { describe, expect, test } from 'vitest';
 import { activities } from '../../src/logic/activities/index.js';
 import type { Action } from '../../src/logic/activities/contract.js';
 import { MAX_PLATES, PLATE_PITCH, REF_CENTER, type PlateState } from '../../src/logic/activities/plateCore.js';
+import { ROD_LENGTH } from '../../src/logic/activities/geometry.js';
 import type { Problem } from '../../src/logic/problem.js';
-import { boundsOf } from '../../src/client/view3d/views/plates.js';
+import { boundsOf, isSkipPiece } from '../../src/client/view3d/views/plates.js';
 
 const problems: Problem[] = [
   { kind: 'groups', k: 2, m: 2, n: 4, answer: 2, choices: [1, 2, 3] },
@@ -44,5 +45,22 @@ describe('접시 뷰의 화면 범위(최대 배치)', () => {
     for (const pl of def.plates!(s)) expect(inside(b, pl.center.x, pl.center.y, pl.radius), pl.id).toBe(true);
     for (const sl of def.slots(s)) expect(inside(b, sl.center.x, sl.center.y, 0.5), sl.id).toBe(true);
     for (const pc of def.pieces(s)) expect(inside(b, pc.home.x, pc.home.y, 0.5), pc.id).toBe(true);
+  });
+  test('뛰어 세기 10씩 막대(y 방향으로 길다)도 범위 안에 들어오고, 막대가 없으면 범위는 그대로다', () => {
+    const def = activities['skip-count']!;
+    const rods = def.pieces(def.init({ kind: 'groups', k: 10, m: 3, n: 30, answer: 30, choices: [] }, { interaction: 'drag' }));
+    const b = boundsOf(rods);
+    for (const r of rods) {
+      expect(r.home.y - ROD_LENGTH / 2).toBeGreaterThanOrEqual(b.minY);
+      expect(r.home.y + ROD_LENGTH / 2).toBeLessThanOrEqual(b.maxY);
+      expect(r.home.x).toBeGreaterThanOrEqual(b.minX);
+      expect(r.home.x).toBeLessThanOrEqual(b.maxX);
+    }
+    const plain = def.pieces(def.init({ kind: 'groups', k: 5, m: 2, n: 10, answer: 10, choices: [] }, { interaction: 'drag' }));
+    expect(boundsOf(plain)).toEqual(boundsOf());
+  });
+  test('누를 수 있는 조각은 뛰어 세기의 접시 블록과 막대뿐이다(더미 낱개·기준 블록은 아니다)', () => {
+    expect(['g0u0', 'g2u1', 'r0', 'r2'].every(isSkipPiece)).toBe(true);
+    expect(['u0', 'b0'].some(isSkipPiece)).toBe(false);
   });
 });

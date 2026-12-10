@@ -530,6 +530,44 @@
           }
         },
         {
+          "id": "math.b4.s2",
+          "title": "2·5·10씩 뛰어 세기",
+          "activity": "skip-count",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "k": [2, 10],
+            "kIn": [2, 5, 10],
+            "m": [2, 5],
+            "n": [4, 30],
+            "answer": "n",
+            "choicesUnit": "k",
+            "noRepeatLast": 3,
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{k}", "read": "native", "voice": null },
+              { "text": "씩 뛰어 세어 볼까?", "voice": null }
+            ],
+            "countTick": [
+              { "text": "{count}", "read": "native", "voice": null }
+            ],
+            "ask": [
+              { "text": "모두 몇 개일까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{k}", "read": "native", "voice": null },
+              { "text": "씩 ", "voice": null },
+              { "text": "{m}", "read": "native-counter", "voice": null },
+              { "text": "묶음은 ", "voice": null },
+              { "text": "{n}", "read": "sino", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        },
+        {
           "id": "math.b4.s4",
           "title": "몇의 몇 배",
           "activity": "times-of",

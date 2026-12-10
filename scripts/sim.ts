@@ -4,6 +4,7 @@ import { createGenerator } from '../src/logic/generators/index.js';
 import { problemKey, type Answer, type Problem } from '../src/logic/problem.js';
 import { createRng } from '../src/logic/rng.js';
 import { activities, type Action, type BaseState } from '../src/logic/activities/index.js';
+import { skipGroupOf } from '../src/logic/activities/skipCount.js';
 import { loadContentFile } from '../src/content/loader.js';
 import { applySolve, computeUnlocks, type ProgressMap } from '../src/logic/mastery.js';
 
@@ -138,6 +139,17 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
     }
     step1({ t: 'answer', value: problem.sum });
   } else {
+    if (step.activity === 'skip-count' && problem.kind === 'groups') {
+      // 뛰어 세기: 접시(막대)의 블록을 눌러 센다. 오답 경로는 거꾸로 누르고, 센 접시를 한 번 더 눌러 본다(아무 일도 없다).
+      const order = Array.from({ length: problem.m }, (_, g) => g);
+      if (wrong) order.reverse();
+      for (const g of order) {
+        const piece = def.pieces(s).find((p) => skipGroupOf(p.id) === g);
+        if (piece === undefined) throw new Error(`누를 묶음이 없다: ${g}`);
+        step1({ t: 'tap', pieceId: piece.id });
+        if (wrong && g === order[0]) step1({ t: 'tap', pieceId: piece.id });
+      }
+    }
     let tapped = false;
     while (s.phase === 'manipulate') {
       // 강 활동(sub)은 틀의 낱개(끝에서부터)를 빈 강 칸으로 끌어 덜어 낸다. 낱개가 모자라면(막대 풀어 빼기) 막대를 한 번 눌러 푼다. 그 밖의 활동은 공급대의 낱개를 빈 칸에 놓는다.
