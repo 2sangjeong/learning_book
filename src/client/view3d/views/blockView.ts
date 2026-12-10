@@ -1,6 +1,7 @@
 // 블록 활동 공통 3D 뷰(L10). 상태(PieceView·SlotView)를 그리고, 효과(Effect)를 순서대로 재생하고, 포인터 입력을 Action으로 바꾼다.
-// 활동마다 다른 것(화면 범위, 조작 방식, 더미 누르기)은 BlockViewConfig로 받는다.
-import type { Action, Effect, PieceView, SlotView, Vec2 } from '../../../logic/activities/contract.js';
+// 활동마다 다른 것(화면 범위, 조작 방식, 더미 누르기, 고정 조각 누르기)은 BlockViewConfig로 받는다.
+import type { Action, Effect, PieceView, SceneRect, SlotView, Vec2 } from '../../../logic/activities/contract.js';
+import { RIVER_ZONE } from '../../../logic/activities/riverCore.js';
 import { type BlockItem, type Blocks, createBlocks, PITCH, ROD_LENGTH } from '../blocks.js';
 import { type ActivityView, type Bounds, FLASH_MS, HIGHLIGHT_MS, type Stage } from '../contract.js';
 import { createDragTracker, type DragTracker } from '../drag.js';
@@ -8,6 +9,8 @@ import { tween } from '../tween.js';
 
 export const MOVE_MS = 250;
 export const BUNDLE_MS = 400;
+/** 풀린 막대의 낱개 10개가 막대 자리(PieceView.from)에서 칸으로 가는 시간(ms). 1초 안의 시간 기반 보간, 소리 없음. */
+export const UNBUNDLE_MS = 600;
 export { HIGHLIGHT_MS };
 const EQUATION_MS = 600;
 const FALLBACK_SLACK_MS = 600; // 프레임이 멈춘 탭에서도 흐름이 막히지 않게 하는 여유
@@ -19,6 +22,7 @@ const TAP_SLOP_CELLS = 0.6; // 누른 자리에서 이만큼 안에서 떼면 �
 const PILE_MARGIN = 0.5;
 const UNIT_CAP = 40;
 const ROD_CAP = 4;
+const BAND_MARGIN = 0.6; // 강 판이 강 칸 바깥 사각형보다 넓은 여유(칸)
 
 interface Disp {
   id: string;
@@ -28,7 +32,7 @@ interface Disp {
   home: Vec2; // 공급대 같은 제 자리: 칸에서 쫓겨난 조각이 돌아갈 곳
   anim: { fn: (t: number) => Vec2; elapsed: number; dur: number; to: Vec2 } | null;
   fixed: boolean;
-  added: boolean;
+  tone: BlockItem['tone'];
   hidden: boolean;
 }
 
@@ -52,6 +56,29 @@ export function includeRod(b: Bounds, rod: Vec2): Bounds {
   return { ...b, minY: Math.min(b.minY, rod.y - half - 0.1), maxY: Math.max(b.maxY, rod.y + half + 0.1) };
 }
 
+/** 사각형(x, y = 왼쪽 위)들이 들어오도록 범위를 넓힌다. */
+function includeRects(b: Bounds, rects: SceneRect[]): Bounds {
+  return rects.reduce(
+    (acc, r) => ({ minX: Math.min(acc.minX, r.x), maxX: Math.max(acc.maxX, r.x + r.w), minY: Math.min(acc.minY, r.y), maxY: Math.max(acc.maxY, r.y + r.h) }),
+    b,
+  );
+}
+
+/** 강의 파란 판: zone 'river' 칸들의 바깥 사각형(칸 가장자리 = 중심 ± 칸 반 개)에 BAND_MARGIN씩 여유를 둔 판. 강 칸이 없으면 null. */
+export function riverBand(slots: SlotView[]): SceneRect | null {
+  const river = slots.filter((s) => s.zone === RIVER_ZONE);
+  if (river.length === 0) return null;
+  const xs = river.map((s) => s.center.x);
+  const ys = river.map((s) => s.center.y);
+  const pad = PITCH / 2 + BAND_MARGIN;
+  const x = Math.min(...xs) - pad;
+  const y = Math.min(...ys) - pad;
+  return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+}
+
+/** 조각의 뷰 색: 덜어 낸 것(takenAway)이 옮겨서 더한 것(added)보다 앞선다. */
+const toneOf = (p: PieceView): BlockItem['tone'] => (p.takenAway === true ? 'taken' : p.added === true ? 'added' : undefined);
+
 export interface BlockViewConfig {
   /** 화면에 꼭 들어와야 하는 범위 */
   bounds(pieces: PieceView[], slots: SlotView[]): Bounds;
@@ -59,6 +86,8 @@ export interface BlockViewConfig {
   interaction?: 'drag' | 'tap';
   /** 더미 조각이면 어느 쪽인지. 더미를 누르면 { t: 'answer', value: 쪽 }을 보낸다(끌기·누르기 방식과 무관). */
   pileOf?: (pieceId: string) => 'left' | 'right' | null;
+  /** 고정 조각(막대)도 누를 수 있으면 참. 끌기로 못 잡은 자리에 이런 조각이 있으면 누르고 떼어 { t: 'tap' }을 보낸다(막대는 길이 어디든). */
+  tappable?: (pieceId: string) => boolean;
 }
 
 const same = (a: Vec2, b: Vec2): boolean => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
@@ -146,19 +175,20 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       if (d.anim !== null) moving = true;
       if (d.hidden) continue;
       const lift = d.id === dragging ? DRAG_LIFT : highlighted?.has(d.id) === true ? HIGHLIGHT_LIFT : 0;
-      items.push({ kind: d.kind, x: d.pos.x, y: d.pos.y, lift, highlight: highlighted?.has(d.id) === true, ...(d.added ? { tone: 'added' as const } : {}) });
+      items.push({ kind: d.kind, x: d.pos.x, y: d.pos.y, lift, highlight: highlighted?.has(d.id) === true, ...(d.tone !== undefined ? { tone: d.tone } : {}) });
     }
     blocks.setItems(items);
     settle();
     return moving || waiters.length > 0; // 움직이는 동안만 계속 그린다
   }
 
-  const pick = (at: Vec2): string | null => {
+  /** 누른 자리에서 잡기 반경 안의 가장 가까운 조각(ok인 것만) */
+  const nearest = (at: Vec2, ok: (d: Disp) => boolean): string | null => {
     const r = grabRadius(stage?.cellPx() ?? 0);
     let best: string | null = null;
     let bestD = Infinity;
     for (const d of disp.values()) {
-      if (d.fixed || d.hidden) continue;
+      if (d.hidden || !ok(d)) continue;
       // 막대는 길이 어디를 잡아도 된다(가운데에서 막대 반 길이까지는 거리 0)
       const along = d.kind === 'rod' ? Math.max(0, Math.abs(at.y - d.pos.y) - ROD_LENGTH / 2) : Math.abs(at.y - d.pos.y);
       const dist = Math.hypot(at.x - d.pos.x, along);
@@ -169,6 +199,8 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
     }
     return best;
   };
+  const pick = (at: Vec2): string | null => nearest(at, (d) => !d.fixed);
+  const pickTappable = (at: Vec2): string | null => (config.tappable === undefined ? null : nearest(at, (d) => config.tappable?.(d.id) === true));
 
   /** 누른 자리가 더미(조각들의 바깥 사각형 + 여유) 안이면 그 쪽 */
   const pileAt = (at: Vec2): 'left' | 'right' | null => {
@@ -219,6 +251,12 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       }
       const id = tapMode ? null : tracker.active();
       if (id === null) {
+        const tapped = pickTappable(p); // 끌 수 없는 조각(막대) 누르기: 떼는 자리가 가까우면 tap
+        if (tapped !== null) {
+          pending = { pointerId: e.pointerId, at: p, piece: tapped };
+          e.preventDefault();
+          return;
+        }
         const side = pileAt(p);
         if (side !== null) pending = { pointerId: e.pointerId, at: p, side };
         return;
@@ -315,10 +353,17 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       const fresh = needFresh; // 새 문제인지는 추측하지 않고 reset 신호로만 안다
       needFresh = false;
       if (fresh) {
+        const band = riverBand(slots);
+        const bands = band === null ? [] : [band];
         blocks.setSlots(slots.map((sl) => sl.center));
-        stage.fit(config.bounds(pieces, slots));
+        blocks.setBands(bands);
+        stage.fit(includeRects(config.bounds(pieces, slots), bands));
       } else {
+        // 막대가 풀려 낱개(from이 있는 새 조각)가 생겼으면, 사라진 막대는 그 낱개들로 바뀐 것이다: 낱개와 겹쳐 그리지 않는다.
+        // (unbundle 재생이 앞 효과 때문에 늦게 와도 막대가 남아 보이지 않게. 유령은 unbundle 재생이 지운다.)
+        const unbundled = pieces.some((p) => p.from !== undefined && !disp.has(p.id));
         for (const d of removed) {
+          if (unbundled && d.kind === 'rod') d.hidden = true;
           ghosts.set(d.id, d);
           disp.delete(d.id);
         }
@@ -328,10 +373,14 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
         const d = disp.get(p.id);
         if (d === undefined) {
           const bundling = !fresh && p.kind === 'rod' && p.fixed; // 묶여서 생긴 막대는 묶기 효과가 끝나야 보인다
-          disp.set(p.id, { id: p.id, kind: p.kind, pos: { ...to }, target: { ...to }, home: { ...p.home }, anim: null, fixed: p.fixed, added: p.added === true, hidden: bundling });
+          // 풀려서 생긴 낱개는 from(막대 자리)에서 나타나 칸으로 움직인다(칸에서 한 번 번쩍이지 않게 처음 자리부터 from이다)
+          const start = !fresh && p.from !== undefined ? p.from : to;
+          const nd: Disp = { id: p.id, kind: p.kind, pos: { ...start }, target: { ...start }, home: { ...p.home }, anim: null, fixed: p.fixed, tone: toneOf(p), hidden: bundling };
+          disp.set(p.id, nd);
+          if (start !== to) moveTo(nd, to, UNBUNDLE_MS);
         } else {
           d.fixed = p.fixed;
-          d.added = p.added === true;
+          d.tone = toneOf(p);
           d.home = { ...p.home };
           if (tracker?.active() === p.id) d.target = to;
           else moveTo(d, to);
@@ -379,6 +428,13 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
           for (const id of e.pieceIds) ghosts.delete(id);
           rod.hidden = false;
           stage?.invalidate();
+          return;
+        }
+        case 'unbundle': {
+          // 낱개들은 render 때부터 막대 자리에서 칸으로 움직이고 있다: 막대 유령을 지우고 그 낱개들이 멈출 때까지 기다린다.
+          ghosts.delete(e.rodId);
+          stage.invalidate();
+          await until(() => e.pieceIds.every(idle), UNBUNDLE_MS);
           return;
         }
         case 'countTogether': {

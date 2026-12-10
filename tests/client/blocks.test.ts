@@ -50,6 +50,65 @@ test('createBlocks.setItems: 인스턴스 색이 colorOf를 따른다', () => {
   expect(hex(c)).toBe(COLORS.rod);
   blocks.dispose();
 });
+test('colorOf: highlight > taken > added > 종류', () => {
+  expect(colorOf({ kind: 'unit', tone: 'taken' })).toBe(COLORS.taken);
+  expect(colorOf({ kind: 'unit', tone: 'taken', highlight: true })).toBe(COLORS.highlight);
+  expect(colorOf({ kind: 'unit', tone: 'added' })).toBe(COLORS.added);
+  expect(colorOf({ kind: 'unit' })).toBe(COLORS.unit);
+  // 막대에는 tone이 먹지 않는다(강으로 옮기는 것은 낱개뿐이다)
+  expect(colorOf({ kind: 'rod', tone: 'taken' })).toBe(COLORS.rod);
+});
+
+// 값(COLORS.river·COLORS.taken)을 바꿔도 통과해야 한다: 색 계열이 아니라 서로 구별되는지만 본다.
+// 덜어 낸 색은 일부러 옅은 색이라 배경·칸과는 가깝다(입체 블록의 그늘로 구별된다). 그래서 그 둘과는 비교하지 않는다.
+test('강 판 색은 배경·칸과, 덜어 낸 색은 낱개·막대·연두·강조·강 판 색과 눈에 띄게 다르다', () => {
+  const dist = (a: number, b: number): number => {
+    const ch = (v: number, s: number): number => (v >> s) & 0xff;
+    return Math.hypot(ch(a, 16) - ch(b, 16), ch(a, 8) - ch(b, 8), ch(a, 0) - ch(b, 0));
+  };
+  for (const k of ['bg', 'slot'] as const) expect(dist(COLORS.river, COLORS[k]), k).toBeGreaterThan(30);
+  for (const k of ['unit', 'rod', 'added', 'highlight', 'river'] as const) expect(dist(COLORS.taken, COLORS[k]), k).toBeGreaterThan(40);
+});
+
+test('createBlocks.setItems: tone taken인 낱개는 COLORS.taken으로 그린다', () => {
+  const scene = new THREE.Scene();
+  const blocks = createBlocks(scene, { unitCap: 2, rodCap: 1, shadows: false });
+  blocks.setItems([{ kind: 'unit', x: 0, y: 0 }, { kind: 'unit', x: 1, y: 0, tone: 'taken' }]);
+  const units = scene.children[2] as THREE.InstancedMesh;
+  const c = new THREE.Color();
+  units.getColorAt(1, c);
+  expect(hex(c)).toBe(COLORS.taken);
+  units.getColorAt(0, c);
+  expect(hex(c)).toBe(COLORS.unit);
+  blocks.dispose();
+});
+
+test('createBlocks.setBands: 사각형마다 강 색 판 하나를 칸 판보다 낮게 눕혀 그리고, []이면 지운다', () => {
+  const scene = new THREE.Scene();
+  const blocks = createBlocks(scene, { unitCap: 1, rodCap: 1, shadows: false });
+  const bands = scene.getObjectByName('bands') as THREE.InstancedMesh;
+  expect(bands.count).toBe(0);
+  blocks.setBands([{ x: 5.9, y: -1.1, w: 6.2, h: 2.2 }]);
+  expect(bands.count).toBe(1);
+  expect(hex((bands.material as THREE.MeshStandardMaterial).color)).toBe(COLORS.river);
+  bands.updateMatrixWorld(true);
+  const m = new THREE.Matrix4();
+  bands.getMatrixAt(0, m);
+  const world = new THREE.Matrix4().multiplyMatrices(bands.matrixWorld, m);
+  // 판의 네 귀퉁이(로컬 ±0.5)가 월드 (x, z) = 로직 (x, y)의 사각형 귀퉁이에 온다
+  const corner = (lx: number, ly: number): THREE.Vector3 => new THREE.Vector3(lx, ly, 0).applyMatrix4(world);
+  const a = corner(-0.5, 0.5);
+  const b = corner(0.5, -0.5);
+  expect([Math.min(a.x, b.x), Math.max(a.x, b.x)]).toEqual([expect.closeTo(5.9, 5), expect.closeTo(12.1, 5)]);
+  expect([Math.min(a.z, b.z), Math.max(a.z, b.z)]).toEqual([expect.closeTo(-1.1, 5), expect.closeTo(1.1, 5)]);
+  // 칸 판(높이 0.01)보다 아래, 바닥(0)보다 위
+  expect(a.y).toBeGreaterThan(0);
+  expect(a.y).toBeLessThan(0.01);
+  blocks.setBands([]);
+  expect(bands.count).toBe(0);
+  blocks.dispose();
+  expect(scene.getObjectByName('bands')).toBeUndefined();
+});
 
 function stageWithFrame(): { stage: Stage; frame: () => void; scene: THREE.Scene } {
   const scene = new THREE.Scene();

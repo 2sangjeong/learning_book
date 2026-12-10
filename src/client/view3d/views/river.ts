@@ -1,4 +1,5 @@
-// 강 활동(take-away·ten-frame-take)의 3D 뷰: 공통 블록 뷰에 막대·틀·강 칸이 보이는 범위를 건넨다. 강의 파란 띠·덜어 낸 색은 T39.
+// 강 활동(take-away·ten-frame-take)의 3D 뷰: 공통 블록 뷰에 막대·틀·강 칸이 보이는 범위를 건넨다.
+// 강의 파란 판(zone 'river' 칸에서)과 덜어 낸 낱개의 옅은 색(PieceView.takenAway)은 공통 블록 뷰가 그린다. 막대는 누르지 않는다(풀기는 3단계뿐).
 import type { PieceView, SlotView } from '../../../logic/activities/contract.js';
 import type { ActivityView, Bounds } from '../contract.js';
 import { boundsOfPoints, createBlockView, includeRod } from './blockView.js';
