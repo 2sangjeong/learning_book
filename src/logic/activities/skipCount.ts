@@ -35,10 +35,10 @@ function slotsOf(s: SkipCountState): SlotView[] {
   return usesRods(s.problem) ? [] : Array.from({ length: m }, (_, g) => plateSlots(g, k)).flat();
 }
 
-/** 채운 접시는 모두 가득 차 있다(done). 색만 다르고 연출은 없다. */
+/** 채운 접시는 모두 가득 차 있다. 센 접시는 tone counted, 아직 안 센 접시는 done(색만 다르고 연출은 없다). */
 function platesOf(s: SkipCountState): PlateView[] {
   const { k, m } = s.problem;
-  return usesRods(s.problem) ? [] : Array.from({ length: m }, (_, g) => plateView(plateZone(g), plateCenter(g), k, 'done', true));
+  return usesRods(s.problem) ? [] : Array.from({ length: m }, (_, g) => plateView(plateZone(g), plateCenter(g), k, s.counted.includes(g) ? 'counted' : 'done', true));
 }
 
 function piecesOf(p: GroupsProblem): PieceView[] {
@@ -79,8 +79,10 @@ function tap(state: SkipCountState, pieceId: string): SkipCountState {
     { t: 'say', line: 'countTick', vars: tickVars(problem, problem.k * counted.length) },
     { t: 'highlight', ids: [highlightId(problem, g)] },
   ];
-  if (counted.length < problem.m) return { ...state, counted, effects };
-  return { ...state, counted, phase: 'ask', effects: [...effects, { t: 'say', line: 'ask', vars: groupsVars(problem) }] };
+  // 센 막대는 조각에 counted만 더한다(id·home·fixed는 그대로라 뷰가 다시 움직이지 않는다)
+  const pieces = usesRods(problem) ? state.pieces.map((p) => (skipGroupOf(p.id) === g ? { ...p, counted: true as const } : p)) : state.pieces;
+  if (counted.length < problem.m) return { ...state, counted, pieces, effects };
+  return { ...state, counted, pieces, phase: 'ask', effects: [...effects, { t: 'say', line: 'ask', vars: groupsVars(problem) }] };
 }
 
 /** 오답 도움: 묶음을 차례로 강조하며 누적 합을 다시 센다(묶음마다 새 박자: groupStarts). */

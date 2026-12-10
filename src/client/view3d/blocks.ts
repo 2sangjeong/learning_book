@@ -29,6 +29,7 @@ export const COLORS = {
   plate: 0xe8e1d2,
   plateDone: 0xd5c7a6,
   plateRef: 0xbcd4ea,
+  counted: 0xf4b183, // 뛰어 세기에서 센 접시 원판·막대(연한 살구색)
 } as const;
 
 /** 원판 하나(로직 좌표). highlight면 원판 테두리를 강조 색으로 두른다(접시 단위 강조 `plate:{i}`). */
@@ -39,7 +40,7 @@ export interface PlateDisc {
   highlight?: boolean;
 }
 
-const PLATE_TONE: Record<PlateView['tone'], number> = { open: COLORS.plate, done: COLORS.plateDone, reference: COLORS.plateRef };
+const PLATE_TONE: Record<PlateView['tone'], number> = { open: COLORS.plate, done: COLORS.plateDone, reference: COLORS.plateRef, counted: COLORS.counted };
 
 export interface BlockItem {
   kind: 'unit' | 'rod';
@@ -49,13 +50,14 @@ export interface BlockItem {
   /** 바닥에서 띄운 높이 */
   lift?: number;
   highlight?: boolean;
-  /** 'added'면 낱개를 연두색, 'taken'이면 옅은 색으로 그린다(막대에는 먹지 않는다). 우선순위: highlight > taken > added > 종류 색 */
-  tone?: 'added' | 'taken';
+  /** 'added'면 낱개를 연두색, 'taken'이면 옅은 색으로 그린다(막대에는 먹지 않는다). 'counted'는 막대·낱개 모두 센 색. 우선순위: highlight > counted > taken > added > 종류 색 */
+  tone?: 'added' | 'taken' | 'counted';
 }
 
-/** 블록 하나의 색. highlight > taken > added(tone은 낱개만) > 종류 색. 한 블록의 tone은 하나이므로 taken과 added가 겹치면 뷰가 taken을 넘긴다. */
+/** 블록 하나의 색. highlight > counted(막대·낱개) > taken > added(낱개만) > 종류 색. 한 블록의 tone은 하나이므로 taken과 added가 겹치면 뷰가 taken을 넘긴다. */
 export function colorOf(it: Pick<BlockItem, 'kind' | 'highlight' | 'tone'>): number {
   if (it.highlight === true) return COLORS.highlight;
+  if (it.tone === 'counted') return COLORS.counted;
   if (it.tone !== undefined && it.kind === 'unit') return COLORS[it.tone];
   return COLORS[it.kind];
 }

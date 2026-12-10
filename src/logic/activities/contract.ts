@@ -14,6 +14,8 @@ export interface PieceView {
   added?: true;
   /** 이 문제에서 덜어 낸 낱개(빼기 강 활동). 뷰가 옅은 색으로 그리고 그림에는 빗금을 친다. */
   takenAway?: true;
+  /** 뛰어 세기에서 아이가 센 막대(M8.1). 뷰가 센 색으로 그리고 그 문제 동안 유지된다. */
+  counted?: true;
   /** 처음 나타날 때 출발할 자리(풀린 막대의 낱개 10개). 없으면 home에서 나타난다. */
   from?: Vec2;
 }
@@ -43,8 +45,8 @@ export interface PlateView {
   id: string;
   center: Vec2;
   radius: number;
-  /** open: 빈 접시·덜 찬 접시, done: 찬 접시(색만 바뀐다), reference: 몇의 몇 배의 기준 접시 */
-  tone: 'open' | 'done' | 'reference';
+  /** open: 빈 접시·덜 찬 접시, done: 찬 접시(색만 바뀐다), reference: 몇의 몇 배의 기준 접시, counted: 뛰어 세기에서 센 접시 */
+  tone: 'open' | 'done' | 'reference' | 'counted';
   /** 칸 표시를 그리는가(몇씩 몇 묶음은 칸을 그리지 않는다) */
   showSlots: boolean;
 }

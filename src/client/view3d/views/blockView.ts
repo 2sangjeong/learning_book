@@ -78,8 +78,8 @@ export function riverBand(slots: SlotView[]): SceneRect | null {
   return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
 }
 
-/** 조각의 뷰 색: 덜어 낸 것(takenAway)이 옮겨서 더한 것(added)보다 앞선다. */
-const toneOf = (p: PieceView): BlockItem['tone'] => (p.takenAway === true ? 'taken' : p.added === true ? 'added' : undefined);
+/** 조각의 뷰 색: 센 것(counted) > 덜어 낸 것(takenAway) > 옮겨서 더한 것(added). */
+const toneOf = (p: PieceView): BlockItem['tone'] => (p.counted === true ? 'counted' : p.takenAway === true ? 'taken' : p.added === true ? 'added' : undefined);
 
 export interface BlockViewConfig {
   /** 화면에 꼭 들어와야 하는 범위 */

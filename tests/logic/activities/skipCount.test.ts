@@ -56,6 +56,34 @@ describe('init', () => {
   });
 });
 
+describe('센 접시 색 유지(M8.1)', () => {
+  const tones = (s: SkipCountState) => def.plates?.(s).map((v) => v.tone);
+  test('접시를 누르면 그 접시만 counted, 나머지는 done이고 효과를 소비해도 유지된다', () => {
+    const s = tapGroup(fresh(), 1);
+    expect(tones(s)).toEqual(['done', 'counted', 'done']);
+    expect(tones(consumed(s))).toEqual(['done', 'counted', 'done']);
+  });
+  test('같은 접시를 또 눌러도 유지되고, 눌린 순서와 상관없이 센 접시만 counted', () => {
+    const s = tapGroup(tapGroup(tapGroup(fresh(), 2), 2), 0);
+    expect(tones(s)).toEqual(['counted', 'done', 'counted']);
+  });
+  test('오답 도움을 거쳐도 센 접시 색이 유지된다, 새 문제는 처음 색', () => {
+    let s = tapGroup(tapGroup(tapGroup(fresh(), 0), 1), 2);
+    s = consumed(run(s, { t: 'answer', value: 4 }));
+    expect(tones(s)).toEqual(['counted', 'counted', 'counted']);
+    expect(tones(fresh())).toEqual(['done', 'done', 'done']);
+  });
+  test('10씩은 누른 막대 조각만 counted: true, id·home·fixed는 그대로', () => {
+    const before = def.pieces(fresh(p10x3));
+    const after = def.pieces(tapGroup(fresh(p10x3), 1));
+    expect(after.map((p) => p.counted)).toEqual([undefined, true, undefined]);
+    expect(after.map(({ counted: _c, ...rest }) => rest)).toEqual(before);
+  });
+  test('2씩 접시의 블록 조각에는 counted가 붙지 않는다', () => {
+    expect(def.pieces(tapGroup(fresh(), 0)).some((p) => p.counted === true)).toBe(false);
+  });
+});
+
 describe('접시 누르기(세기)', () => {
   test('접시 1의 블록 tap → countTick {count:2} + 그 접시 강조 plate:1', () => {
     const s = fresh();

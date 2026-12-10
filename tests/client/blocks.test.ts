@@ -50,6 +50,13 @@ test('createBlocks.setItems: 인스턴스 색이 colorOf를 따른다', () => {
   expect(hex(c)).toBe(COLORS.rod);
   blocks.dispose();
 });
+test('colorOf: counted는 막대·낱개 모두 먹고 highlight > counted > taken > added', () => {
+  expect(colorOf({ kind: 'rod', tone: 'counted' })).toBe(COLORS.counted);
+  expect(colorOf({ kind: 'unit', tone: 'counted' })).toBe(COLORS.counted);
+  expect(colorOf({ kind: 'rod', tone: 'counted', highlight: true })).toBe(COLORS.highlight);
+  expect(COLORS.counted).toBe(0xf4b183);
+});
+
 test('colorOf: highlight > taken > added > 종류', () => {
   expect(colorOf({ kind: 'unit', tone: 'taken' })).toBe(COLORS.taken);
   expect(colorOf({ kind: 'unit', tone: 'taken', highlight: true })).toBe(COLORS.highlight);
