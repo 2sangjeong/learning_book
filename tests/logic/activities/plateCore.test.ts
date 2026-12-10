@@ -40,14 +40,19 @@ describe('접시 세기', () => {
 });
 
 describe('좌표', () => {
-  test('접시 i의 중심은 (i × 4.6, 0), 기준 접시는 (−5, 0)이고 접시 0과 원판이 0.4 넘게 떨어진다', () => {
+  test('접시 i의 중심은 (i × 4.6, 0), 기준 접시는 (9.2, −5.6)(접시 줄 위)이고 접시 0..4의 원판과 1.0 넘게 떨어진다', () => {
     expect(PLATE_PITCH).toBe(4.6);
     expect(plateCenter(0)).toEqual({ x: 0, y: 0 });
     expect(plateCenter(4).x).toBeCloseTo(18.4, 10);
-    expect(REF_CENTER).toEqual({ x: -5, y: 0 });
+    expect(REF_CENTER.x).toBeCloseTo(9.2, 10);
+    expect(REF_CENTER.y).toBeCloseTo(-5.6, 10);
     for (let k = 2; k <= 5; k++) {
-      const gap = plateCenter(0).x - REF_CENTER.x - plateView('a', plateCenter(0), k, 'open', true).radius - plateView('r', REF_CENTER, k, 'reference', true).radius;
-      expect(gap, 'k=' + k).toBeGreaterThan(0.4);
+      for (let i = 0; i < 5; i++) {
+        const c = plateCenter(i);
+        const dist = Math.hypot(c.x - REF_CENTER.x, c.y - REF_CENTER.y);
+        const gap = dist - plateView('a', c, k, 'open', true).radius - plateView('r', REF_CENTER, k, 'reference', true).radius;
+        expect(gap, `k=${k} plate ${i}`).toBeGreaterThanOrEqual(1.0);
+      }
     }
   });
   test('이웃 접시의 원판은 겹치지 않는다(9칸 접시 포함)', () => {
@@ -81,7 +86,8 @@ describe('좌표', () => {
     const s = refSlots(3);
     expect(s.map((x) => x.id)).toEqual(['ref0', 'ref1', 'ref2']);
     expect(s.every((x) => x.zone === 'plate:ref')).toBe(true);
-    expect(s[0]?.center).toEqual({ x: -6, y: 0 });
+    expect(s[0]?.center.x).toBeCloseTo(REF_CENTER.x - 1, 10);
+    expect(s[0]?.center.y).toBeCloseTo(REF_CENTER.y, 10);
   });
   test('plateOf: 칸 id의 접시 번호(기준 접시·모르는 id는 null)', () => {
     expect(plateOf('p0s0')).toBe(0);

@@ -118,7 +118,7 @@ test('기준 접시는 COLORS.plateRef, 원판은 칸 판보다 낮고 바닥보
   const plates = f.mesh('plates');
   expect(plates.count).toBe(6);
   expect(hex(plates, 0)).toBe(COLORS.plateRef);
-  expect(placed(plates, 0).x).toBeCloseTo(-5, 5);
+  expect(placed(plates, 0).x).toBeCloseTo(9.2, 5);
   for (let i = 1; i < 6; i++) expect(hex(plates, i)).toBe(COLORS.plate);
   plates.updateMatrixWorld(true);
   f.slotMesh().updateMatrixWorld(true);
@@ -210,7 +210,7 @@ test('highlight 효과 plate:ref → 기준 접시의 블록 k개만, 일반 조
     f.frame();
     expect(lit()).toEqual([0, 1, 2]);
     expect(f.mesh('plateRims').count).toBe(1);
-    expect(placed(f.mesh('plateRims'), 0).x).toBeCloseTo(-5, 5);
+    expect(placed(f.mesh('plateRims'), 0).x).toBeCloseTo(9.2, 5);
     await vi.runAllTimersAsync();
     await ref;
     f.frame();

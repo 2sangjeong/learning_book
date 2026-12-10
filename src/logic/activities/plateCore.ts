@@ -3,7 +3,8 @@
 //  - 접시 i(0..4)의 중심은 (i × 4.6, 0). k칸 접시의 칸은 열 min(k, 3) × 줄 ⌈k / 3⌉로 접시 중심에 가운데 맞춰 놓는다
 //    (k = 2는 중심 둘레 좌우 두 칸, k = 4는 3칸 + 1칸 줄). 9칸 접시는 3×3. 칸 간격 1.0.
 //    칸 id는 `p{i}s{j}`, zone은 `plate:{i}`. k칸 접시는 j = 0..k−1만 쓴다.
-//  - 몇의 몇 배의 기준(파란) 접시는 중심 (−5, 0)(접시 0과 원판이 0.4 넘게 떨어진다), 칸 id `ref{j}`, zone `plate:ref`.
+//  - 몇의 몇 배의 기준(파란) 접시는 중심 (9.2, −5.6): 접시 줄(접시 0–4) 가로 가운데 위(logic y는 아래로 자라 위쪽은 음수).
+//    가장 큰 원판(반지름 2.2)끼리도 세로로 1.2 떨어진다[M8.1 아빠 실기 2026-12-11]. 칸 id `ref{j}`, zone `plate:ref`.
 //  - 더미(낱개 공급) i번째 자리는 (i % 7, 4.2 + ⌊i / 7⌋): 접시 줄 아래, 최대 28개(4줄). 첫 줄 블록의 뒤 가장자리(3.7)가 가장 큰 원판(9칸, 앞 가장자리 2.2)보다
 //    1.5 앞이라 화면에서 블록 윗면이 원판을 가리지 않는다[T47 검토].
 //  - 접시 단위 강조 id 규약은 `plate:{i}`(`plate:ref`). 뷰가 그 접시의 블록 전부와 원판 테두리를 강조한다.
@@ -20,7 +21,7 @@ export interface PlateState extends BaseState<GroupsProblem> {
 
 export const PLATE_PITCH = 4.6;
 export const MAX_PLATES = 5;
-export const REF_CENTER: Vec2 = { x: -5, y: 0 };
+export const REF_CENTER: Vec2 = { x: 9.2, y: -5.6 };
 export const PLATE_ZONE_REF = 'plate:ref';
 const PILE_COLS = 7;
 const PILE_Y0 = 4.2;

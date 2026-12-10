@@ -12,15 +12,15 @@ const MAX_DISC = plateView('max', { x: 0, y: 0 }, 9, 'open', true).radius; // 3�
 /**
  * 화면에 꼭 들어와야 하는 범위: 그 활동의 최대 배치(접시 5개 + 더미 4줄, 몇의 몇 배는 기준 접시까지)를 처음 한 번 잡는다.
  * 문제마다 접시 수가 달라도 카메라가 움직이지 않게, 조각 수·칸 수와 상관없이 활동마다 같은 범위다.
- * 기준 접시는 몇의 몇 배에만 있고(칸 zone `plate:ref`가 문제마다 늘 있다) 다른 접시 활동은 접시 0의 원판에서 시작해 장면이 그만큼 크게 보인다[최종 검토].
+ * 기준 접시는 몇의 몇 배에만 있고(칸 zone `plate:ref`가 문제마다 늘 있다) 접시 줄 위에 있어 위쪽(minY)만 넓힌다. 다른 접시 활동은 접시 줄 원판 끝에서 시작한다[최종 검토·M8.1].
  * 막대(뛰어 세기 10씩)는 y 방향으로 길어서, 있으면 막대 자리를 더 담는다.
  */
 export function boundsOf(pieces: PieceView[] = [], slots: SlotView[] = []): Bounds {
   const reference = slots.some((s) => s.zone === PLATE_ZONE_REF);
   const base: Bounds = {
-    minX: (reference ? REF_CENTER.x : 0) - MAX_DISC,
+    minX: -MAX_DISC,
     maxX: (MAX_PLATES - 1) * PLATE_PITCH + MAX_DISC,
-    minY: -MAX_DISC,
+    minY: (reference ? REF_CENTER.y : 0) - MAX_DISC,
     maxY: pileHome(MAX_PILE - 1).y + 0.5,
   };
   return pieces.filter((p) => p.kind === 'rod').reduce((b, p) => includeRod(b, p.home), base);
