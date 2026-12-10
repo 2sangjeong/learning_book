@@ -17,6 +17,7 @@ v1(M0–M4, T1–T26), 운영 전 정비 M5(T27–T30), 부모 피드백 M5b(T31
 | 설계(아빠 승인) | `docs/design/2026-12-02-math-book-v1-design.md` (부모 목소리 §6.10), 3·4권 덧붙임 `docs/design/2026-12-10-math-book-b3-b4-design.md` |
 | 계획(LLD·평가·태스크·게이트 G-1~G-8) | `docs/superpowers/plans/2026-12-02-math-book-v1.md` |
 | M7(3권) 계획(아빠 승인 2026-12-10, T36–T42) | `docs/superpowers/plans/2026-12-10-math-book-m7-b3.md` |
+| M8(4권) 계획(아빠 승인 2026-12-10, T43–T50) | `docs/superpowers/plans/2026-12-10-math-book-m8-b4.md` |
 | 태스크별 독립 검증 기록 | `docs/records/verification/tasks.md` |
 | 마일스톤 실기 기록 | `docs/records/verification/2026-12-02-m0.md`, `-m1.md`, `-m2.md`, `2026-12-03-m4.md`, `2026-12-08-m3.md`(M3 실기 통과, K1 53.8 fps, 나머지 세부 값 아빠 면제) |
 | 배포 기록 | `docs/records/deploy-log.md` |
