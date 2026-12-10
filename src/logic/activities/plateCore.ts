@@ -4,7 +4,8 @@
 //    (k = 2는 중심 둘레 좌우 두 칸, k = 4는 3칸 + 1칸 줄). 9칸 접시는 3×3. 칸 간격 1.0.
 //    칸 id는 `p{i}s{j}`, zone은 `plate:{i}`. k칸 접시는 j = 0..k−1만 쓴다.
 //  - 몇의 몇 배의 기준(파란) 접시는 중심 (−5, 0)(접시 0과 원판이 0.4 넘게 떨어진다), 칸 id `ref{j}`, zone `plate:ref`.
-//  - 더미(낱개 공급) i번째 자리는 (i % 7, 3 + ⌊i / 7⌋): 접시 줄 아래, 최대 28개(4줄).
+//  - 더미(낱개 공급) i번째 자리는 (i % 7, 4.2 + ⌊i / 7⌋): 접시 줄 아래, 최대 28개(4줄). 첫 줄 블록의 뒤 가장자리(3.7)가 가장 큰 원판(9칸, 앞 가장자리 2.2)보다
+//    1.5 앞이라 화면에서 블록 윗면이 원판을 가리지 않는다[T47 검토].
 //  - 접시 단위 강조 id 규약은 `plate:{i}`(`plate:ref`). 뷰가 그 접시의 블록 전부와 원판 테두리를 강조한다.
 import { readNumber } from '../korean.js';
 import type { Answer, GroupsProblem, Problem } from '../problem.js';
@@ -22,7 +23,7 @@ export const MAX_PLATES = 5;
 export const REF_CENTER: Vec2 = { x: -5, y: 0 };
 export const PLATE_ZONE_REF = 'plate:ref';
 const PILE_COLS = 7;
-const PILE_Y0 = 3;
+const PILE_Y0 = 4.2;
 const DISC_MARGIN = 0.7;
 const CELL_COLS = 3;
 
@@ -121,9 +122,9 @@ export function placeFlow(state: PlateState, pieceId: string, at: Vec2, slots: S
   return { pieces: snapped ? lockFullPlates(placed.pieces, state.problem.k) : placed.pieces, effects: [...state.effects, placed.effect], snapped };
 }
 
-/** 접시 번호를 세는 말: 접시 i(번호순) 하나씩 강조하며 센다. */
+/** 접시 번호를 세는 말: 접시 i(번호순) 하나씩 강조하며 센다. 낱말 하나가 접시 하나이므로 접시 사이마다 문장 쉼을 둔다(groupStarts 1..n−1). */
 export function countPlates(plates: number[], words: readonly string[]): Extract<Effect, { t: 'countTogether' }> {
-  return { t: 'countTogether', spoken: words.slice(0, plates.length), highlight: plates.map(plateZone) };
+  return { t: 'countTogether', spoken: words.slice(0, plates.length), highlight: plates.map(plateZone), groupStarts: plates.slice(1).map((_, i) => i + 1) };
 }
 export const nativeWords = (count: number): string[] => Array.from({ length: count }, (_, i) => readNumber(i + 1, 'native'));
 

@@ -39,8 +39,8 @@ describe('init', () => {
     const ps = def.pieces(s);
     expect(ps).toHaveLength(15);
     expect(ps.every((p) => p.slot === null && !p.fixed && p.kind === 'unit')).toBe(true);
-    expect(ps[0]?.home).toEqual({ x: 0, y: 3 });
-    expect(ps[14]?.home).toEqual({ x: 0, y: 5 });
+    expect(ps[0]?.home).toEqual({ x: 0, y: 4.2 });
+    expect(ps[14]?.home).toEqual({ x: 0, y: 6.2 });
     expect(def.slots(s)).toHaveLength(45);
     expect(def.slots(s)[0]).toEqual({ id: 'p0s0', center: { x: -1, y: -1 }, zone: 'plate:0' });
     expect(def.plates?.(s)).toHaveLength(5);
@@ -135,7 +135,7 @@ describe('다 했어요(submit)', () => {
         highlight: [...ids(0), ...ids(3), ...ids(6), ...ids(9)],
         groupStarts: [3, 6, 9],
       },
-      { t: 'countTogether', spoken: ['한 묶음', '두 묶음', '세 묶음', '네 묶음'], highlight: ['plate:0', 'plate:1', 'plate:2', 'plate:3'] },
+      { t: 'countTogether', spoken: ['한 묶음', '두 묶음', '세 묶음', '네 묶음'], highlight: ['plate:0', 'plate:1', 'plate:2', 'plate:3'], groupStarts: [1, 2, 3] },
     ]);
     const before = def.pieces(wrong);
     const back = run(consumed(wrong), { t: 'helpDone' });
@@ -153,7 +153,7 @@ describe('다 했어요(submit)', () => {
         highlight: ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6'],
         groupStarts: [2],
       },
-      { t: 'countTogether', spoken: ['한 묶음', '두 묶음'], highlight: ['plate:0', 'plate:3'] },
+      { t: 'countTogether', spoken: ['한 묶음', '두 묶음'], highlight: ['plate:0', 'plate:3'], groupStarts: [1] },
     ]);
   });
   test('k와 m을 바꿔 만든 경우(3개씩 4접시)도 틀린 submit이다', () => {

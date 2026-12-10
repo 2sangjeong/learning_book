@@ -3,6 +3,7 @@ import type { PieceView, SlotView } from '../../../src/logic/activities/contract
 import type { Problem } from '../../../src/logic/problem.js';
 import {
   assertPlateProblem,
+  countPlates,
   PLATE_PITCH,
   dropOnPlates,
   fullPlates,
@@ -26,6 +27,18 @@ const unit = (id: string, slot: string | null, extra: Partial<PieceView> = {}): 
   ...extra,
 });
 
+describe('접시 세기', () => {
+  test('countPlates: 접시마다 낱말 하나, 강조 id plate:{i}, 접시 사이마다 문장 쉼(groupStarts 1..n−1)', () => {
+    expect(countPlates([0, 2, 3], ['한 묶음', '두 묶음', '세 묶음', '네 묶음'])).toEqual({
+      t: 'countTogether',
+      spoken: ['한 묶음', '두 묶음', '세 묶음'],
+      highlight: ['plate:0', 'plate:2', 'plate:3'],
+      groupStarts: [1, 2],
+    });
+    expect(countPlates([1], ['하나'])).toMatchObject({ highlight: ['plate:1'], groupStarts: [] });
+  });
+});
+
 describe('좌표', () => {
   test('접시 i의 중심은 (i × 4.6, 0), 기준 접시는 (−5, 0)이고 접시 0과 원판이 0.4 넘게 떨어진다', () => {
     expect(PLATE_PITCH).toBe(4.6);
@@ -40,11 +53,11 @@ describe('좌표', () => {
   test('이웃 접시의 원판은 겹치지 않는다(9칸 접시 포함)', () => {
     for (const cells of [2, 3, 4, 5, 9]) expect(PLATE_PITCH - 2 * plateView('a', plateCenter(0), cells, 'open', true).radius, 'cells=' + cells).toBeGreaterThan(0);
   });
-  test('더미 자리: i번째 (i % 7, 3 + ⌊i / 7⌋), 28개까지 4줄', () => {
-    expect(pileHome(0)).toEqual({ x: 0, y: 3 });
-    expect(pileHome(6)).toEqual({ x: 6, y: 3 });
-    expect(pileHome(7)).toEqual({ x: 0, y: 4 });
-    expect(pileHome(27)).toEqual({ x: 6, y: 6 });
+  test('더미 자리: i번째 (i % 7, 4.2 + ⌊i / 7⌋), 28개까지 4줄', () => {
+    expect(pileHome(0)).toEqual({ x: 0, y: 4.2 });
+    expect(pileHome(6)).toEqual({ x: 6, y: 4.2 });
+    expect(pileHome(7)).toEqual({ x: 0, y: 5.2 });
+    expect(pileHome(27)).toEqual({ x: 6, y: 7.2 });
   });
   test('칸은 접시 중심에 가운데 맞춘다: k=2 좌우 두 칸, k=3 한 줄, k=4 3칸 + 1칸 줄, k=5 3칸 + 2칸 줄', () => {
     const at = (k: number) => plateSlots(0, k).map((s) => [s.center.x, s.center.y]);

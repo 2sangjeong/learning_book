@@ -99,7 +99,6 @@ export type Rgb = [number, number, number];
 export const rgbDist = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export const meanRgb = (xs: Rgb[]): Rgb => [0, 1, 2].map((c) => xs.reduce((s, x) => s + (x[c] as number), 0) / xs.length) as Rgb;
 
-
 /** 부모 PIN을 만들고 시험 아이 프로필(목소리 끔, 끌기)을 만든다. 프로필 id를 돌려준다. */
 export async function makeChild(api: APIRequestContext, pin = '1234'): Promise<string> {
   expect((await api.post('/api/pin/setup', { data: { pin } })).status()).toBe(201);

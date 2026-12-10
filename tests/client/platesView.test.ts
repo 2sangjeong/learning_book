@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { activities } from '../../src/logic/activities/index.js';
 import type { Action } from '../../src/logic/activities/contract.js';
-import { MAX_PLATES, PLATE_PITCH, REF_CENTER, type PlateState } from '../../src/logic/activities/plateCore.js';
+import { MAX_PLATES, PLATE_PITCH, REF_CENTER, pileHome, plateCenter, plateView, type PlateState } from '../../src/logic/activities/plateCore.js';
 import { ROD_LENGTH } from '../../src/logic/activities/geometry.js';
 import type { Problem } from '../../src/logic/problem.js';
 import { boundsOf, isSkipPiece } from '../../src/client/view3d/views/plates.js';
@@ -79,6 +79,11 @@ describe('접시 뷰의 화면 범위(최대 배치)', () => {
       expect(xs.reduce((s, x) => s + x, 0) / xs.length).toBeCloseTo((b.minX + b.maxX) / 2, 5);
       xs.slice(1).forEach((x, i) => expect(x - (xs[i] as number)).toBeCloseTo(1.5, 5));
     }
+  });
+  test('더미 첫 줄 블록의 뒤쪽 가장자리는 가장 큰 원판(9칸)의 앞 가장자리보다 1.0 넘게 앞에 있다(화면에서 겹치지 않게)', () => {
+    const disc = plateView('max', plateCenter(0), 9, 'open', false);
+    expect(pileHome(0).y - 0.5 - (disc.center.y + disc.radius)).toBeGreaterThanOrEqual(1.0);
+    expect(boundsOf().maxY).toBeGreaterThanOrEqual(pileHome(27).y + 0.5); // 더미 4줄 끝까지 카메라 범위 안
   });
   test('누를 수 있는 조각은 뛰어 세기의 접시 블록과 막대뿐이다(더미 낱개·기준 블록은 아니다)', () => {
     expect(['g0u0', 'g2u1', 'r0', 'r2'].every(isSkipPiece)).toBe(true);

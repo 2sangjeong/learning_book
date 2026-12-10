@@ -484,7 +484,6 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
           setHighlight(mine);
           await wait(FLASH_MS);
           if (highlighted === mine) setHighlight(null); // 그 사이 다른 강조가 시작됐으면 건드리지 않는다
-          stage?.invalidate();
           return;
         }
         case 'showEquation':

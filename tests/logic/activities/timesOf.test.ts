@@ -41,7 +41,7 @@ describe('init', () => {
     const pile = ps.filter((p) => !p.fixed);
     expect(pile).toHaveLength(12);
     expect(pile.every((p) => p.slot === null && p.added === true)).toBe(true);
-    expect(pile[0]?.home).toEqual({ x: 0, y: 3 });
+    expect(pile[0]?.home).toEqual({ x: 0, y: 4.2 });
     expect(def.slots(s)).toHaveLength(4 + 5 * 4);
     const plates = def.plates?.(s) ?? [];
     expect(plates.map((v) => [v.id, v.tone])).toEqual([
@@ -135,7 +135,7 @@ describe('묻기와 도움', () => {
     expect(s.effects).toEqual([
       { t: 'say', line: 'help', vars },
       { t: 'highlight', ids: ['plate:ref'] },
-      { t: 'countTogether', spoken: ['하나', '둘', '셋'], highlight: ['plate:0', 'plate:1', 'plate:2'] },
+      { t: 'countTogether', spoken: ['하나', '둘', '셋'], highlight: ['plate:0', 'plate:1', 'plate:2'], groupStarts: [1, 2] },
     ]);
     const back = run(consumed(s), { t: 'helpDone' });
     expect(back.phase).toBe('ask');
@@ -143,7 +143,7 @@ describe('묻기와 도움', () => {
   });
   test('채운 접시가 떨어져 있어도 그 번호대로 센다', () => {
     const s = run(consumed(lay(fresh(), [[1, 4], [3, 4], [4, 4]])), { t: 'answer', value: 4 });
-    expect(s.effects.at(-1)).toEqual({ t: 'countTogether', spoken: ['하나', '둘', '셋'], highlight: ['plate:1', 'plate:3', 'plate:4'] });
+    expect(s.effects.at(-1)).toEqual({ t: 'countTogether', spoken: ['하나', '둘', '셋'], highlight: ['plate:1', 'plate:3', 'plate:4'], groupStarts: [1, 2] });
   });
 });
 

@@ -6,7 +6,7 @@ import { skipGroupOf } from '../../../logic/activities/skipCount.js';
 import type { ActivityView, Bounds } from '../contract.js';
 import { createBlockView, includeRod } from './blockView.js';
 
-const MAX_PILE = 28; // 더미 4줄(i % 7, 3 + ⌊i / 7⌋)
+const MAX_PILE = 28; // 더미 4줄(i % 7, 4.2 + ⌊i / 7⌋)
 const MAX_DISC = plateView('max', { x: 0, y: 0 }, 9, 'open', true).radius; // 3×3칸 접시(몇씩 몇 묶음)가 가장 크다
 
 /**

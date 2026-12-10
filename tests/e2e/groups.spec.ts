@@ -314,7 +314,7 @@ for (const vp of VIEWPORTS) {
     const id = await makeChild(api);
     const errors = watchErrors(page);
     await openPeek(page, app.origin, id, S4, vp);
-    const p = await skipUntil(page, (q) => q.k === 2 && q.m === 2);
+    const p = await skipUntil(page, (q) => q.k === 2 && q.m <= 4); // k=2·m 2..4: 5문제 중 하나꼴이라 넘기기 80번 안에 나온다
     await expect(bubble(page)).toContainText('파란 접시만큼씩 담아 볼까?');
     await expect(submit(page)).toBeHidden();
     // 기준 접시: 고정 블록 k개, 원판은 파랗고 빈 접시는 아니다
@@ -324,18 +324,20 @@ for (const vp of VIEWPORTS) {
     const seen = JSON.stringify({ ref, open });
     expect(ref[2] - ref[0], seen).toBeGreaterThan(8);
     expect(open[2] - open[0], seen).toBeLessThan(0);
-    // 2 + 1 + 1로 담으면 더미가 비어도 묻지 않는다
-    await fillPlates(page, [0], 2, 2);
-    await fillSlot(page, 'p1s0', 2);
-    const last = await fillSlot(page, 'p2s0', 2);
+    // 앞 m−1접시를 채우고 남은 2개를 두 접시에 1·1로 나눠 담으면 더미가 비어도 묻지 않는다
+    const lastFull = p.m - 1;
+    await fillPlates(page, Array.from({ length: lastFull }, (_, i) => i), 2, 2);
+    await fillSlot(page, `p${lastFull}s0`, 2);
+    const last = await fillSlot(page, `p${lastFull + 1}s0`, 2);
     await expect(bubble(page)).toContainText('접시를 꽉 채워 볼까?');
     expect((await gs(page)).phase).toBe('manipulate');
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s4-partial.png` });
     // 덜 찬 접시의 블록은 옮길 수 있다: 채우면 묻는다
-    await dragToSlot(page, last, 'p1s1', 2);
+    await dragToSlot(page, last, `p${lastFull}s1`, 2);
     await expect.poll(async () => (await gs(page)).phase).toBe('ask');
-    await expect(bubble(page)).toContainText(`${p.n}는 ${p.k}의 몇 배일까?`);
+    await expect(bubble(page)).toContainText(`${p.k}의 몇 배일까?`);
+    await expect(bubble(page)).toContainText(String(p.n));
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s4-full.png` });
     await cardLabeled(page, p.m).click();
