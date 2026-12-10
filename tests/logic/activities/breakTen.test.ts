@@ -196,6 +196,18 @@ describe('breakTen 다 덜고 묻기', () => {
     const r = breakTen.reduce(eat(back), { t: 'answer', value: { tens: 1, ones: 8 } });
     expect(r.result).toEqual({ correct: true, clean: false });
   });
+  test('오답 같이 세기는 낱개를 칸 순서(f 다음 g)로 센다: f0의 낱개를 f9로 옮겨도 강조가 뛰지 않는다', () => {
+    let s = eat(drop(eat(init(13, 5)), 'a0', 'f9')); // 낱개 a0(f9), a1(f1), a2(f2)
+    s = eat(tap(s, 'r0')); // 풀린 u0..u9 = g0..g9
+    for (let i = 0; i < 4; i++) s = eat(drop(s, `u${9 - i}`, `rv${i}`));
+    s = eat(drop(s, 'u5', 'rv4'));
+    expect(s.phase).toBe('ask');
+    const w = breakTen.reduce(s, { t: 'answer', value: { tens: 1, ones: 3 } });
+    const ct = w.effects.find((e) => e.t === 'countTogether') as Extract<Effect, { t: 'countTogether' }>;
+    expect(ct.highlight).toEqual(['a1', 'a2', 'a0', 'u0', 'u1', 'u2', 'u3', 'u4']); // 모은 뒤 칸 f0…f7 순서
+    expect(ct.highlight.map((id) => piece(w, id).slot)).toEqual(['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7']);
+    expect(ct.spoken).toEqual(['하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟']); // 말하는 수는 그대로
+  });
   test('차를 숫자로 답해도 맞다(판정은 judgeAnswer 그대로)', () => {
     expect(breakTen.reduce(eat(full(23, 5)), { t: 'answer', value: 18 }).phase).toBe('feedback');
     expect(breakTen.reduce(eat(full(23, 5)), { t: 'answer', value: 17 }).phase).toBe('helping');

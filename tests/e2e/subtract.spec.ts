@@ -488,7 +488,7 @@ for (const vp of VIEWPORTS) {
 }
 
 for (const vp of VIEWPORTS) {
-  test(`${S4} 오답 경로(${vpName(vp)}): 틀린 식은 a 전체를 센 뒤 빗금 b개를 하나부터, 틀린 차는 빗금 없는 것만 센다(X 표시 없음)`, async ({ page, playwright, app }) => {
+  test(`${S4} 오답 경로(${vpName(vp)}): 틀린 식은 a 전체를 센 뒤 빗금 b개를 하나부터, 틀린 차는 빗금 없는 것만 센다(X 표시 없음)`, async ({ page, playwright, app }, info) => {
     test.setTimeout(150_000);
     const api = await playwright.request.newContext({ baseURL: app.origin });
     const id = await makeChild(api);
@@ -510,6 +510,11 @@ for (const vp of VIEWPORTS) {
     expect(t1?.groupStarts).toEqual([ids.length]);
     expect(t1?.spoken?.slice(ids.length)).toHaveLength(p.b);
     expect(t1?.spoken?.[ids.length]).toBe('하나');
+    // 빗금 b개를 세는 동안 강조된 빗금 조각은 또렷한 색(fill-opacity 1), 아직 안 센 빗금 조각은 옅게(0.35)
+    const shape = (sid: string) => page.locator(`[data-testid="picture"] g[data-piece="${sid}"] > :is(circle, rect)`).first();
+    await expect.poll(() => shape(struck[0] as string).getAttribute('fill-opacity'), { timeout: 40_000, intervals: [30] }).toBe('1');
+    expect(await shape(struck[struck.length - 1] as string).getAttribute('fill-opacity')).toBe('0.35');
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s4-wrong-eq.png` });
     await expect.poll(async () => (await state(page)).phase, { timeout: 40_000 }).toBe('ask');
     await expect(cards(page)).toHaveCount(3);
     await eqCard(page, p.a, p.b, '-').click();

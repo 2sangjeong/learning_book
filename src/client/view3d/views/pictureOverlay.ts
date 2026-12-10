@@ -19,6 +19,9 @@ const INK = '#8c6a1a';
 const STRUCK_OPACITY = 0.35;
 const STRIKE_W = 0.08;
 
+/** 조각의 채움 투명도: 빗금 친 조각은 옅게 그리되, 같이 세기로 강조 중이면 한 가지 색으로 또렷하게(1) 둔다. */
+export const pieceOpacity = (struck: boolean, active: boolean): number => (struck && !active ? STRUCK_OPACITY : 1);
+
 export const pictureShapes = (pieces: PieceView[]): PictureShape[] => pieces.map((p) => ({ id: p.id, kind: p.kind, x: p.home.x, y: p.home.y, ...(p.takenAway === true ? { struck: true as const } : {}) }));
 
 const BOX_RADIUS = 0.9;
@@ -61,7 +64,7 @@ export interface PictureOverlay {
 export function createPictureOverlay(host: HTMLElement): PictureOverlay {
   let svg: SVGSVGElement | null = null;
   let drawn = '';
-  const fills = new Map<string, { el: SVGElement; base: string }>();
+  const fills = new Map<string, { el: SVGElement; base: string; struck: boolean }>();
   const boxes: Array<{ el: SVGElement; pieces: string }> = [];
 
   const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] => {
@@ -103,7 +106,7 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
       if (s.kind === 'rod') {
         const body = el('rect', { x: s.x - ROD_HALF, y: s.y - ROD_LENGTH / 2, width: ROD_HALF * 2, height: ROD_LENGTH, rx: 0.12, fill: css(base), stroke: INK, 'stroke-width': 0.05 });
         g.append(body);
-        fills.set(s.id, { el: body, base: css(base) });
+        fills.set(s.id, { el: body, base: css(base), struck: s.struck === true });
         for (let i = 1; i < 10; i++) {
           const y = s.y - ROD_LENGTH / 2 + (ROD_LENGTH * i) / 10;
           g.append(el('line', { x1: s.x - ROD_HALF, x2: s.x + ROD_HALF, y1: y, y2: y, stroke: INK, 'stroke-width': 0.04, 'stroke-opacity': 0.5 }));
@@ -111,7 +114,7 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
       } else {
         const dot = el('circle', { cx: s.x, cy: s.y, r: UNIT_RADIUS, fill: css(base), stroke: INK, 'stroke-width': 0.05 });
         g.append(dot);
-        fills.set(s.id, { el: dot, base: css(base) });
+        fills.set(s.id, { el: dot, base: css(base), struck: s.struck === true });
       }
       if (s.struck === true) {
         // 덜어 낼 조각: 옅게 하고 조각을 가로지르는 사선(／) 하나
@@ -144,7 +147,10 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
       boxes.length = 0;
     },
     highlight(id): void {
-      for (const [k, f] of fills) f.el.setAttribute('fill', k === id ? css(COLORS.highlight) : f.base);
+      for (const [k, f] of fills) {
+        f.el.setAttribute('fill', k === id ? css(COLORS.highlight) : f.base);
+        if (f.struck) f.el.setAttribute('fill-opacity', String(pieceOpacity(true, k === id))); // 강조 중인 빗금 조각은 또렷하게(빗금은 그대로)
+      }
       for (const b of boxes) {
         const active = id !== null && b.pieces !== '' && id.startsWith(b.pieces);
         b.el.setAttribute('stroke', active ? INK : BOX_STROKE);

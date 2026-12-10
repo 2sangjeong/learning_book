@@ -3,7 +3,7 @@
 // 좌표(로직 좌표): 틀 f (0,0), 틀 g (0,2.5), 강 칸 rv0…rv{b-1}. 풀린 낱개 u0…u9는 빈 칸에 g0…g9, 이어서 f0…f9 순서로 들어간다.
 import { borrows, type Answer, type Problem, type SubProblem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, Phase, PieceView, SlotView, Vec2 } from './contract.js';
-import { consumeEffects, countRodsThenUnits, judge, linesOf, occupiedBy, resumeAsk } from './flow.js';
+import { bySlotOrder, consumeEffects, countRodsThenUnits, judge, linesOf, occupiedBy, resumeAsk } from './flow.js';
 import { createFrame, FRAME_SIZE, rodHome } from './frame.js';
 import { assertRiverProblem, countdownK, FRAME_ORIGIN, FRAME_PREFIX, inRiver, moveOnSlots, riverSlots, riverVars, withTaken } from './riverCore.js';
 
@@ -134,7 +134,7 @@ function answer(state: BreakTenState, value: Answer): BreakTenState {
   const vars = varsOf(state.problem);
   return judge(state, value, {
     right: [{ t: 'showEquation', line: 'equation', vars }],
-    help: [{ t: 'say', line: 'help', vars }, countRodsThenUnits(state.pieces.filter((p) => !inRiver(p)))],
+    help: [{ t: 'say', line: 'help', vars }, countRodsThenUnits(bySlotOrder(state.pieces.filter((p) => !inRiver(p)), breakTenSlots(state.problem.b)))],
   });
 }
 

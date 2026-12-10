@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest';
 import type { Api } from '../../src/client/api.js';
 import { createStepController } from '../../src/client/stepController.js';
 import type { ActivityView } from '../../src/client/view3d/contract.js';
-import { pictureShapes, pictureViewBox, roundedRectPath, sceneKey } from '../../src/client/view3d/views/pictureOverlay.js';
+import { pictureShapes, pictureViewBox, pieceOpacity, roundedRectPath, sceneKey } from '../../src/client/view3d/views/pictureOverlay.js';
 import type { ContentDoc, StepDef } from '../../src/content/types.js';
 import { activities } from '../../src/logic/activities/index.js';
 import type { ActivityDef, Effect, PictureScene } from '../../src/logic/activities/contract.js';
@@ -83,6 +83,13 @@ test('컨트롤러: render에 activity의 scene을 넘기고, 같이 세기 박�
 
 // ── 빼기 그림(op '-'): 빗금 ──
 const SUB: Problem = { kind: 'equation', op: '-', a: 23, b: 5, sum: 18, eqChoices: [{ a: 23, b: 5, op: '-' }, { a: 23, b: 5, op: '+' }, { a: 22, b: 5, op: '-' }], choices: [17, 18, 19] };
+
+test('pieceOpacity: 빗금 조각은 옅게, 강조 중이면 1, 빗금 없는 조각은 늘 1', () => {
+  expect(pieceOpacity(true, false)).toBe(0.35);
+  expect(pieceOpacity(true, true)).toBe(1);
+  expect(pieceOpacity(false, false)).toBe(1);
+  expect(pieceOpacity(false, true)).toBe(1);
+});
 
 test('pictureShapes: 빗금 조각(takenAway)만 struck이다', () => {
   const shapes = pictureShapes(def.pieces(def.init(SUB, { interaction: 'drag' })));

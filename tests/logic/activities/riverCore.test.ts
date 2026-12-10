@@ -115,6 +115,17 @@ describe('강으로 덜기', () => {
   });
 });
 
+describe('답과 도움: 같이 세기 순서', () => {
+  test('틀 안에서 낱개를 옮겨도 같이 세기 강조는 칸 순서(f0, f1, …)를 따른다', () => {
+    const s0 = fresh(sub(15, 2)); // 막대 r0, 낱개 a0..a4 = f0..f4
+    const s = run(s0, dropAt('a0', 'f8'), dropAt('a4', 'rv0'), dropAt('a3', 'rv1'), { t: 'effectsConsumed' });
+    expect(s.phase).toBe('ask');
+    const w = run(s, { t: 'answer', value: 12 });
+    const ct = w.effects.find((e) => e.t === 'countTogether');
+    expect(ct).toEqual({ t: 'countTogether', spoken: ['열', '열하나', '열둘', '열셋'], highlight: ['r0', 'a1', 'a2', 'a0'] }); // a0은 f8로 옮겨서 마지막
+  });
+});
+
 describe('답과 도움', () => {
   const asked = () => run(fresh(), dropAt('a2', 'rv0'), dropAt('a1', 'rv1'), { t: 'effectsConsumed' });
   test('정답 11 → showEquation {a:13,b:2,diff:11}', () => {

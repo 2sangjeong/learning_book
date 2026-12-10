@@ -4,7 +4,7 @@
 // 놓을 곳이 없으면 조각은 원래 칸에 그대로 남는다(slot을 비우지 않는다).
 import type { ActivityType, Answer, Problem, SubProblem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, Phase, PieceView, SlotView, Vec2 } from './contract.js';
-import { consumeEffects, countRodsThenUnits, judge, linesOf, occupiedBy, resumeAsk } from './flow.js';
+import { bySlotOrder, consumeEffects, countRodsThenUnits, judge, linesOf, occupiedBy, resumeAsk } from './flow.js';
 import { createFrame } from './frame.js';
 import { snapTarget } from './snap.js';
 
@@ -110,7 +110,7 @@ export function createRiverActivity(cfg: { type: ActivityType; layout: (problem:
     const vars = varsOf(state.problem);
     return judge(state, value, {
       right: [{ t: 'showEquation', line: 'equation', vars }],
-      help: [{ t: 'say', line: 'help', vars }, countRodsThenUnits(state.pieces.filter((p) => !inRiver(p)))],
+      help: [{ t: 'say', line: 'help', vars }, countRodsThenUnits(bySlotOrder(state.pieces.filter((p) => !inRiver(p)), slotsOf(state.problem.b)))],
     });
   }
 

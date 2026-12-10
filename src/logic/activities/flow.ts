@@ -23,6 +23,12 @@ export function placeOnSlots(pieces: PieceView[], slots: SlotView[], pieceId: st
   return { pieces: placed, effect: target === null ? { t: 'return', pieceId } : { t: 'snap', pieceId, slot: target } };
 }
 
+/** 칸 순서(slots 목록의 앞에서부터)대로 늘어놓는다. 칸이 없는 조각(막대)은 맨 앞. 같은 칸 순위는 원래 순서를 지킨다. */
+export function bySlotOrder(pieces: PieceView[], slots: SlotView[]): PieceView[] {
+  const rank = (p: PieceView): number => slots.findIndex((s) => s.id === p.slot);
+  return [...pieces].sort((x, y) => rank(x) - rank(y));
+}
+
 /** 같이 세기: 막대는 열, 스물…, 이어서 낱개를 누적 고유어(열하나, 열둘…)로 센다. start개를 이미 센 데서 이어 세면 그 수만큼 더한 수로 센다. */
 export function countRodsThenUnits(pieces: PieceView[], start = 0): Extract<Effect, { t: 'countTogether' }> {
   const rods = pieces.filter((p) => p.kind === 'rod');
