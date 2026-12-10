@@ -74,9 +74,9 @@ function builtOf(pieces: PieceView[]): { rods: number; ones: number } {
   return { rods, ones: onSlot.length - rods };
 }
 
-/** "다 했어요" 버튼이 보이는 때: 활동이 submit으로 판정하고(activity.submits) 조작 중일 때. */
+/** "다 했어요" 버튼이 보이는 때: 활동이 submit으로 판정하고(activity.submits) 조작 중이며 설명 모드가 아닐 때(설명 모드의 submit은 판정하지 않는다). */
 export function submitVisible(activity: ActivityDef, s: BaseState): boolean {
-  return activity.submits === true && s.phase === 'manipulate';
+  return activity.submits === true && s.phase === 'manipulate' && !s.explain;
 }
 
 export function createStepController(deps: StepControllerDeps): StepController {
@@ -108,7 +108,7 @@ export function createStepController(deps: StepControllerDeps): StepController {
   };
 
   const render = (): void => {
-    view.render(activity.pieces(state), activity.slots(state), activity.scene?.(state) ?? null);
+    view.render(activity.pieces(state), activity.slots(state), activity.scene?.(state) ?? null, activity.plates?.(state));
     // 효과 재생이 끝나며 render가 다시 불려도 같은 카드를 새로 만들면 아이가 고르던 막대·낱개 선택이 지워진다.
     const spec = state.phase === 'ask' ? choiceSpecFor(state.problem, state.askStage) : null;
     const shown = spec === null ? null : JSON.stringify(spec);

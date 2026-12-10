@@ -1,5 +1,5 @@
-// 접시 활동(make-groups·skip-count·times-of, 이어서 build-groups)의 3D 뷰: 공통 블록 뷰에 최대 배치가 보이는 범위를 건넨다.
-// 원판·칸 갱신과 `plate:{i}` 강조는 이 뷰의 몫이다(T47). 지금은 범위와, 뛰어 세기의 고정 블록·막대 누르기만 준다.
+// 접시 활동(make-groups·skip-count·build-groups·times-of)의 3D 뷰: 공통 블록 뷰에 최대 배치가 보이는 범위와 뛰어 세기의 누르기를 건넨다.
+// 원판(render의 plates)·칸 숨김(showSlots false)·`plate:{i}` 강조는 공통 블록 뷰가 그린다: 원판과 칸은 render마다, 카메라는 새 문제의 첫 render에만.
 import type { PieceView } from '../../../logic/activities/contract.js';
 import { MAX_PLATES, PLATE_PITCH, REF_CENTER, pileHome, plateView } from '../../../logic/activities/plateCore.js';
 import { skipGroupOf } from '../../../logic/activities/skipCount.js';

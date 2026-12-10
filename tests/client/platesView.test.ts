@@ -70,6 +70,16 @@ describe('접시 뷰의 화면 범위(최대 배치)', () => {
     const plain = def.pieces(def.init({ kind: 'groups', k: 5, m: 2, n: 10, answer: 10, choices: [] }, { interaction: 'drag' }));
     expect(boundsOf(plain)).toEqual(boundsOf());
   });
+  test('뛰어 세기 10씩 막대 묶음은 최대 배치(화면 범위)의 가로 가운데에 1.5칸 간격으로 놓인다', () => {
+    const def = activities['skip-count']!;
+    const b = boundsOf();
+    for (const m of [2, 3]) {
+      const rods = def.pieces(def.init({ kind: 'groups', k: 10, m, n: 10 * m, answer: 10 * m, choices: [] }, { interaction: 'drag' }));
+      const xs = rods.map((r) => r.home.x);
+      expect(xs.reduce((s, x) => s + x, 0) / xs.length).toBeCloseTo((b.minX + b.maxX) / 2, 5);
+      xs.slice(1).forEach((x, i) => expect(x - (xs[i] as number)).toBeCloseTo(1.5, 5));
+    }
+  });
   test('누를 수 있는 조각은 뛰어 세기의 접시 블록과 막대뿐이다(더미 낱개·기준 블록은 아니다)', () => {
     expect(['g0u0', 'g2u1', 'r0', 'r2'].every(isSkipPiece)).toBe(true);
     expect(['u0', 'b0'].some(isSkipPiece)).toBe(false);

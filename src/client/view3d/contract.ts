@@ -1,6 +1,6 @@
 // L10 타입. 구현은 stage.ts(Stage)와 views/*(ActivityView).
 import type * as THREE from 'three';
-import type { Action, Effect, PictureScene, PieceView, SlotView, Vec2 } from '../../logic/activities/contract.js';
+import type { Action, Effect, PictureScene, PieceView, PlateView, SlotView, Vec2 } from '../../logic/activities/contract.js';
 
 /** 화면에 꽉 차게 보여 줄 로직 좌표 범위(블록 한 칸 = 1.0) */
 export interface Bounds {
@@ -38,8 +38,11 @@ export interface ActivityView {
   mount(stage: Stage): void;
   /** 새 문제가 시작됨을 알린다(조각 id가 같아도 모두 새로 그린다). 그 뒤 render가 이어진다. */
   reset(problemKey: string): void;
-  /** scene: 평평한 그림 뷰가 칸·기호·숫자를 그릴 때 쓴다(없으면 조각만). */
-  render(pieces: PieceView[], slots: SlotView[], scene?: PictureScene | null): void;
+  /**
+   * scene: 평평한 그림 뷰가 칸·기호·숫자를 그릴 때 쓴다(없으면 조각만).
+   * plates: 접시 활동(4권)의 원판. 있으면 원판과 칸을 render마다 다시 그린다(카메라는 새 문제의 첫 render에만 맞춘다). 없으면 원판 없음.
+   */
+  render(pieces: PieceView[], slots: SlotView[], scene?: PictureScene | null, plates?: PlateView[]): void;
   /** countTogether는 i번째 강조 뒤 pace(i)를 기다린다(없으면 HIGHLIGHT_MS). 다른 효과는 pace를 쓰지 않는다. */
   play(effect: Effect, pace?: (i: number) => Promise<void>): Promise<void>;
   onIntent(cb: (a: Action) => void): void;

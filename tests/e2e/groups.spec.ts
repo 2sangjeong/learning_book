@@ -1,0 +1,347 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, type Page, test as base } from '@playwright/test';
+import { makeQuickContent } from '../../scripts/make-quick-content.js';
+import { loadContentFile } from '../../src/content/loader.js';
+import { COLORS } from '../../src/client/view3d/blocks.js';
+import { pileHome, plateCenter, plateView, REF_CENTER } from '../../src/logic/activities/plateCore.js';
+import { REAL_CONTENT } from '../fixtures/paths.js';
+import { clientOf, dragTo, expectPieceAtLogic, makeChild, openPeek, pieceAt, pixelsAt, plateSlotXY, type Rgb, rgbDist, startFrameProbe, state, stopFrameProbe, watchErrors } from './helpers.js';
+import { type App, startApp } from './server.js';
+
+// 4권 곱하기 산 1–4단계의 실제 화면 시험(T47). 4권은 아직 지도에 없으므로(available:false) 미리 하기 주소로 연다(진도에 세지 않는다).
+// 접시 원판(찬 접시는 색만 바뀜, 새 접시가 나타남), 몇씩 몇 묶음의 칸 숨김과 "다 했어요", 접시 단위 강조, 파란 기준 접시를 본다.
+const S1 = 'math.b4.s1';
+const S2 = 'math.b4.s2';
+const S3 = 'math.b4.s3';
+const S4 = 'math.b4.s4';
+const SHOTS = '.e2e-shots/m8';
+const LANDSCAPE = { width: 1180, height: 820 };
+const PORTRAIT = { width: 820, height: 1180 };
+const VIEWPORTS = [LANDSCAPE, PORTRAIT];
+const vpName = (vp: { width: number; height: number }): string => `${vp.width}x${vp.height}`;
+
+let quickFile = '';
+let tmpDir = '';
+base.beforeAll(() => {
+  tmpDir = mkdtempSync(join(tmpdir(), 'mb-groups-'));
+  quickFile = join(tmpDir, 'math.quick.json');
+  writeFileSync(quickFile, JSON.stringify(makeQuickContent(loadContentFile(REAL_CONTENT))));
+  mkdirSync(SHOTS, { recursive: true });
+});
+base.afterAll(() => rmSync(tmpDir, { recursive: true, force: true }));
+
+const test = base.extend<{ app: App }>({
+  app: [
+    async ({}, use) => {
+      const { app, stop } = await startApp(quickFile);
+      await use(app);
+      stop();
+    },
+    { scope: 'test' },
+  ],
+});
+
+interface G {
+  kind: string;
+  k: number;
+  m: number;
+  n: number;
+  choices: number[];
+}
+interface Piece {
+  id: string;
+  kind: string;
+  slot: string | null;
+  home: { x: number; y: number };
+  fixed: boolean;
+}
+interface GState {
+  phase: string;
+  problem: G;
+  pieces: Piece[];
+  counted?: number[];
+  warned?: boolean;
+  effects: Array<{ t: string; highlight?: string[]; spoken?: string[]; groupStarts?: number[] }>;
+}
+const gs = async (page: Page): Promise<GState> => (await state(page)) as unknown as GState;
+const bubble = (page: Page) => page.locator('[data-testid="bubble"]');
+const cards = (page: Page) => page.locator('[data-testid="cards"] .card');
+const cardLabeled = (page: Page, label: number) => cards(page).filter({ hasText: new RegExp(`^${label}$`) });
+const submit = (page: Page) => page.locator('[data-testid="submit"]');
+const noWrongMark = async (page: Page) => expect((await page.locator('main').textContent()) ?? '').not.toMatch(/[✕✗✖×]|땡|틀렸/);
+
+/** 원하는 문제가 나올 때까지 "다른 문제"를 누른다. */
+async function skipUntil(page: Page, ok: (p: G) => boolean): Promise<G> {
+  for (let i = 0; i < 80 && !ok((await gs(page)).problem); i++) {
+    await page.locator('[data-testid="skip"]').click();
+    await page.waitForTimeout(150);
+  }
+  const p = (await gs(page)).problem;
+  expect(ok(p), JSON.stringify(p)).toBe(true);
+  return p;
+}
+
+/** 조각을 접시 칸으로 끌어 놓는다: 앞 움직임이 끝나 제자리(칸 또는 더미 자리)에 선 뒤 잡고, 규칙이 그 칸에 놓을 때까지 기다린다. */
+async function dragToSlot(page: Page, id: string, slot: string, cells: number): Promise<void> {
+  const p = (await gs(page)).pieces.find((x) => x.id === id) as Piece;
+  const at = p.slot === null ? p.home : plateSlotXY(p.slot, cells);
+  await expectPieceAtLogic(page, id, at.x, at.y);
+  const to = plateSlotXY(slot, cells);
+  await dragTo(page, (await pieceAt(page, id)) as [number, number], await clientOf(page, to.x, to.y));
+  await expect.poll(async () => (await gs(page)).pieces.find((x) => x.id === id)?.slot).toBe(slot);
+}
+
+/** 더미의 첫 낱개를 칸에 놓는다. 놓은 조각 id를 돌려준다. */
+async function fillSlot(page: Page, slot: string, cells: number): Promise<string> {
+  const piece = (await gs(page)).pieces.find((x) => x.slot === null && !x.fixed);
+  if (piece === undefined) throw new Error('더미에 낱개가 없다');
+  await dragToSlot(page, piece.id, slot, cells);
+  return piece.id;
+}
+
+/** 접시 i..: k개씩 채운다 */
+async function fillPlates(page: Page, plates: number[], k: number, cells: number): Promise<void> {
+  for (const i of plates) for (let j = 0; j < k; j++) await fillSlot(page, `p${i}s${j}`, cells);
+}
+
+/** 로직 자리들의 화면 색(5×5 평균) */
+async function colorsAt(page: Page, pts: Array<{ x: number; y: number }>): Promise<Rgb[]> {
+  return pixelsAt(page, await Promise.all(pts.map((p) => clientOf(page, p.x, p.y))));
+}
+/** 파랑 / 빨강 비율: 찬 접시(진한 베이지)는 빈 접시보다 낮다. 그늘이 져도 비율은 거의 그대로다. */
+const blueRatio = (c: Rgb): number => c[2] / Math.max(1, c[0]);
+/** 원판에서 칸·블록을 피한 왼쪽 옆 자리(toClient가 블록 높이로 비춰도 원판 안에 든다). 화면 가운데에서 먼 왼쪽 끝 접시는 바깥으로 밀리므로 discFront를 쓴다. */
+const discSide = (center: { x: number; y: number }, cells: number): { x: number; y: number } => ({
+  x: center.x - (plateView('side', center, cells, 'open', true).radius - 0.35),
+  y: center.y,
+});
+/** 원판의 앞쪽 끝 자리: toClient는 블록 높이로 비추므로 바닥에서는 조금 뒤쪽(칸과 원판 가장자리 사이)이 된다. 앞에 더미가 없는 접시에만 쓴다. */
+const discFront = (center: { x: number; y: number }, cells: number): { x: number; y: number } => ({
+  x: center.x,
+  y: center.y + plateView('front', center, cells, 'open', true).radius - 0.05,
+});
+
+for (const vp of VIEWPORTS) {
+  test(`${S1} 정답 경로(${vpName(vp)}): 더미 → 접시 채우기, 찬 접시는 색만 바뀌고 고정되며 다음 접시가 나타난다, 카드 → 식`, async ({ page, playwright, app }, info) => {
+    test.setTimeout(180_000);
+    const api = await playwright.request.newContext({ baseURL: app.origin });
+    const id = await makeChild(api);
+    const errors = watchErrors(page);
+    await openPeek(page, app.origin, id, S1, vp);
+    const p = await skipUntil(page, (q) => q.kind === 'groups' && q.n <= 9);
+    const { k, m, n } = p;
+    await expect(bubble(page)).toContainText(`${n}개를 ${k}개씩 담아 볼까?`);
+    await expect(submit(page)).toBeHidden();
+    expect((await gs(page)).pieces.filter((x) => x.slot === null)).toHaveLength(n);
+    // 접시 0을 채우기 전: 접시 0 원판(빈 접시 색), 접시 1 자리는 아직 배경
+    const side0 = discSide(plateCenter(0), k);
+    const mid1 = plateCenter(1);
+    await page.waitForTimeout(300);
+    const [open0, bg1] = (await colorsAt(page, [side0, mid1])) as [Rgb, Rgb];
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s1-start.png` });
+    await fillPlates(page, [0], k, k);
+    await expect.poll(async () => (await gs(page)).pieces.filter((x) => x.fixed).length).toBe(k); // 찬 접시의 블록은 고정된다
+    await page.waitForTimeout(300);
+    const [done0, shown1] = (await colorsAt(page, [side0, mid1])) as [Rgb, Rgb];
+    const seen = JSON.stringify({ open0, done0, bg1, shown1 });
+    expect(blueRatio(done0), seen).toBeLessThan(blueRatio(open0) - 0.04); // 같은 문제 안에서 원판 색이 바뀌었다(찬 접시)
+    expect(rgbDist(shown1, bg1), seen).toBeGreaterThan(12); // 다음 접시(원판·칸)가 나타났다
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s1-done-plate.png` });
+    // 찬 접시의 블록은 끌어도 움직이지 않는다
+    const locked = (await gs(page)).pieces.find((x) => x.slot === 'p0s0') as Piece;
+    const lockedAt = plateSlotXY('p0s0', k);
+    await dragTo(page, (await pieceAt(page, locked.id)) as [number, number], await clientOf(page, pileHome(20).x, pileHome(20).y));
+    await page.waitForTimeout(400);
+    expect((await gs(page)).pieces.find((x) => x.id === locked.id)?.slot).toBe('p0s0');
+    await expectPieceAtLogic(page, locked.id, lockedAt.x, lockedAt.y);
+    // 나머지 접시를 채우면 묻는다
+    await fillPlates(page, Array.from({ length: m - 1 }, (_, i) => i + 1), k, k);
+    await expect.poll(async () => (await gs(page)).phase).toBe('ask');
+    await expect(bubble(page)).toContainText(`${k}개씩 몇 묶음일까?`);
+    await expect(cards(page)).toHaveCount(3);
+    await expect(submit(page)).toBeHidden();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s1-full.png` });
+    await cardLabeled(page, m).click();
+    await expect(bubble(page)).toContainText(`${n}개는 ${k}개씩 ${m}묶음`);
+    await noWrongMark(page);
+    expect(errors).toEqual([]);
+    await api.dispose();
+  });
+}
+
+test(`${S2} 접시 뛰어 세기(${vpName(LANDSCAPE)}): 아무 순서로 눌러도 누른 순서대로 누적 합, 같은 접시 두 번은 한 번만, 카드 → 식`, async ({ page, playwright, app }, info) => {
+  test.setTimeout(150_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api);
+  const errors = watchErrors(page);
+  await openPeek(page, app.origin, id, S2, LANDSCAPE);
+  const p = await skipUntil(page, (q) => q.k !== 10 && q.m >= 3);
+  const { k, m, n } = p;
+  await expect(bubble(page)).toContainText(`${k}씩 뛰어 세어 볼까?`);
+  await expect(submit(page)).toBeHidden();
+  const tapPlate = async (g: number): Promise<void> => {
+    const at = (await pieceAt(page, `g${g}u0`)) as [number, number];
+    await page.mouse.click(at[0], at[1]);
+  };
+  const order = [m - 1, 0, ...Array.from({ length: m - 2 }, (_, i) => i + 1)];
+  await tapPlate(order[0] as number);
+  await expect.poll(async () => (await gs(page)).counted).toEqual([order[0]]);
+  await expect(bubble(page)).toHaveText(String(k));
+  await tapPlate(order[0] as number); // 센 접시를 다시 눌러도 아무 일 없다
+  await page.waitForTimeout(400);
+  expect((await gs(page)).counted).toEqual([order[0]]);
+  for (let i = 1; i < m; i++) {
+    await tapPlate(order[i] as number);
+    await expect.poll(async () => (await gs(page)).counted).toEqual(order.slice(0, i + 1));
+    if (i < m - 1) await expect(bubble(page)).toHaveText(String(k * (i + 1)));
+  }
+  await expect.poll(async () => (await gs(page)).phase).toBe('ask');
+  await expect(bubble(page)).toContainText('모두 몇 개일까?');
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(LANDSCAPE)}-s2-plates.png` });
+  await cardLabeled(page, n).click();
+  await expect(bubble(page)).toContainText(`${k}씩 ${m}묶음은 ${n}`);
+  await noWrongMark(page);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test(`${S2} 10씩 막대 뛰어 세기(${vpName(PORTRAIT)}): 막대를 눌러 열, 스물, 서른 → 카드`, async ({ page, playwright, app }, info) => {
+  test.setTimeout(150_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api);
+  const errors = watchErrors(page);
+  await openPeek(page, app.origin, id, S2, PORTRAIT);
+  const p = await skipUntil(page, (q) => q.k === 10);
+  const order = Array.from({ length: p.m }, (_, i) => p.m - 1 - i); // 뒤에서부터
+  for (const [i, g] of order.entries()) {
+    const at = (await pieceAt(page, `r${g}`)) as [number, number];
+    await page.mouse.click(at[0], at[1]);
+    await expect.poll(async () => (await gs(page)).counted).toEqual(order.slice(0, i + 1));
+  }
+  await expect.poll(async () => (await gs(page)).phase).toBe('ask');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(PORTRAIT)}-s2-rods.png` });
+  await cardLabeled(page, p.n).click();
+  await expect(bubble(page)).toContainText(`10씩 ${p.m}묶음은 ${p.n}`);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+for (const vp of VIEWPORTS) {
+  test(`${S3} 정답 경로(${vpName(vp)}): 칸 없는 접시 5개와 "다 했어요", 맞게 만들면 합 카드 → 반복 덧셈 식`, async ({ page, playwright, app }, info) => {
+    test.setTimeout(180_000);
+    const api = await playwright.request.newContext({ baseURL: app.origin });
+    const id = await makeChild(api);
+    const errors = watchErrors(page);
+    await openPeek(page, app.origin, id, S3, vp);
+    const p = await skipUntil(page, (q) => q.kind === 'groups' && q.n <= 9);
+    const { k, m, n } = p;
+    await expect(bubble(page)).toContainText(`${k}개씩 ${m}묶음을 만들어 볼까?`);
+    await expect(submit(page)).toBeVisible();
+    expect((await gs(page)).pieces).toHaveLength(n + 3);
+    // 칸 판을 그리지 않는다: 빈 접시 한가운데(칸 자리)는 원판 색이다
+    await page.waitForTimeout(300);
+    const [mid, side] = (await colorsAt(page, [plateCenter(2), discSide(plateCenter(2), 9)])) as [Rgb, Rgb];
+    expect(rgbDist(mid, side), JSON.stringify({ mid, side })).toBeLessThan(12);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s3-open.png` });
+    await fillPlates(page, Array.from({ length: m }, (_, i) => i), k, 9);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s3-built.png` });
+    await submit(page).click();
+    await expect.poll(async () => (await gs(page)).phase).toBe('ask');
+    await expect(bubble(page)).toContainText('모두 몇 개일까?');
+    await expect(submit(page)).toBeHidden();
+    await expect(cards(page)).toHaveCount(3);
+    await cardLabeled(page, n).click();
+    await expect(bubble(page)).toContainText(`${Array.from({ length: m }, () => k).join(' + ')} = ${n}`);
+    await noWrongMark(page);
+    expect(errors).toEqual([]);
+    await api.dispose();
+  });
+}
+
+test(`${S3} 틀린 "다 했어요"(${vpName(LANDSCAPE)}): X 없이 접시마다 하나부터 세고 접시를 강조하며 묶음을 센 뒤, 블록은 그대로 만들기로 돌아온다`, async ({ page, playwright, app }, info) => {
+  test.setTimeout(180_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api);
+  const errors = watchErrors(page);
+  await openPeek(page, app.origin, id, S3, LANDSCAPE);
+  const p = await skipUntil(page, (q) => q.kind === 'groups' && q.n <= 9);
+  const { k, m } = p;
+  await fillPlates(page, Array.from({ length: m }, (_, i) => i), k, 9);
+  await fillSlot(page, `p${m - 1}s${k}`, 9); // 마지막 접시에 하나 더: k+1개
+  const before = (await gs(page)).pieces.map((x) => x.slot);
+  // 같이 세기의 강조를 그릴 때마다 읽는다: 접시 0의 첫 블록과 마지막 블록. 강조 색(0xf6dc8a)은 낱개 색(0xe9b949)보다 파랑이 훨씬 많다.
+  const blocks0 = [plateSlotXY('p0s0', 9), plateSlotXY(`p0s${k - 1}`, 9)];
+  const blueGain = ((COLORS.highlight & 0xff) - (COLORS.unit & 0xff)) / 2;
+  await startFrameProbe(page, await Promise.all(blocks0.map((b) => clientOf(page, b.x, b.y))), blueGain);
+  await submit(page).click();
+  await expect.poll(async () => (await gs(page)).phase).toBe('helping');
+  await expect(bubble(page)).toContainText('같이 세어 볼까?');
+  await expect(submit(page)).toBeHidden();
+  await noWrongMark(page);
+  const s = await gs(page);
+  const together = s.effects.filter((e) => e.t === 'countTogether');
+  expect(together).toHaveLength(2);
+  expect(together[0]?.groupStarts).toEqual(Array.from({ length: m - 1 }, (_, i) => k * (i + 1)));
+  expect(together[1]?.highlight).toEqual(Array.from({ length: m }, (_, i) => `plate:${i}`));
+  await expect.poll(async () => (await gs(page)).phase, { timeout: 40_000 }).toBe('manipulate');
+  // 낱개 세기는 블록을 하나씩, 접시 세기(plate:0)는 접시 0의 블록을 한꺼번에 강조했다
+  const { frames, snap } = await stopFrameProbe(page);
+  const minBlue = blocks0.map((_, i) => Math.min(...frames.map((f) => (f[i] as number[])[2] as number)));
+  const raised = (f: number[][]): boolean[] => f.map((c, i) => (c[2] as number) - (minBlue[i] as number) > blueGain);
+  const seen = JSON.stringify({ frames: frames.length, minBlue, both: frames.filter((f) => raised(f).every(Boolean)).length, firstOnly: frames.filter((f) => raised(f)[0] === true && raised(f)[1] === false).length });
+  expect(frames.filter((f) => raised(f)[0] === true && raised(f)[1] === false).length, seen).toBeGreaterThan(0);
+  expect(frames.filter((f) => raised(f).every(Boolean)).length, seen).toBeGreaterThan(0);
+  expect(snap, seen).not.toBeNull();
+  writeFileSync(`${SHOTS}/${info.project.name}-${vpName(LANDSCAPE)}-s3-help-plate.png`, Buffer.from((snap as string).split(',')[1] as string, 'base64'));
+  info.annotations.push({ type: 'plate-highlight', description: seen });
+  await expect(bubble(page)).toContainText(`${k}개씩 ${m}묶음을 만들어 볼까?`); // intro를 다시 말한다
+  await expect(submit(page)).toBeVisible();
+  expect((await gs(page)).pieces.map((x) => x.slot)).toEqual(before); // 블록은 그대로
+  await noWrongMark(page);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+for (const vp of VIEWPORTS) {
+  test(`${S4} 몇의 몇 배(${vpName(vp)}): 파란 기준 접시, 덜 찬 접시가 있으면 "접시를 꽉 채워 볼까?", 옮겨 채우면 카드 → 식`, async ({ page, playwright, app }, info) => {
+    test.setTimeout(150_000);
+    const api = await playwright.request.newContext({ baseURL: app.origin });
+    const id = await makeChild(api);
+    const errors = watchErrors(page);
+    await openPeek(page, app.origin, id, S4, vp);
+    const p = await skipUntil(page, (q) => q.k === 2 && q.m === 2);
+    await expect(bubble(page)).toContainText('파란 접시만큼씩 담아 볼까?');
+    await expect(submit(page)).toBeHidden();
+    // 기준 접시: 고정 블록 k개, 원판은 파랗고 빈 접시는 아니다
+    expect((await gs(page)).pieces.filter((x) => x.slot?.startsWith('ref') === true && x.fixed)).toHaveLength(p.k);
+    await page.waitForTimeout(300);
+    const [ref, open] = (await colorsAt(page, [discFront(REF_CENTER, 2), discFront(plateCenter(2), 2)])) as [Rgb, Rgb];
+    const seen = JSON.stringify({ ref, open });
+    expect(ref[2] - ref[0], seen).toBeGreaterThan(8);
+    expect(open[2] - open[0], seen).toBeLessThan(0);
+    // 2 + 1 + 1로 담으면 더미가 비어도 묻지 않는다
+    await fillPlates(page, [0], 2, 2);
+    await fillSlot(page, 'p1s0', 2);
+    const last = await fillSlot(page, 'p2s0', 2);
+    await expect(bubble(page)).toContainText('접시를 꽉 채워 볼까?');
+    expect((await gs(page)).phase).toBe('manipulate');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s4-partial.png` });
+    // 덜 찬 접시의 블록은 옮길 수 있다: 채우면 묻는다
+    await dragToSlot(page, last, 'p1s1', 2);
+    await expect.poll(async () => (await gs(page)).phase).toBe('ask');
+    await expect(bubble(page)).toContainText(`${p.n}는 ${p.k}의 몇 배일까?`);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s4-full.png` });
+    await cardLabeled(page, p.m).click();
+    await expect(bubble(page)).toContainText(`${p.k}의 ${p.m} 배`);
+    await noWrongMark(page);
+    expect(errors).toEqual([]);
+    await api.dispose();
+  });
+}

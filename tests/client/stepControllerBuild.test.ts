@@ -11,10 +11,11 @@ const activity = activities['place-value-build'] as ActivityDef;
 
 function setup(problem: Problem, def: ActivityDef = activity) {
   const sent: Event[] = [];
+  const renders: unknown[][] = [];
   let intent: ((a: Action) => void) | null = null;
   const view: ActivityView = {
     mount: () => {},
-    render: () => {},
+    render: (...args: unknown[]) => { renders.push(args); },
     reset: () => {},
     play: async () => {},
     onIntent: (cb) => { intent = cb; },
@@ -45,7 +46,7 @@ function setup(problem: Problem, def: ActivityDef = activity) {
     for (let i = 0; i < ones; i++) put('unit', 'us' + i);
   };
   const answers = () => sent.filter((e) => e.type === 'answer');
-  return { ctl, sent, fill, answers };
+  return { ctl, sent, fill, answers, renders };
 }
 
 test('만들기 정답: submit이 answer 이벤트({built}, correct, helpShown false)로 남는다', () => {
@@ -108,4 +109,26 @@ test('"다 했어요" 버튼은 activity.submits이고 조작 중일 때만 보�
   const other = activities['take-away'] as ActivityDef;
   expect(other.submits).not.toBe(true);
   expect(submitVisible(other, { ...build, phase: 'manipulate' })).toBe(false);
+});
+
+test('"다 했어요" 버튼은 설명 모드(explain)에서는 보이지 않는다(몇씩 몇 묶음의 설명 모드는 submit을 판정하지 않는다)', () => {
+  const groups = activities['build-groups'] as ActivityDef;
+  const s = groups.init({ kind: 'groups', k: 3, m: 4, n: 12, answer: 12, choices: [11, 12, 13] }, { interaction: 'drag', explain: true });
+  expect(groups.submits).toBe(true);
+  expect(s.explain).toBe(true);
+  expect(submitVisible(groups, s)).toBe(false);
+  expect(submitVisible(groups, { ...s, explain: false })).toBe(true);
+});
+
+test('controller: view.render에 activity.plates(state)를 넷째 인자로 넘기고, plates가 없는 활동은 undefined', () => {
+  const disc = { id: 'plate:0', center: { x: 0, y: 0 }, radius: 1.7, tone: 'open' as const, showSlots: true };
+  const withPlates: ActivityDef = { ...activity, plates: () => [disc] };
+  const h = setup({ kind: 'build', n: 23 }, withPlates);
+  expect(h.renders.length).toBeGreaterThan(0);
+  expect(h.renders.every((args) => JSON.stringify(args[3]) === JSON.stringify([disc]))).toBe(true);
+  h.ctl.dispose();
+  const plain = setup({ kind: 'build', n: 23 });
+  expect(plain.renders.length).toBeGreaterThan(0);
+  expect(plain.renders.every((args) => args[3] === undefined)).toBe(true);
+  plain.ctl.dispose();
 });

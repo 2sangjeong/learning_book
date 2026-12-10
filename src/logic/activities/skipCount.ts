@@ -5,12 +5,14 @@ import { readNumber } from '../korean.js';
 import type { Answer, GroupsProblem, Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, PieceView, PlateView, SlotView, Vec2 } from './contract.js';
 import { consumeEffects, judge, linesOf, resumeAsk } from './flow.js';
-import { assertPlateProblem, groupsVars, plateCenter, plateSlots, plateView, plateZone } from './plateCore.js';
+import { assertPlateProblem, groupsVars, MAX_PLATES, plateCenter, PLATE_PITCH, plateSlots, plateView, plateZone, REF_CENTER } from './plateCore.js';
 
 const NAME = 'skip-count';
 const MAX_K = 10; // 뛰어 세기는 2·5·10씩(접시는 k칸이고, 10씩은 막대)
-const ROD_GAP = 1.5;
+const ROD_GAP = 1.5; // 1–3권 막대 자리(rodHome)와 같은 간격
 const ROD_Y = 0.5;
+/** 막대 묶음의 가로 가운데: 접시 뷰의 최대 배치(기준 접시 ~ 접시 5개, 원판 반지름은 양쪽이 같다)의 가운데라 화면 가운데에 온다. */
+const ROD_MID_X = (REF_CENTER.x + (MAX_PLATES - 1) * PLATE_PITCH) / 2;
 
 export interface SkipCountState extends BaseState<GroupsProblem> {
   pieces: PieceView[];
@@ -26,7 +28,7 @@ export function skipGroupOf(pieceId: string): number | null {
 }
 
 const usesRods = (p: GroupsProblem): boolean => p.k === MAX_K;
-const rodHomeOf = (g: number): Vec2 => ({ x: g * ROD_GAP, y: ROD_Y });
+const rodHomeOf = (g: number, m: number): Vec2 => ({ x: ROD_MID_X + (g - (m - 1) / 2) * ROD_GAP, y: ROD_Y });
 
 function slotsOf(s: SkipCountState): SlotView[] {
   const { k, m } = s.problem;
@@ -40,7 +42,7 @@ function platesOf(s: SkipCountState): PlateView[] {
 }
 
 function piecesOf(p: GroupsProblem): PieceView[] {
-  if (usesRods(p)) return Array.from({ length: p.m }, (_, g) => ({ id: `r${g}`, kind: 'rod' as const, slot: null, home: rodHomeOf(g), fixed: true }));
+  if (usesRods(p)) return Array.from({ length: p.m }, (_, g) => ({ id: `r${g}`, kind: 'rod' as const, slot: null, home: rodHomeOf(g, p.m), fixed: true }));
   return Array.from({ length: p.m }, (_, g) =>
     plateSlots(g, p.k).map((sl, j) => ({ id: `g${g}u${j}`, kind: 'unit' as const, slot: sl.id, home: { ...sl.center }, fixed: true })),
   ).flat();

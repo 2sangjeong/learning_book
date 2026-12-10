@@ -1,6 +1,6 @@
 // 블록 활동 공통 3D 뷰(L10). 상태(PieceView·SlotView)를 그리고, 효과(Effect)를 순서대로 재생하고, 포인터 입력을 Action으로 바꾼다.
 // 활동마다 다른 것(화면 범위, 조작 방식, 더미 누르기, 고정 조각 누르기)은 BlockViewConfig로 받는다.
-import type { Action, Effect, PieceView, SceneRect, SlotView, Vec2 } from '../../../logic/activities/contract.js';
+import type { Action, Effect, PieceView, PlateView, SceneRect, SlotView, Vec2 } from '../../../logic/activities/contract.js';
 import { RIVER_ZONE } from '../../../logic/activities/riverCore.js';
 import { type BlockItem, type Blocks, createBlocks, PITCH, ROD_LENGTH } from '../blocks.js';
 import { type ActivityView, type Bounds, FLASH_MS, HIGHLIGHT_MS, type Stage } from '../contract.js';
@@ -23,6 +23,7 @@ const PILE_MARGIN = 0.5;
 const UNIT_CAP = 40;
 const ROD_CAP = 4;
 const BAND_MARGIN = 0.6; // 강 판이 강 칸 바깥 사각형보다 넓은 여유(칸)
+const PLATE_PREFIX = 'plate:'; // 접시 단위 강조 id(`plate:{i}`, `plate:ref`): 그 접시(칸의 zone)에 든 블록 전부와 원판 테두리를 강조한다
 
 interface Disp {
   id: string;
@@ -34,6 +35,7 @@ interface Disp {
   fixed: boolean;
   tone: BlockItem['tone'];
   hidden: boolean;
+  slot: string | null; // 접시 단위 강조에서 이 조각이 든 접시(칸의 zone)를 찾는다
 }
 
 export const grabRadius = (cellPx: number): number => Math.max(GRAB_RADIUS_CELLS, cellPx > 0 ? GRAB_RADIUS_PX / cellPx : GRAB_RADIUS_CELLS);
@@ -104,6 +106,8 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
   const disp = new Map<string, Disp>();
   const ghosts = new Map<string, Disp>(); // 묶이면서 사라진 낱개: 묶기 효과가 끝날 때까지 남겨 둔다
   const slotCenters = new Map<string, Vec2>();
+  const slotZones = new Map<string, string>();
+  let plates: PlateView[] = []; // 마지막 render의 원판(강조가 바뀌면 테두리만 다시 그린다)
   let highlighted: ReadonlySet<string> | null = null;
   let touchCb: (() => void) | null = null;
   let needFresh = true; // reset이 불린 뒤 첫 render는 틀·카메라를 새로 맞춘다
@@ -150,6 +154,25 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
   }
 
   const wait = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  /** 강조 중인가: 조각 id 자체, 또는 조각이 든 접시의 강조 id(`plate:{i}`) */
+  const lit = (d: Disp): boolean => {
+    if (highlighted === null) return false;
+    if (highlighted.has(d.id)) return true;
+    const zone = d.slot === null ? undefined : slotZones.get(d.slot);
+    return zone !== undefined && zone.startsWith(PLATE_PREFIX) && highlighted.has(zone);
+  };
+
+  function drawPlates(): void {
+    blocks?.setPlates(plates.map((p) => ({ center: p.center, radius: p.radius, tone: p.tone, highlight: highlighted?.has(p.id) === true })));
+  }
+
+  /** 강조를 바꾼다. 원판이 있으면 테두리도 다시 그린다. */
+  function setHighlight(next: ReadonlySet<string> | null): void {
+    highlighted = next;
+    if (plates.length > 0) drawPlates();
+    stage?.invalidate();
+  }
+
   const idle = (id: string): boolean => {
     const d = disp.get(id) ?? ghosts.get(id);
     return d === undefined || d.anim === null;
@@ -174,8 +197,9 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       advance(d);
       if (d.anim !== null) moving = true;
       if (d.hidden) continue;
-      const lift = d.id === dragging ? DRAG_LIFT : highlighted?.has(d.id) === true ? HIGHLIGHT_LIFT : 0;
-      items.push({ kind: d.kind, x: d.pos.x, y: d.pos.y, lift, highlight: highlighted?.has(d.id) === true, ...(d.tone !== undefined ? { tone: d.tone } : {}) });
+      const on = lit(d);
+      const lift = d.id === dragging ? DRAG_LIFT : on ? HIGHLIGHT_LIFT : 0;
+      items.push({ kind: d.kind, x: d.pos.x, y: d.pos.y, lift, highlight: on, ...(d.tone !== undefined ? { tone: d.tone } : {}) });
     }
     blocks.setItems(items);
     settle();
@@ -328,7 +352,7 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
     waiters = [];
     disp.clear();
     ghosts.clear();
-    highlighted = null;
+    setHighlight(null);
     pending = null;
     tracker = createDragTracker(pick);
   }
@@ -342,20 +366,29 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       attach(s);
     },
 
-    render(pieces, slots): void {
+    render(pieces, slots, _scene, discs): void {
       if (stage === null || blocks === null) return;
       const centers = new Map(slots.map((sl) => [sl.id, sl.center]));
       slotCenters.clear();
       for (const [k, v] of centers) slotCenters.set(k, v);
+      slotZones.clear();
+      for (const sl of slots) slotZones.set(sl.id, sl.zone);
 
       const now = new Set(pieces.map((p) => p.id));
       const removed = [...disp.values()].filter((d) => !now.has(d.id)); // 묶여서 사라진 낱개, 공급대로 돌려보낸 조각
       const fresh = needFresh; // 새 문제인지는 추측하지 않고 reset 신호로만 안다
       needFresh = false;
+      // 접시 활동(discs가 있다)은 원판과 칸을 render마다 다시 그린다: 같은 문제 안에서 새 접시가 생기고 찬 접시의 색이 바뀐다.
+      // 1–3권(discs 없음)은 지금처럼 새 문제의 첫 render에만 칸을 그리고 원판을 지운다. 카메라는 어느 쪽이든 첫 render에만 맞춘다.
+      if (fresh || discs !== undefined) {
+        plates = discs ?? [];
+        const noSlots = new Set(plates.filter((p) => !p.showSlots).map((p) => p.id)); // 칸 표시를 그리지 않는 접시(몇씩 몇 묶음)
+        blocks.setSlots(slots.filter((sl) => !noSlots.has(sl.zone)).map((sl) => sl.center));
+        drawPlates();
+      }
       if (fresh) {
         const band = riverBand(slots);
         const bands = band === null ? [] : [band];
-        blocks.setSlots(slots.map((sl) => sl.center));
         blocks.setBands(bands);
         stage.fit(includeRects(config.bounds(pieces, slots), bands));
       } else {
@@ -375,12 +408,13 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
           const bundling = !fresh && p.kind === 'rod' && p.fixed; // 묶여서 생긴 막대는 묶기 효과가 끝나야 보인다
           // 풀려서 생긴 낱개는 from(막대 자리)에서 나타나 칸으로 움직인다(칸에서 한 번 번쩍이지 않게 처음 자리부터 from이다)
           const start = !fresh && p.from !== undefined ? p.from : to;
-          const nd: Disp = { id: p.id, kind: p.kind, pos: { ...start }, target: { ...start }, home: { ...p.home }, anim: null, fixed: p.fixed, tone: toneOf(p), hidden: bundling };
+          const nd: Disp = { id: p.id, kind: p.kind, pos: { ...start }, target: { ...start }, home: { ...p.home }, anim: null, fixed: p.fixed, tone: toneOf(p), hidden: bundling, slot: p.slot };
           disp.set(p.id, nd);
           if (start !== to) moveTo(nd, to, UNBUNDLE_MS);
         } else {
           d.fixed = p.fixed;
           d.tone = toneOf(p);
+          d.slot = p.slot;
           d.home = { ...p.home };
           if (tracker?.active() === p.id) d.target = to;
           else moveTo(d, to);
@@ -439,20 +473,17 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
         }
         case 'countTogether': {
           for (const [i, id] of e.highlight.entries()) {
-            highlighted = new Set([id]);
-            stage.invalidate();
+            setHighlight(new Set([id]));
             await (pace === undefined ? wait(HIGHLIGHT_MS) : pace(i));
           }
-          highlighted = null;
-          stage?.invalidate();
+          setHighlight(null);
           return;
         }
         case 'highlight': {
           const mine = new Set(e.ids);
-          highlighted = mine;
-          stage.invalidate();
+          setHighlight(mine);
           await wait(FLASH_MS);
-          if (highlighted === mine) highlighted = null; // 그 사이 다른 강조가 시작됐으면 건드리지 않는다
+          if (highlighted === mine) setHighlight(null); // 그 사이 다른 강조가 시작됐으면 건드리지 않는다
           stage?.invalidate();
           return;
         }
@@ -485,6 +516,7 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       waiters = [];
       disp.clear();
       ghosts.clear();
+      plates = [];
       stage = null;
       blocks = null;
       tracker = null;

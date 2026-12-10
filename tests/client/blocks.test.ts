@@ -123,6 +123,54 @@ test('createBlocks.setBands: 사각형마다 강 색 판 하나를 칸 판보다
   expect(scene.getObjectByName('bands')).toBeUndefined();
 });
 
+test('createBlocks.setPlates: 원판마다 tone 색·중심·반지름 배율, highlight면 테두리 하나, []이면 지운다', () => {
+  const scene = new THREE.Scene();
+  const blocks = createBlocks(scene, { unitCap: 1, rodCap: 1, shadows: false });
+  const plates = scene.getObjectByName('plates') as THREE.InstancedMesh;
+  const rims = scene.getObjectByName('plateRims') as THREE.InstancedMesh;
+  expect(plates.count).toBe(0);
+  blocks.setPlates([
+    { center: { x: -5, y: 0 }, radius: 2.2, tone: 'reference' },
+    { center: { x: 0, y: 0 }, radius: 1.7, tone: 'done', highlight: true },
+    { center: { x: 4.6, y: 0 }, radius: 1.7, tone: 'open' },
+  ]);
+  expect(plates.count).toBe(3);
+  const c = new THREE.Color();
+  expect([0, 1, 2].map((i) => (plates.getColorAt(i, c), hex(c)))).toEqual([COLORS.plateRef, COLORS.plateDone, COLORS.plate]);
+  const at = (m: THREE.InstancedMesh, i: number): THREE.Vector3 => {
+    m.updateMatrixWorld(true);
+    const local = new THREE.Matrix4();
+    m.getMatrixAt(i, local);
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    new THREE.Matrix4().multiplyMatrices(m.matrixWorld, local).decompose(p, new THREE.Quaternion(), s);
+    return new THREE.Vector3(p.x, p.z, s.x); // 로직 (x, y)와 배율
+  };
+  expect(at(plates, 0).toArray()).toEqual([expect.closeTo(-5, 5), expect.closeTo(0, 5), expect.closeTo(2.2, 5)]);
+  expect(rims.count).toBe(1);
+  expect(at(rims, 0).x).toBeCloseTo(0, 5);
+  expect(at(rims, 0).z).toBeGreaterThan(1.7); // 테두리는 원판보다 조금 크게 원판 밑에 깐다
+  expect(hex((rims.material as THREE.MeshStandardMaterial).color)).toBe(COLORS.highlight);
+  blocks.setPlates([]);
+  expect(plates.count).toBe(0);
+  expect(rims.count).toBe(0);
+  blocks.dispose();
+  expect(scene.getObjectByName('plates')).toBeUndefined();
+  expect(scene.getObjectByName('plateRims')).toBeUndefined();
+});
+
+// 값을 바꿔도 통과해야 한다: 원판 색이 배경과, 찬 접시·기준 접시가 빈 접시와 구별되는지만 본다(찬 접시는 색만 바뀐다).
+test('원판 색은 배경과, 찬 접시·기준 접시 색은 빈 접시 색과 눈에 띄게 다르고, 기준 접시는 파랗다', () => {
+  const dist = (a: number, b: number): number => {
+    const ch = (v: number, s: number): number => (v >> s) & 0xff;
+    return Math.hypot(ch(a, 16) - ch(b, 16), ch(a, 8) - ch(b, 8), ch(a, 0) - ch(b, 0));
+  };
+  expect(dist(COLORS.plate, COLORS.bg)).toBeGreaterThan(20);
+  expect(dist(COLORS.plateDone, COLORS.plate)).toBeGreaterThan(30);
+  expect(dist(COLORS.plateRef, COLORS.plate)).toBeGreaterThan(30);
+  expect(COLORS.plateRef & 0xff).toBeGreaterThan((COLORS.plateRef >> 16) & 0xff);
+});
+
 function stageWithFrame(): { stage: Stage; frame: () => void; scene: THREE.Scene } {
   const scene = new THREE.Scene();
   let cb: ((dt: number) => boolean | void) | null = null;
