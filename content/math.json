@@ -1,6 +1,6 @@
 {
   "subject": "math",
-  "version": "2026-12-02.1",
+  "version": "2026-12-10.1",
   "voiceIndex": {},
   "books": [
     {
@@ -318,7 +318,7 @@
       "id": "math.b3",
       "title": "3권 · 빼기 강",
       "icon": "➖",
-      "available": false,
+      "available": true,
       "steps": [
         {
           "id": "math.b3.s1",

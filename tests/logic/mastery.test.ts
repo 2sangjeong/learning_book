@@ -156,7 +156,9 @@ describe('computeUnlocks / nextStep / bookComplete', () => {
     expect(nextStep(full, b1Done, 'drag')).toBe('math.b2.s1');
     const all: ProgressMap = { ...b1Done };
     for (const s of ['s1', 's2', 's3', 's4']) all[`math.b2.${s}`] = done(`math.b2.${s}`);
-    expect(nextStep(full, all, 'drag')).toBeNull();
+    expect(nextStep(full, all, 'drag')).toBe('math.b3.s1'); // 3권은 열려 있어 2권을 마치면 3권 1단계가 다음이다
+    for (const s of ['s1', 's2', 's3', 's4']) all[`math.b3.${s}`] = done(`math.b3.${s}`);
+    expect(nextStep(full, all, 'drag')).toBeNull(); // 열린 권을 모두 마치면 다음은 없다(4권은 아직 닫혀 있다)
     expect(nextStep(full, { [plain.id]: done(plain.id) }, 'tap')).toBeNull();
   });
   test('bookComplete: 모든 단계 complete일 때만, 단계 없는 권은 아님', () => {

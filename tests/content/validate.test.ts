@@ -162,14 +162,14 @@ describe('파일 읽기', () => {
 });
 
 describe('content/math.json', () => {
-  test('통과, 4권·12단계(3권은 s1~s4, available:false), 4권은 available:false에 단계 0개', () => {
+  test('통과, 4권·12단계(1~3권 available:true에 단계 4개씩), 4권은 available:false에 단계 0개', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     expect(c.books).toHaveLength(4);
     expect(c.books.flatMap((b) => b.steps)).toHaveLength(12);
     expect(c.books.map((b) => [b.id, b.available, b.steps.length])).toEqual([
       ['math.b1', true, 4],
       ['math.b2', true, 4],
-      ['math.b3', false, 4],
+      ['math.b3', true, 4],
       ['math.b4', false, 0],
     ]);
   });
