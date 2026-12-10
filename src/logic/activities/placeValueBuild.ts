@@ -171,6 +171,7 @@ function lineVars(problem: Problem): LineVarsEntry[] {
 export const placeValueBuild: ActivityDef<PlaceValueState> = {
   type: 'place-value-build',
   supportsTap: false,
+  submits: true,
   init,
   reduce,
   lineVars,

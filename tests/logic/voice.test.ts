@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadContentFile } from '../../src/content/loader.js';
@@ -9,7 +9,8 @@ import { buildProblem, enumerateSpace } from '../../src/logic/generators/index.j
 import { renderLine } from '../../src/logic/lines.js';
 import { createRng } from '../../src/logic/rng.js';
 import type { Problem } from '../../src/logic/problem.js';
-import { buildManifest, COUNT_WORDS, MAX_COUNT, speechKey } from '../../src/logic/voice.js';
+import { buildManifest, COUNT_WORDS, GROUP_WORDS, MAX_COUNT, speechKey } from '../../src/logic/voice.js';
+import { b4Inline } from '../fixtures/steps.js';
 
 const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../content/math.json'));
 const steps = content.books.flatMap((b) => b.steps);
@@ -157,5 +158,68 @@ describe('1·2권 manifest 스냅숏(G8)', () => {
     const actual = manifest.entries.filter((e) => e.steps.some((s) => /^math\.b[12]\./.test(s))).map((e) => e.key);
     expect(new Set(actual).size).toBe(actual.length);
     expect([...actual].sort()).toEqual([...expected].sort());
+  });
+});
+
+describe('1–3권 manifest 스냅숏(G8, 4권 코드가 들어간 뒤에도 같다)', () => {
+  test('1–3권 단계의 manifest 키 집합이 tests/fixtures/manifest-b123.txt와 같다', () => {
+    const expected = readFileSync(resolve(import.meta.dirname, '../fixtures/manifest-b123.txt'), 'utf8').split('\n').filter((k) => k !== '');
+    const actual = manifest.entries.filter((e) => e.steps.some((s) => /^math\.b[123]\./.test(s))).map((e) => e.key);
+    expect(new Set(actual).size).toBe(actual.length);
+    expect(expected).toHaveLength(995); // 운영 중인 목소리 팩 v6의 클립 수
+    expect([...actual].sort()).toEqual([...expected].sort());
+  });
+});
+
+describe('GROUP_WORDS(묶음 낱말)', () => {
+  const registry = activities as Record<string, unknown>;
+  const saved = new Map<string, unknown>();
+  afterEach(() => {
+    for (const [k, def] of saved) {
+      if (def === undefined) delete registry[k];
+      else registry[k] = def;
+    }
+    saved.clear();
+  });
+  const stub = (type: string) => ({
+    type,
+    supportsTap: false,
+    init: () => { throw new Error('stub'); },
+    reduce: (s: unknown) => s,
+    pieces: () => [],
+    slots: () => [],
+    lineVars: () => [],
+  });
+  const withB4 = (steps: Array<(typeof b4Inline)[keyof typeof b4Inline]>): ContentDoc => ({
+    ...content,
+    books: [...content.books.filter((b) => b.id !== 'math.b4'), { id: 'math.b4', title: '곱하기 산', icon: 'x', available: false, steps }],
+  });
+
+  test('GROUP_WORDS는 다섯 개다', () => {
+    expect(GROUP_WORDS).toEqual(['한 묶음', '두 묶음', '세 묶음', '네 묶음', '다섯 묶음']);
+  });
+
+  test('GROUP_WORDS 5개가 make-groups·build-groups 단계에서만 manifest의 word로 들어가고, 1–3권 단계에는 붙지 않는다', () => {
+    for (const t of ['make-groups', 'skip-count', 'build-groups', 'times-of']) {
+      saved.set(t, registry[t]);
+      registry[t] = stub(t);
+    }
+    const m = buildManifest(withB4(Object.values(b4Inline)));
+    const byK = new Map(m.entries.map((e) => [e.key, e]));
+    for (const w of GROUP_WORDS) {
+      const e = byK.get(w);
+      expect(e?.kind).toBe('word');
+      expect(e?.steps).toEqual(['math.b4.s1', 'math.b4.s3']);
+    }
+    // 세는 말은 이전처럼 모든 단계에 있다(4권 포함)
+    expect(byK.get('하나')?.steps).toEqual(expect.arrayContaining(['math.b3.s1', 'math.b4.s1', 'math.b4.s2', 'math.b4.s4']));
+    // 1–3권 manifest 키는 4권을 넣어도 변하지 않는다
+    const b123 = m.entries.filter((e) => e.steps.some((s) => /^math\.b[123]\./.test(s))).map((e) => e.key);
+    expect(b123.some((k) => GROUP_WORDS.includes(k))).toBe(false);
+    expect(b123.sort()).toEqual(manifest.entries.filter((e) => e.steps.some((s) => /^math\.b[123]\./.test(s))).map((e) => e.key).sort());
+  });
+
+  test('현재 내용(4권 단계 없음)의 manifest에는 GROUP_WORDS가 없다', () => {
+    for (const w of GROUP_WORDS) expect(byKey.has(w)).toBe(false);
   });
 });

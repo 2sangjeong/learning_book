@@ -10,7 +10,11 @@ export type ActivityType =
   | 'to-equation'
   | 'take-away'
   | 'ten-frame-take'
-  | 'break-ten';
+  | 'break-ten'
+  | 'make-groups'
+  | 'skip-count'
+  | 'build-groups'
+  | 'times-of';
 
 export const TAP_SUPPORTED: ReadonlySet<ActivityType> = new Set<ActivityType>(['count-objects']);
 
@@ -31,6 +35,8 @@ export type Problem =
       onesChoices?: number[];
     }
   | { kind: 'sub'; a: number; b: number; diff: number; choices: number[]; tensChoices?: number[]; onesChoices?: number[] }
+  /** 4권(곱하기 산): k개씩 m묶음, n = k·m. answer는 활동이 묻는 값(m 또는 n). */
+  | { kind: 'groups'; k: number; m: number; n: number; answer: number; choices: number[] }
   | {
       kind: 'equation';
       /** 없으면 덧셈(1·2권). '-'면 a − b. */
@@ -49,14 +55,16 @@ export type Answer =
   | 'right'
   | { tens: number; ones: number }
   | { a: number; b: number; op?: '+' | '-' }
-  | { built: { rods: number; ones: number } };
+  | { built: { rods: number; ones: number } }
+  /** 몇씩 몇 묶음의 "다 했어요": 블록이 든 접시의 블록 수 목록 */
+  | { plates: number[] };
 
 /** 받아내림이 필요한가: 일의 자리가 모자란다(a % 10 < b). 10 − b도 참이다. */
 export const borrows = (a: number, b: number): boolean => a % 10 < b;
 
 export type SubProblem = Extract<Problem, { kind: 'sub' }>;
 
-/** "count:7" "compare:3,7" "fill:3" "bundle:23" "build:23" "picture:23" "add:8+5" "sub:23-5" "equation:17+8" "equation:23-5" */
+/** "count:7" "compare:3,7" "fill:3" "bundle:23" "build:23" "picture:23" "add:8+5" "sub:23-5" "equation:17+8" "equation:23-5" "groups:4x3" */
 export function problemKey(p: { kind: Problem['kind'] } & Record<string, unknown>): string {
   switch (p.kind) {
     case 'count':
@@ -72,6 +80,8 @@ export function problemKey(p: { kind: Problem['kind'] } & Record<string, unknown
       return `add:${String(p.a)}+${String(p.b)}`;
     case 'sub':
       return `sub:${String(p.a)}-${String(p.b)}`;
+    case 'groups':
+      return `groups:${String(p.k)}x${String(p.m)}`;
     case 'equation':
       return `equation:${String(p.a)}${p['op'] === '-' ? '-' : '+'}${String(p.b)}`;
   }
@@ -85,6 +95,10 @@ function isEquation(a: Answer): a is { a: number; b: number; op?: '+' | '-' } {
 }
 function isBuilt(a: Answer): a is { built: { rods: number; ones: number } } {
   return typeof a === 'object' && 'built' in a;
+}
+
+function isPlates(a: Answer): a is { plates: number[] } {
+  return typeof a === 'object' && 'plates' in a;
 }
 
 export function judgeAnswer(p: Problem, ans: Answer): boolean {
@@ -110,6 +124,9 @@ export function judgeAnswer(p: Problem, ans: Answer): boolean {
         return p.tensChoices !== undefined && ans.tens === Math.floor(p.diff / 10) && ans.ones === p.diff % 10;
       }
       return ans === p.diff;
+    case 'groups':
+      if (isPlates(ans)) return ans.plates.length === p.m && ans.plates.every((c) => c === p.k);
+      return ans === p.answer;
     case 'equation':
       if (isEquation(ans)) return ans.a === p.a && ans.b === p.b && (ans.op ?? '+') === (p.op === '-' ? '-' : '+');
       return ans === p.sum;

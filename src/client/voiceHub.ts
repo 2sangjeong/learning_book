@@ -1,6 +1,6 @@
 // 목소리 팩 목록·색인·클립 재생기를 앱 전체에서 하나씩 들고 있는 곳(T24).
 // 화면은 동기로 speakerFor를 부르므로, 팩 색인은 화면을 열기 전에 ensure로 받아 둔다. 못 받으면 기기 음성으로 간다.
-import { COUNT_WORDS } from '../logic/voice.js';
+import { COUNT_WORDS, GROUP_WORDS } from '../logic/voice.js';
 import type { Api, VoicePackInfo } from './api.js';
 import { createClipPlayer, createSharedAudio, type AudioContextLike, type ClipPlayer } from './clipPlayer.js';
 
@@ -67,7 +67,7 @@ export function createVoiceHub(deps: { api: Pick<Api, 'voices' | 'voiceIndex'>; 
         .then((r) => {
           const player = createClipPlayer({ packId: voice, index: r.clips, audio, ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }) });
           players.set(voice, player);
-          player.prefetch([...COUNT_WORDS]);
+          player.prefetch([...COUNT_WORDS, ...GROUP_WORDS]);
         })
         .catch(() => undefined)
         .finally(() => loading.delete(voice));

@@ -10,6 +10,7 @@ import type {
   EquationGen,
   FillGen,
   GeneratorConfig,
+  GroupsGen,
   PlaceValueGen,
   SubGen,
 } from '../../src/logic/generators/types.js';
@@ -76,4 +77,24 @@ export const b3Inline = {
     eqChoices: { count: 3 },
     choices: near,
   } satisfies EquationGen),
+};
+
+/**
+ * 4권(곱하기 산) 단계의 생성기 값(M8 계획 §1.1)을 내용 JSON 없이 담은 인라인 단계. 내용 JSON에 같은 id가 들어오면 그쪽을 쓴다.
+ * 5단계(그림을 식으로, op 'x')는 T48이 더한다.
+ */
+export const b4Inline = {
+  s1: inline('math.b4.s1', 'make-groups', { k: [2, 5], m: [2, 5], n: [4, 20], answer: 'm', noRepeatLast: 5, choices: nearTight } satisfies GroupsGen),
+  s2: inline('math.b4.s2', 'skip-count', {
+    k: [2, 10],
+    kIn: [2, 5, 10],
+    m: [2, 5],
+    n: [4, 30],
+    answer: 'n',
+    choicesUnit: 'k',
+    noRepeatLast: 3,
+    choices: nearTight,
+  } satisfies GroupsGen),
+  s3: inline('math.b4.s3', 'build-groups', { k: [2, 5], m: [2, 5], n: [4, 25], answer: 'n', noRepeatLast: 5, choices: near } satisfies GroupsGen),
+  s4: inline('math.b4.s4', 'times-of', { k: [2, 5], m: [2, 5], n: [4, 20], answer: 'm', noRepeatLast: 5, choices: nearTight } satisfies GroupsGen),
 };

@@ -14,6 +14,10 @@ export const ACTIVITY_VARS: Record<ActivityType, readonly string[]> = {
   'take-away': ['a', 'b', 'diff', 'k'],
   'ten-frame-take': ['a', 'b', 'diff', 'k'],
   'break-ten': ['a', 'b', 'diff', 'tens', 'ones', 'k'],
+  'make-groups': ['k', 'm', 'n'],
+  'skip-count': ['k', 'm', 'n', 'count'],
+  'build-groups': ['k', 'm', 'n', 'r3', 'r4', 'r5'],
+  'times-of': ['k', 'm', 'n'],
 };
 
 /** activity별 필수 lines 키. 모든 단계에 help가 더해진다. */
@@ -29,6 +33,10 @@ export const REQUIRED_LINES: Record<ActivityType, readonly string[]> = {
   'take-away': ['intro', 'countTick', 'ask', 'equation', 'help'],
   'ten-frame-take': ['intro', 'countTick', 'ask', 'equation', 'help'],
   'break-ten': ['intro', 'countTick', 'needUnbundle', 'askParts', 'explain', 'equation', 'help'],
+  'make-groups': ['intro', 'ask', 'equation', 'help'],
+  'skip-count': ['intro', 'countTick', 'ask', 'equation', 'help'],
+  'build-groups': ['intro', 'explain', 'ask', 'equation', 'help'],
+  'times-of': ['intro', 'fillPlates', 'ask', 'equation', 'help'],
 };
 
 export const ACTIVITIES = Object.keys(ACTIVITY_VARS) as ActivityType[];
@@ -147,6 +155,22 @@ const generators = {
   },
 };
 
+const groupsGenerator = {
+  type: 'object',
+  required: ['k', 'm', 'n', 'answer', 'noRepeatLast', 'choices'],
+  additionalProperties: false,
+  properties: {
+    k: range,
+    kIn: { type: 'array', minItems: 1, items: { type: 'integer', minimum: 1, maximum: 30 } },
+    m: range,
+    n: range,
+    answer: { enum: ['m', 'n'] },
+    choicesUnit: { const: 'k' },
+    noRepeatLast,
+    choices: choiceSpec,
+  },
+};
+
 const fragment = {
   type: 'object',
   required: ['text', 'voice'],
@@ -170,6 +194,7 @@ const generatorFor: Array<[ActivityType[], object, string[]]> = [
   [['take-away', 'ten-frame-take'], generators.sub, []],
   [['break-ten'], generators.sub, ['placeChoices']],
   [['to-equation'], generators.equation, []],
+  [['make-groups', 'skip-count', 'build-groups', 'times-of'], groupsGenerator, []],
 ];
 
 /** activity별 if/then: generator 모양과 필수 lines 키를 고른다. */

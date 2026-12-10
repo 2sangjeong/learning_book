@@ -32,6 +32,8 @@ function describe(p: Problem): string {
       return p.tensChoices
         ? `${problemKey(p)} choices=${list(p.choices)} tens=${list(p.tensChoices)} ones=${list(p.onesChoices)}`
         : `${problemKey(p)} choices=${list(p.choices)}`;
+    case 'groups':
+      return `${problemKey(p)} n=${p.n} answer=${p.answer} choices=${list(p.choices)}`;
     case 'equation':
       return `${problemKey(p)} eq=[${p.eqChoices.map((e) => `${e.a}${e.op ?? '+'}${e.b}`).join(',')}] choices=${list(p.choices)}`;
     default:
@@ -73,6 +75,8 @@ function answerOf(p: Problem, wrong: boolean): Answer | null {
     case 'count':
     case 'picture':
       return wrong ? (p.choices.find((c) => c !== p.n) ?? p.n + 1) : p.n;
+    case 'groups':
+      return wrong ? (p.choices.find((c) => c !== p.answer) ?? p.answer + 1) : p.answer;
     case 'compare': {
       const right = p.left > p.right ? 'left' : 'right';
       return wrong ? (right === 'left' ? 'right' : 'left') : right;

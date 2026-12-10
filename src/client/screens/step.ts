@@ -9,7 +9,7 @@ import { clearPeek, hasPeek } from '../peekGrant.js';
 import { formatRoute, type StepMode } from '../router.js';
 import { button, clear, h } from '../dom.js';
 import type { ChoiceSpec } from '../choiceSpec.js';
-import { createStepController } from '../stepController.js';
+import { createStepController, submitVisible } from '../stepController.js';
 import type { Stage } from '../view3d/contract.js';
 import { mountStage } from '../view3d/mountStage.js';
 import { createStage } from '../view3d/stage.js';
@@ -124,7 +124,7 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
   const stageEl = h('div', { class: 'stage' });
   const cards = h('div', { class: 'cards', attrs: { 'data-testid': 'cards' } });
   const bottom = h('div', { class: 'bottom-bar' });
-  // 만들기(build)는 숫자 카드로 묻지 않고 "다 했어요"로 판정한다. 조작 중일 때만 보인다.
+  // activity.submits인 활동(만들기·몇씩 몇 묶음)은 숫자 카드로 묻지 않고 "다 했어요"로 판정한다. 조작 중일 때만 보인다.
   const submitButton = button('다 했어요', () => ctl.intent({ t: 'submit' }), 'big-button', { 'data-testid': 'submit' });
   submitButton.style.display = 'none';
   bottom.append(submitButton);
@@ -168,7 +168,7 @@ function buildStep(ctx: Ctx, profileId: string, stepId: string, explain: boolean
       },
       setChoices: (spec) => renderChoices(cards, spec, (v) => ctl.answer(v)),
       onState: (s) => {
-        submitButton.style.display = s.problem.kind === 'build' && s.phase === 'manipulate' ? '' : 'none';
+        submitButton.style.display = submitVisible(activity, s) ? '' : 'none';
       },
       requestExplain: () => ctx.go({ name: 'step', profileId, stepId, explain: true, mode: 'normal' }),
       onStepDone: toMap,

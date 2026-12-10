@@ -8,6 +8,7 @@ import type {
   CountGen,
   EquationGen,
   FillGen,
+  GroupsGen,
   PlaceValueGen,
   SubGen,
 } from '../../src/logic/generators/types.js';
@@ -15,13 +16,14 @@ import { createGenerator } from '../../src/logic/generators/index.js';
 import { judgeAnswer, problemKey, type Answer, type Problem } from '../../src/logic/problem.js';
 import { createRng } from '../../src/logic/rng.js';
 import { loadContentFile } from '../../src/content/loader.js';
-import { ALL_STEPS as REAL_STEPS, b3Inline } from '../fixtures/steps.js';
+import { ALL_STEPS as REAL_STEPS, b3Inline, b4Inline } from '../fixtures/steps.js';
 
 // npm run content:check는 검사할 내용 파일을 K5_CONTENT_FILE로 넘긴다. 없으면 content/math.json.
 const K5_FILE = process.env['K5_CONTENT_FILE'];
 const CONTENT_STEPS: StepDef[] = K5_FILE === undefined ? REAL_STEPS : loadContentFile(K5_FILE).books.flatMap((b) => b.steps);
 // 3권 단계가 내용 파일에 들어오기 전에도 새 문제 종류를 검사하도록, 아직 내용에 없는 3권 값은 인라인 단계로 채운다.
-const ALL_STEPS: StepDef[] = [...CONTENT_STEPS, ...Object.values(b3Inline).filter((s) => !CONTENT_STEPS.some((c) => c.id === s.id))];
+// 4권도 같다(내용에 단계가 들어오면 그쪽을 검사한다).
+const ALL_STEPS: StepDef[] = [...CONTENT_STEPS, ...[...Object.values(b3Inline), ...Object.values(b4Inline)].filter((s) => !CONTENT_STEPS.some((c) => c.id === s.id))];
 
 const N = 10_000;
 const failures: string[] = [];
@@ -135,6 +137,27 @@ function checkProblem(step: StepDef, p: Problem): void {
         expect(p.tensChoices).toBeUndefined();
         expect(p.onesChoices).toBeUndefined();
       }
+      return;
+    }
+    case 'make-groups':
+    case 'skip-count':
+    case 'build-groups':
+    case 'times-of': {
+      const cfg = g as GroupsGen;
+      if (p.kind !== 'groups') throw new Error('kind');
+      ok(inR(p.k, cfg.k), 'inR(p.k, cfg.k)');
+      ok(inR(p.m, cfg.m), 'inR(p.m, cfg.m)');
+      ok(inR(p.n, cfg.n), 'inR(p.n, cfg.n)');
+      same(p.k * p.m, p.n, 'p.k * p.m');
+      ok(p.n <= 30 && p.k >= 2 && p.m >= 2, '곱 30 이하, 0과 1을 곱하지 않는다');
+      if (cfg.kIn !== undefined) ok(cfg.kIn.includes(p.k), 'kIn');
+      if (step.activity === 'skip-count' && p.k === 10) ok(p.m <= 3, '10씩은 m ≤ 3');
+      same(p.answer, cfg.answer === 'm' ? p.m : p.n, 'answer');
+      checkChoices(p, p.choices, p.answer, cfg.answer === 'm' ? [1, 9] : full, cfg.choices.count, (x) => x);
+      // 접시 답: m개 접시가 모두 k개일 때만 맞다
+      same(judgeAnswer(p, { plates: Array.from({ length: p.m }, () => p.k) }), true, 'plates ok');
+      same(judgeAnswer(p, { plates: Array.from({ length: p.k }, () => p.m) }), p.k === p.m, 'k·m을 바꾼 접시');
+      same(judgeAnswer(p, { plates: Array.from({ length: p.m + 1 }, () => p.k) }), false, '접시 하나 더');
       return;
     }
     case 'to-equation': {

@@ -74,6 +74,11 @@ function builtOf(pieces: PieceView[]): { rods: number; ones: number } {
   return { rods, ones: onSlot.length - rods };
 }
 
+/** "다 했어요" 버튼이 보이는 때: 활동이 submit으로 판정하고(activity.submits) 조작 중일 때. */
+export function submitVisible(activity: ActivityDef, s: BaseState): boolean {
+  return activity.submits === true && s.phase === 'manipulate';
+}
+
 export function createStepController(deps: StepControllerDeps): StepController {
   const { step, activity, generator, view, speaker, outbox, api, profileId, device, now } = deps;
   const interaction = deps.interaction ?? 'drag';
@@ -322,8 +327,8 @@ export function createStepController(deps: StepControllerDeps): StepController {
     } else if (a.t === 'answer') {
       emitAnswer(a.value, before, next);
     } else if (a.t === 'submit' && before.result === null && (next.result !== null || next.phase === 'helping')) {
-      // 만들기의 "다 했어요": 매트에 놓은 막대·낱개 수가 답이다. 합만 맞아 낱개를 묶어 준 submit은 판정이 아니므로 남기지 않는다.
-      emitAnswer({ built: builtOf(activity.pieces(next)) }, before, next);
+      // "다 했어요": 활동이 답을 정하고(몇씩 몇 묶음), 없으면 매트에 놓은 막대·낱개 수가 답이다(만들기). 합만 맞아 낱개를 묶어 준 submit은 판정이 아니므로 남기지 않는다.
+      emitAnswer(activity.submittedAnswer?.(next) ?? { built: builtOf(activity.pieces(next)) }, before, next);
     }
     state = next;
     if (idleOn) {

@@ -1,5 +1,5 @@
 import { borrows, type ActivityType, type Problem } from '../problem.js';
-import type { AddGen, BundleGen, CountGen, EquationGen, FillGen, GeneratorConfig, PlaceValueGen, Range, SubGen } from './types.js';
+import type { AddGen, BundleGen, CountGen, EquationGen, FillGen, GeneratorConfig, GroupsGen, PlaceValueGen, Range, SubGen } from './types.js';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type ProblemSeed = DistributiveOmit<Problem, 'choices' | 'tensChoices' | 'onesChoices' | 'eqChoices'>;
@@ -65,6 +65,19 @@ export function enumerateSpace(activity: ActivityType, cfg: GeneratorConfig): Pr
           if (c.mustBorrow === true && !borrows(a, b)) continue;
           if (c.noBorrow === true && borrows(a, b)) continue;
           out.push({ kind: 'sub', a, b, diff });
+        }
+      break;
+    }
+    case 'make-groups':
+    case 'skip-count':
+    case 'build-groups':
+    case 'times-of': {
+      const c = cfg as GroupsGen;
+      for (const k of ints(c.k))
+        for (const m of ints(c.m)) {
+          const n = k * m;
+          if (c.kIn !== undefined && !c.kIn.includes(k)) continue;
+          if (within(n, c.n)) out.push({ kind: 'groups', k, m, n, answer: c.answer === 'm' ? m : n });
         }
       break;
     }

@@ -12,11 +12,12 @@ import type { Answer, Problem } from '../../src/logic/problem.js';
 import { TAP_SUPPORTED } from '../../src/logic/problem.js';
 import { createRng, type Rng } from '../../src/logic/rng.js';
 import { MAT_CAPACITY } from '../../src/logic/activities/placeValueBuild.js';
-import { buildManifest, COUNT_WORDS, MAX_COUNT, speechKey } from '../../src/logic/voice.js';
+import { buildManifest, COUNT_WORDS, GROUP_WORDS, MAX_COUNT, speechKey } from '../../src/logic/voice.js';
 
 const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../content/math.json'));
 const manifestKeys = new Set(buildManifest(content).entries.map((e) => e.key));
-const countWords = new Set(COUNT_WORDS);
+// 같이 세기 낱말 허용 집합: 세는 말(하나…마흔아홉) ∪ 묶음 낱말(한 묶음…다섯 묶음)
+const countWords = new Set([...COUNT_WORDS, ...GROUP_WORDS]);
 
 const RIVER_ACTIVITIES = new Set(['take-away', 'ten-frame-take', 'break-ten']);
 const SESSIONS = 200;

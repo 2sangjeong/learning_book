@@ -15,6 +15,12 @@ describe('choiceSpecFor(equation)', () => {
   });
 });
 
+describe('choiceSpecFor(groups)', () => {
+  test('groups는 숫자 카드', () => {
+    expect(choiceSpecFor({ kind: 'groups', k: 4, m: 3, n: 12, answer: 3, choices: [2, 3, 4] })).toEqual({ kind: 'number', choices: [2, 3, 4] });
+  });
+});
+
 describe('choiceSpecFor(sub)', () => {
   const sub: Problem = { kind: 'sub', a: 23, b: 5, diff: 18, choices: [17, 18, 19], tensChoices: [0, 1, 2], onesChoices: [7, 8, 9] };
   test('자리 choices가 있으면 places, 없으면 number', () => {

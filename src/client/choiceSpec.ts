@@ -12,6 +12,7 @@ export function choiceSpecFor(p: Problem, askStage?: 'equation' | 'sum'): Choice
     case 'count':
     case 'fill':
     case 'picture':
+    case 'groups':
       return { kind: 'number', choices: p.choices };
     case 'bundle':
       return { kind: 'places', tens: p.tensChoices, ones: p.onesChoices };

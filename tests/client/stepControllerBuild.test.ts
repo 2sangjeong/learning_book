@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { createStepController } from '../../src/client/stepController.js';
+import { createStepController, submitVisible } from '../../src/client/stepController.js';
 import type { ActivityView } from '../../src/client/view3d/contract.js';
 import { activities } from '../../src/logic/activities/index.js';
 import type { Action, ActivityDef } from '../../src/logic/activities/contract.js';
@@ -9,7 +9,7 @@ import { steps } from '../fixtures/steps.js';
 
 const activity = activities['place-value-build'] as ActivityDef;
 
-function setup(problem: Problem) {
+function setup(problem: Problem, def: ActivityDef = activity) {
   const sent: Event[] = [];
   let intent: ((a: Action) => void) | null = null;
   const view: ActivityView = {
@@ -22,7 +22,7 @@ function setup(problem: Problem) {
   };
   const ctl = createStepController({
     step: steps.b1s4,
-    activity,
+    activity: def,
     generator: { next: () => problem },
     view,
     speaker: { available: true, say: () => Promise.resolve(), count: () => async () => {}, prefetch: () => {}, cancel: () => {}, unlock: () => {}, lastLatencyMs: () => null, lastCacheStatus: () => null, setGaps: () => undefined, hasClips: () => false },
@@ -83,4 +83,29 @@ test('이미 판정된(helping) 뒤의 submit이나 무시된 submit은 답으�
   h.ctl.intent({ t: 'submit' });
   expect(h.answers()).toHaveLength(1);
   h.ctl.dispose();
+});
+
+test('submit 기록: activity.submittedAnswer가 있으면 그 값을, 없으면 {built}를 남긴다', () => {
+  const custom: ActivityDef = { ...activity, submittedAnswer: () => ({ plates: [4, 4, 4] }) };
+  const h = setup({ kind: 'build', n: 23 }, custom);
+  h.fill(2, 3);
+  h.ctl.intent({ t: 'submit' });
+  expect(h.answers()).toHaveLength(1);
+  expect(h.answers()[0]).toMatchObject({ value: { plates: [4, 4, 4] }, correct: true, problemKey: 'build:23' });
+  h.ctl.dispose();
+  const plain = setup({ kind: 'build', n: 23 });
+  plain.fill(2, 3);
+  plain.ctl.intent({ t: 'submit' });
+  expect(plain.answers()[0]).toMatchObject({ value: { built: { rods: 2, ones: 3 } } });
+  plain.ctl.dispose();
+});
+
+test('"다 했어요" 버튼은 activity.submits이고 조작 중일 때만 보인다(만들기는 그대로, 다른 활동은 숨김)', () => {
+  const build = activity.init({ kind: 'build', n: 23 }, { interaction: 'drag' });
+  expect(activity.submits).toBe(true);
+  expect(submitVisible(activity, { ...build, phase: 'manipulate' })).toBe(true);
+  expect(submitVisible(activity, { ...build, phase: 'helping' })).toBe(false);
+  const other = activities['take-away'] as ActivityDef;
+  expect(other.submits).not.toBe(true);
+  expect(submitVisible(other, { ...build, phase: 'manipulate' })).toBe(false);
 });

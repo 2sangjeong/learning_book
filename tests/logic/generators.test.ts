@@ -3,7 +3,7 @@ import { ContentError } from '../../src/content/errors.js';
 import { createGenerator, enumerateSpace, subEqChoices } from '../../src/logic/generators/index.js';
 import { borrows, judgeAnswer, problemKey, TAP_SUPPORTED, type Problem } from '../../src/logic/problem.js';
 import { createRng } from '../../src/logic/rng.js';
-import { b3Inline, steps } from '../fixtures/steps.js';
+import { b3Inline, b4Inline, steps } from '../fixtures/steps.js';
 
 describe('3권 sub 생성기(인라인 단계)', () => {
   test('enumerateSpace(take-away, b3.s1 값)은 120개이고 모두 a%10 ≥ b, diff ≥ 1', () => {
@@ -282,5 +282,60 @@ describe('problemKey / judgeAnswer', () => {
 
   test('TAP_SUPPORTED는 count-objects만', () => {
     expect([...TAP_SUPPORTED]).toEqual(['count-objects']);
+  });
+});
+
+describe('4권 groups 생성기(인라인 단계)', () => {
+  const space = (s: (typeof b4Inline)[keyof typeof b4Inline]) => enumerateSpace(s.activity, s.generator);
+  test('enumerateSpace 개수: make-groups 15, skip-count 10(k ∈ {2,5,10}), build-groups 16, times-of 15', () => {
+    expect(space(b4Inline.s1)).toHaveLength(15);
+    expect(space(b4Inline.s2)).toHaveLength(10);
+    expect(space(b4Inline.s3)).toHaveLength(16);
+    expect(space(b4Inline.s4)).toHaveLength(15);
+    for (const s of Object.values(b4Inline)) {
+      for (const p of space(s)) {
+        if (p.kind !== 'groups') throw new Error('kind');
+        expect(p.n).toBe(p.k * p.m);
+      }
+    }
+  });
+  test('skip-count는 k가 2·5·10뿐이고 10씩은 m ≤ 3', () => {
+    const ps = space(b4Inline.s2).flatMap((p) => (p.kind === 'groups' ? [p] : []));
+    expect(new Set(ps.map((p) => p.k))).toEqual(new Set([2, 5, 10]));
+    expect(ps.filter((p) => p.k === 10).map((p) => p.m).sort()).toEqual([2, 3]);
+    expect(ps.every((p) => p.n <= 30)).toBe(true);
+  });
+  test('answer "m" 카드는 1..9, "n" 카드는 0..30, 정답 1장', () => {
+    for (const s of [b4Inline.s1, b4Inline.s4, b4Inline.s2, b4Inline.s3]) {
+      const gen = createGenerator(s, createRng(5));
+      for (let i = 0; i < 300; i++) {
+        const p = gen.next();
+        if (p.kind !== 'groups') throw new Error('kind');
+        const want = (s.generator as { answer: 'm' | 'n' }).answer === 'm' ? p.m : p.n;
+        expect(p.answer).toBe(want);
+        const [lo, hi] = (s.generator as { answer: 'm' | 'n' }).answer === 'm' ? [1, 9] : [0, 30];
+        expect(p.choices.every((c) => c >= lo && c <= hi)).toBe(true);
+        expect(p.choices.filter((c) => c === p.answer)).toHaveLength(1);
+        expect(new Set(p.choices).size).toBe(p.choices.length);
+      }
+    }
+  });
+  test('choicesUnit k: skip-count 5씩 4묶음(20) 오답은 15·25·30 중에서', () => {
+    const one = { ...b4Inline.s2, generator: { ...b4Inline.s2.generator, k: [5, 5], m: [4, 4], noRepeatLast: 0 } as never };
+    const gen = createGenerator(one, createRng(2));
+    const wrongs = new Set<number>();
+    for (let i = 0; i < 100; i++) {
+      const p = gen.next();
+      if (p.kind !== 'groups') throw new Error('kind');
+      expect(p.answer).toBe(20);
+      for (const c of p.choices) if (c !== 20) wrongs.add(c);
+    }
+    expect([...wrongs].sort((a, b) => a - b)).toEqual([15, 25, 30]);
+  });
+  test('choicesUnit가 없으면 오답은 정답 ±1, 2 곁이다(2씩 3묶음, answer n)', () => {
+    const one = { ...b4Inline.s3, generator: { ...b4Inline.s3.generator, k: [2, 2], m: [3, 3], noRepeatLast: 0 } as never };
+    const p = createGenerator(one, createRng(2)).next();
+    if (p.kind !== 'groups') throw new Error('kind');
+    for (const c of p.choices) expect([4, 5, 6, 7, 8]).toContain(c);
   });
 });

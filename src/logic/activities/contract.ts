@@ -38,6 +38,17 @@ export interface PictureScene {
   extent: SceneRect;
 }
 
+/** 접시(원판) 하나(4권): 칸 판 아래에 깔리는 원판. 강조 id 규약은 `plate:{i}`. */
+export interface PlateView {
+  id: string;
+  center: Vec2;
+  radius: number;
+  /** open: 빈 접시·덜 찬 접시, done: 찬 접시(색만 바뀐다), reference: 몇의 몇 배의 기준 접시 */
+  tone: 'open' | 'done' | 'reference';
+  /** 칸 표시를 그리는가(몇씩 몇 묶음은 칸을 그리지 않는다) */
+  showSlots: boolean;
+}
+
 export interface BaseState<P extends Problem = Problem> {
   problem: P;
   phase: Phase;
@@ -86,6 +97,12 @@ export interface ActivityDef<S extends BaseState = BaseState> {
   reduce(state: S, action: Action): S;
   pieces(state: S): PieceView[];
   slots(state: S): SlotView[];
+  /** 접시를 쓰는 활동(4권)이 원판을 그릴 때 쓴다(없으면 원판 없음). */
+  plates?(state: S): PlateView[];
+  /** "다 했어요" 버튼(submit)으로 판정하는 활동이면 true. 문제 종류가 아니라 활동이 정한다. */
+  submits?: boolean;
+  /** submit이 기록할 답. 없으면 매트에 놓은 막대·낱개 수({built}). */
+  submittedAnswer?(state: S): Answer;
   /** 평평한 그림 뷰가 칸·기호·숫자를 그릴 때 쓴다(없으면 조각만 그린다). */
   scene?(state: S): PictureScene | null;
   /**

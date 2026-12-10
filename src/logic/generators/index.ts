@@ -10,6 +10,7 @@ import type {
   CountGen,
   EquationGen,
   FillGen,
+  GroupsGen,
   PlaceValueGen,
   SubGen,
 } from './types.js';
@@ -25,6 +26,8 @@ export interface Generator {
 const FULL: [number, number] = [0, 30];
 const TENS: [number, number] = [0, 3];
 const ONES: [number, number] = [0, 9];
+/** 몇 묶음(m)을 묻는 카드의 범위: 묶음 수 2–5, 오답은 1–9까지 */
+const MULTIPLES: [number, number] = [1, 9];
 
 function eqChoices(a: number, b: number, count: number, rng: Rng): Array<{ a: number; b: number }> {
   const wrong = [
@@ -94,6 +97,13 @@ export function buildProblem(step: StepDef, seed: ProblemSeed, rng: Rng): Proble
         p.onesChoices = makeChoices(seed.diff % 10, c.placeChoices.ones, ONES, rng);
       }
       return p;
+    }
+    case 'groups': {
+      const c = g as GroupsGen;
+      // choicesUnit 'k': 오답을 한 묶음(k)씩 떨어진 뛰어 세기 수로 만든다(5씩 4묶음의 20 → 15·25·30)
+      const unit = c.choicesUnit === 'k' ? seed.k : 1;
+      const spec = { count: c.choices.count, distractors: c.choices.distractors.map((d) => d * unit) };
+      return { ...seed, choices: makeChoices(seed.answer, spec, c.answer === 'm' ? MULTIPLES : FULL, rng) };
     }
     case 'equation': {
       const c = g as EquationGen;

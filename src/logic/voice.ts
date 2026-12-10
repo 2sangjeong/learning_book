@@ -25,6 +25,12 @@ export const MAX_COUNT = MAT_CAPACITY;
 export const COUNT_WORDS: readonly string[] = Array.from({ length: MAX_COUNT }, (_, i) => readNumber(i + 1, 'native'));
 const COUNT_WORD_SET: ReadonlySet<string> = new Set(COUNT_WORDS);
 
+/** 묶음 세기 낱말(4권): 접시를 하나씩 강조하며 "한 묶음, 두 묶음…" 센다. 최대 접시 5개. */
+export const GROUP_WORDS: readonly string[] = ['한 묶음', '두 묶음', '세 묶음', '네 묶음', '다섯 묶음'];
+const GROUP_WORD_SET: ReadonlySet<string> = new Set(GROUP_WORDS);
+/** 접시를 세는 도움이 있는 활동(같은 수씩 묶기·몇씩 몇 묶음)만 GROUP_WORDS를 쓴다. */
+const GROUP_COUNT_ACTIVITIES: ReadonlySet<string> = new Set(['make-groups', 'build-groups']);
+
 export interface ManifestEntry {
   key: string;
   kind: 'sentence' | 'word';
@@ -69,9 +75,10 @@ export function buildManifest(content: ContentDoc): VoiceManifest {
     for (const key of stepKeys(step, content.voiceIndex)) add(key, step.id);
     // 같이 세기(countTogether)는 모든 활동의 도움 흐름에 있다.
     for (const word of COUNT_WORDS) add(word, step.id);
+    if (GROUP_COUNT_ACTIVITIES.has(step.activity)) for (const word of GROUP_WORDS) add(word, step.id);
   }
   const entries = [...stepsByKey.entries()]
     .sort(([a], [b]) => byCodeUnit(a, b))
-    .map(([key, ids]): ManifestEntry => ({ key, kind: COUNT_WORD_SET.has(key) ? 'word' : 'sentence', steps: [...ids].sort(byCodeUnit) }));
+    .map(([key, ids]): ManifestEntry => ({ key, kind: COUNT_WORD_SET.has(key) || GROUP_WORD_SET.has(key) ? 'word' : 'sentence', steps: [...ids].sort(byCodeUnit) }));
   return { contentVersion: content.version, entries };
 }
