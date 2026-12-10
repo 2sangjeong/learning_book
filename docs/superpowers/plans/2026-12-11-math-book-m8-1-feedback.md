@@ -21,6 +21,9 @@
 - **발열 제한 [결정 2026-12-10]:** 177에서 긴 작업은 한 번에 하나. 태스크마다 전체 Playwright는 돌리지 않고 **바뀐 spec만**(`tests/e2e/groups.spec.ts`, 필요하면 `steps.spec.ts -g "4권"`) 돌린다. 전체 Playwright는 T54에서 한 번. 시작 전·도중 `sensors`·`nvidia-smi` 온도(CPU 92°C 넘으면 멈춘다).
 - 브랜치 `feat/m8-1`(main에서). T54 전에는 main에 병합하지 않는다. 병합·push·운영 반영은 독립 검증 뒤 아빠 상시 승인으로.
 - 커밋 trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- **내용 버전:** 내용 JSON을 바꾸는 T53이 `version`을 `2026-12-10.2` → **`2026-12-11.1`** 로 올린다(`content/math.json`·`content/math.quick.json` 둘 다).
+- **문제 객체는 저장·재개하지 않는다 [확인 2026-12-11: 클라이언트 저장소는 outbox(기록)뿐]**: 그래서 운영에서 이미 나간 op 'x' 문제에 새 필드가 없어도 되살아날 일이 없다. T53 구현자는 outbox 기록에 Problem 객체 전체가 들어가지 않는지 다시 확인하고, 들어가면 보고한다.
+- **화면 증거:** 요청 ①②는 눈으로 보는 불만이라 단위 시험만으로 검증 완료라 하지 않는다. 검토자(또는 컨트롤러)가 진입점에서 스크린숏을 찍어 본다: ① 몇의 몇 배 k = 5 가로·세로(파란 접시가 말풍선·윗막대에 가리지 않는가, 가로 화면 블록이 눈에 띄게 작아지지 않았는가), ② 뛰어 세기 k = 5·10에서 누른 뒤(센 접시·막대가 한눈에 구분되는가. 원판만으로 안 보이면 그 접시 블록에도 `counted` 색을 입힌다).
 
 ## Review Focus
 
@@ -95,9 +98,9 @@
 
 ### Task 53: 그림을 식으로 × — "□개씩 □묶음" 고르고 곱 묻기
 
-**Files:** `src/logic/problem.ts`(eachChoices·groupChoices), `src/logic/generators/{index,types,space}.ts`(op 'x' 생성, timesEqChoices 삭제), `src/content/schema.ts`·`loader.ts`(op 'x'면 eqChoices 없음), `content/math.json`·`content/math.quick.json`(s5 gen·문장), `src/logic/activities/toEquation.ts`(오답 도움 나누기), `src/client/choiceSpec.ts`(groupsOf), `src/client/screens/step.ts`(두 줄 카드: 글자가 카드 뒤), manifest 낱말(GROUP_WORDS에 s5), 시험(K5 b4.s5 부분, K17, K24, `tests/content/b4s5Lines.test.ts`, validate, toEquation 단위, choiceSpec, E2E `groups.spec.ts` S5·`steps.spec.ts` 4권 완주).
+**Files:** `src/logic/problem.ts`(eachChoices·groupChoices), `src/content/schema.ts`의 `ACTIVITY_VARS`·`REQUIRED_LINES`(to-equation 변수·필수 줄이 바뀌면), `tests/fixtures/steps.ts`(EquationGen 모양), `src/logic/generators/{index,types,space}.ts`(op 'x' 생성, timesEqChoices 삭제), `src/content/schema.ts`·`loader.ts`(op 'x'면 eqChoices 없음), `content/math.json`·`content/math.quick.json`(s5 gen·문장), `src/logic/activities/toEquation.ts`(오답 도움 나누기), `src/client/choiceSpec.ts`(groupsOf), `src/client/screens/step.ts`(두 줄 카드: 글자가 카드 뒤), manifest 낱말(GROUP_WORDS에 s5), 시험(K5 b4.s5 부분, K17, K24, `tests/content/b4s5Lines.test.ts`, validate, toEquation 단위, choiceSpec, E2E `groups.spec.ts` S5·`steps.spec.ts` 4권 완주).
 
-- [ ] 실패 시험: (a) 생성기 b4.s5 문제는 `eachChoices = groupChoices = [2,3,4,5]`, `eqChoices = []`, 키 `equation:{a}x{b}`; (b) `choiceSpecFor(p, 'equation')` = `{kind:'groupsOf', each, groups}`, op 없음·'-'는 지금 그대로; (c) toEquation: `{a:k,b:m,op:'x'}` → readTimes·ask(sum 단계), `{a:m,b:k}`(바꿈) → help + 첫 접시 점 셈 + 접시 묶음 셈(사이 쉼), a만 틀림 → 첫 접시 점 셈만, b만 틀림 → 묶음 셈만(spoken = GROUP_WORDS 앞 m개, highlight `p{i}u`); (d) 문장 시험이 §1.3 표의 화면·읽는 말과 같다("4 × 3은 얼마일까?" / "사 곱하기 삼은 얼마일까?", "2 × 2는 얼마일까?"); (e) E2E: 두 줄 중 한 줄만 고르면 답이 안 나가고, 두 줄을 고르면 그림 아래 "k × m"과 곱 카드가 나온다.
+- [ ] 실패 시험: (a) 생성기 b4.s5 문제는 `eachChoices = groupChoices = [2,3,4,5]`, `eqChoices = []`, 키 `equation:{a}x{b}`; (b) `choiceSpecFor(p, 'equation')` = `{kind:'groupsOf', each, groups}`, op 없음·'-'는 지금 그대로; (c) toEquation: `{a:k,b:m,op:'x'}` → readTimes·ask(sum 단계), `{a:m,b:k}`(바꿈) → help + 첫 접시 점 셈 + 접시 묶음 셈(사이 쉼), a만 틀림 → 첫 접시 점 셈만, b만 틀림 → 묶음 셈만(spoken = GROUP_WORDS 앞 m개, highlight `p{i}u`); 같이 세기 실행기(stepController)·K16·K17이 강조 id를 조각 id나 `plate:*`로만 가정하지 않는지 시험으로 확인(`p{i}u` 강조가 그림 칸 테두리를 켠다); (d) 문장 시험이 §1.3 표의 화면·읽는 말과 같다("4 × 3은 얼마일까?" / "사 곱하기 삼은 얼마일까?", "2 × 2는 얼마일까?"); (e) E2E: 두 줄 중 한 줄만 고르면 답이 안 나가고, 두 줄을 고르면 그림 아래 "k × m"과 곱 카드가 나온다.
 - [ ] 구현 → 시험 통과 → `npm run verify` → `npx playwright test tests/e2e/groups.spec.ts` + `npx playwright test tests/e2e/steps.spec.ts -g "4권|2권|3권"`(2·3권 4단계 회귀) → 커밋.
 - [ ] 문서: M8 계획 §1.4 그림을 식으로 ×·§1.5 s5 줄을 이 계획 §1.3으로 맞추고(이 계획 링크), 설계 문서 §4.2 5단계 줄에 "2026-12-11 아빠 실기 반영" 한 줄.
 
