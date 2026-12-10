@@ -31,6 +31,16 @@ function lay(s0: BuildGroupsState, counts: number[]): BuildGroupsState {
   return s;
 }
 
+/** 시험이 직접 센 접시별 블록 수(블록이 든 접시만, 접시 번호순): 조각의 칸 id `p{i}s{j}`를 읽어 센다. 더미·기준 칸은 세지 않는다. 활동의 submittedAnswer와 독립이다. */
+function countPlates(s: BuildGroupsState): number[] {
+  const byPlate = new Map<number, number>();
+  for (const p of def.pieces(s)) {
+    const m = p.slot === null ? null : /^p(\d)s\d$/.exec(p.slot);
+    if (m !== null) byPlate.set(Number(m[1]), (byPlate.get(Number(m[1])) ?? 0) + 1);
+  }
+  return [...byPlate.entries()].sort(([a], [b]) => a - b).map(([, c]) => c);
+}
+
 /** 무작위로 흩어 놓고 몇 개는 접시 사이로 옮기거나 더미로 돌린다. */
 function scatter(s0: BuildGroupsState, rng: Rng): BuildGroupsState {
   let s = s0;
@@ -69,15 +79,14 @@ describe('K23 몇씩 몇 묶음: ask ⇔ 블록이 든 접시가 m개이고 모�
         } else {
           s = scatter(base, rng);
         }
-        const counts = def.submittedAnswer?.(s);
-        if (counts === undefined || typeof counts !== 'object' || !('plates' in counts)) throw new Error('submittedAnswer가 plates가 아니다');
-        const expected = counts.plates.length === m && counts.plates.every((c) => c === k);
+        const got = countPlates(s); // 기댓값은 시험이 조각 자리에서 직접 센다(활동의 plateCounts에 기대지 않는다)
+        const expected = got.length === m && got.every((c) => c === k);
         const after = def.reduce(s, { t: 'submit' }) as BuildGroupsState;
-        if (counts.plates.length === 0) {
+        if (got.length === 0) {
           expect(after).toBe(s); // 놓은 것이 없으면 아무 일도 없다
           continue;
         }
-        expect(after.phase === 'ask', `seed ${seed} round ${round} counts ${counts.plates.join(',')} k${k} m${m}`).toBe(expected);
+        expect(after.phase === 'ask', `seed ${seed} round ${round} counts ${got.join(',')} k${k} m${m}`).toBe(expected);
         if (!expected) expect(after.phase).toBe('helping');
         // 맞게 만든 경우에만 정답(n) 카드로 풀이가 끝난다
         if (expected) {

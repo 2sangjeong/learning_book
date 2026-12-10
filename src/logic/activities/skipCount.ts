@@ -5,14 +5,14 @@ import { readNumber } from '../korean.js';
 import type { Answer, GroupsProblem, Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, PieceView, PlateView, SlotView, Vec2 } from './contract.js';
 import { consumeEffects, judge, linesOf, resumeAsk } from './flow.js';
-import { assertPlateProblem, groupsVars, MAX_PLATES, plateCenter, PLATE_PITCH, plateSlots, plateView, plateZone, REF_CENTER } from './plateCore.js';
+import { assertPlateProblem, groupsVars, MAX_PLATES, plateCenter, PLATE_PITCH, plateSlots, plateView, plateZone } from './plateCore.js';
 
 const NAME = 'skip-count';
 const MAX_K = 10; // 뛰어 세기는 2·5·10씩(접시는 k칸이고, 10씩은 막대)
 const ROD_GAP = 1.5; // 1–3권 막대 자리(rodHome)와 같은 간격
 const ROD_Y = 0.5;
-/** 막대 묶음의 가로 가운데: 접시 뷰의 최대 배치(기준 접시 ~ 접시 5개, 원판 반지름은 양쪽이 같다)의 가운데라 화면 가운데에 온다. */
-const ROD_MID_X = (REF_CENTER.x + (MAX_PLATES - 1) * PLATE_PITCH) / 2;
+/** 막대 묶음의 가로 가운데: 뛰어 세기 뷰의 최대 배치(접시 0 ~ 접시 4, 원판 반지름은 양쪽이 같다; 기준 접시 없음)의 가운데라 화면 가운데에 온다. */
+const ROD_MID_X = ((MAX_PLATES - 1) * PLATE_PITCH) / 2;
 
 export interface SkipCountState extends BaseState<GroupsProblem> {
   pieces: PieceView[];

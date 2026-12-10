@@ -522,7 +522,7 @@
               { "text": "{k}", "read": "native-counter", "voice": null },
               { "text": "개씩 ", "voice": null },
               { "text": "{m}", "read": "native-counter", "voice": null },
-              { "text": "묶음", "voice": null }
+              { "text": "묶음", "say": " 묶음", "voice": null }
             ],
             "help": [
               { "text": "같이 세어 볼까?", "voice": null }
@@ -559,7 +559,8 @@
               { "text": "{k}", "read": "native", "voice": null },
               { "text": "씩 ", "voice": null },
               { "text": "{m}", "read": "native-counter", "voice": null },
-              { "text": "묶음은 ", "voice": null },
+              { "text": "묶음", "say": " 묶음", "voice": null },
+              { "text": "은 ", "voice": null },
               { "text": "{n}", "read": "sino", "voice": null }
             ],
             "help": [
@@ -585,7 +586,8 @@
               {"text":"{k}","read":"native-counter","voice":null},
               {"text":"개씩 ","voice":null},
               {"text":"{m}","read":"native-counter","voice":null},
-              {"text":"묶음을 만들어 볼까?","voice":null}
+              {"text":"묶음","say":" 묶음","voice":null},
+              {"text":"을 만들어 볼까?","voice":null}
             ],
             "explain": [
               {"text":"같은 수씩 담은 접시가 몇 개인지 세어 봐.","voice":null}
@@ -643,15 +645,17 @@
               { "text": "{k}", "read": "sino", "voice": null },
               { "text": "의 ", "voice": null },
               { "text": "{m}", "read": "native-counter", "voice": null },
-              { "text": " 배, ", "voice": null },
+              { "text": "배", "say": " 배", "voice": null },
+              { "text": ", ", "voice": null },
               { "text": "{k}", "read": "native", "voice": null },
               { "text": "씩 ", "voice": null },
               { "text": "{m}", "read": "native-counter", "voice": null },
-              { "text": " 묶음은 ", "voice": null },
+              { "text": "묶음", "say": " 묶음", "voice": null },
+              { "text": "은 ", "voice": null },
               { "text": "{k}", "read": "sino", "voice": null },
               { "text": "의 ", "voice": null },
               { "text": "{m}", "read": "native-counter", "voice": null },
-              { "text": " 배", "voice": null }
+              { "text": "배", "say": " 배", "voice": null }
             ],
             "help": [
               { "text": "같이 세어 볼까?", "voice": null }
@@ -677,7 +681,8 @@
               { "text": "{a}", "read": "native", "voice": null },
               { "text": "씩 ", "voice": null },
               { "text": "{b}", "read": "native-counter", "voice": null },
-              { "text": " 묶음이네.", "voice": null }
+              { "text": "묶음", "say": " 묶음", "voice": null },
+              { "text": "이네.", "voice": null }
             ],
             "askEquation": [
               { "text": "어떤 식일까?", "voice": null }
@@ -686,11 +691,13 @@
               { "text": "{a}", "read": "native", "voice": null },
               { "text": "씩 ", "voice": null },
               { "text": "{b}", "read": "native-counter", "voice": null },
-              { "text": " 묶음, ", "voice": null },
+              { "text": "묶음", "say": " 묶음", "voice": null },
+              { "text": ", ", "voice": null },
               { "text": "{a}", "read": "sino", "voice": null },
               { "text": "의 ", "voice": null },
               { "text": "{b}", "read": "native-counter", "voice": null },
-              { "text": " 배, ", "voice": null },
+              { "text": "배", "say": " 배", "voice": null },
+              { "text": ", ", "voice": null },
               { "text": "{a}", "read": "sino", "voice": null },
               { "text": " × ", "say": " 곱하기 ", "voice": null },
               { "text": "{b}", "read": "sino", "voice": null }

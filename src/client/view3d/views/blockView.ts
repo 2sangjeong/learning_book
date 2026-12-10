@@ -90,6 +90,11 @@ export interface BlockViewConfig {
   pileOf?: (pieceId: string) => 'left' | 'right' | null;
   /** 고정 조각(막대)도 누를 수 있으면 참. 끌기로 못 잡은 자리에 이런 조각이 있으면 누르고 떼어 { t: 'tap' }을 보낸다(막대는 길이 어디든). */
   tappable?: (pieceId: string) => boolean;
+  /**
+   * 원판(마지막 render의 plates) 안 누르기: 원판 id → 그 접시를 대신하는 조각 id(없으면 null). 블록 가까이가 아니어도 원판 안이면 그 조각의 { t: 'tap' }을 보낸다.
+   * 끌 조각·누를 조각(tappable)을 잡지 못한 자리에서만 본다. 뛰어 세기만 쓴다(다른 활동의 끌기는 그대로).
+   */
+  tapPlate?: (plateId: string) => string | null;
 }
 
 const same = (a: Vec2, b: Vec2): boolean => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
@@ -225,6 +230,17 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
   };
   const pick = (at: Vec2): string | null => nearest(at, (d) => !d.fixed);
   const pickTappable = (at: Vec2): string | null => (config.tappable === undefined ? null : nearest(at, (d) => config.tappable?.(d.id) === true));
+  /** 누른 자리가 든 원판이 대신하는 조각(보이는 조각만). 원판 반지름은 마지막 render의 그린 값 그대로다. */
+  const plateTapAt = (at: Vec2): string | null => {
+    if (config.tapPlate === undefined) return null;
+    for (const p of plates) {
+      if (Math.hypot(at.x - p.center.x, at.y - p.center.y) > p.radius) continue;
+      const id = config.tapPlate(p.id);
+      const d = id === null ? undefined : disp.get(id);
+      if (d !== undefined && !d.hidden) return d.id;
+    }
+    return null;
+  };
 
   /** 누른 자리가 더미(조각들의 바깥 사각형 + 여유) 안이면 그 쪽 */
   const pileAt = (at: Vec2): 'left' | 'right' | null => {
@@ -275,7 +291,7 @@ export function createBlockView(config: BlockViewConfig): ActivityView {
       }
       const id = tapMode ? null : tracker.active();
       if (id === null) {
-        const tapped = pickTappable(p); // 끌 수 없는 조각(막대) 누르기: 떼는 자리가 가까우면 tap
+        const tapped = pickTappable(p) ?? plateTapAt(p); // 끌 수 없는 조각(막대) 또는 원판 누르기: 떼는 자리가 가까우면 tap
         if (tapped !== null) {
           pending = { pointerId: e.pointerId, at: p, piece: tapped };
           e.preventDefault();

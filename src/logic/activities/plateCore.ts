@@ -8,7 +8,7 @@
 //    1.5 앞이라 화면에서 블록 윗면이 원판을 가리지 않는다[T47 검토].
 //  - 접시 단위 강조 id 규약은 `plate:{i}`(`plate:ref`). 뷰가 그 접시의 블록 전부와 원판 테두리를 강조한다.
 import { readNumber } from '../korean.js';
-import type { Answer, GroupsProblem, Problem } from '../problem.js';
+import { MAX_PRODUCT, type Answer, type GroupsProblem, type Problem } from '../problem.js';
 import type { Action, BaseState, Effect, PieceView, PlateView, SlotView, Vec2 } from './contract.js';
 import { consumeEffects, placeOnSlots, resumeAsk } from './flow.js';
 
@@ -104,8 +104,8 @@ export const groupsVars = (p: GroupsProblem): Record<string, number> => ({ n: p.
 export function assertPlateProblem(name: string, problem: Problem, maxK = MAX_PLATES): asserts problem is GroupsProblem {
   if (problem.kind !== 'groups') throw new Error(`${name}: groups 문제가 아니다: ${problem.kind}`);
   const inRange = (x: number, max: number): boolean => Number.isInteger(x) && x >= 2 && x <= max;
-  const ok = inRange(problem.k, maxK) && inRange(problem.m, MAX_PLATES) && problem.n === problem.k * problem.m && problem.n <= 30;
-  if (!ok) throw new Error(`${name}: k는 2..${maxK}, m은 2..5, n = k·m ≤ 30여야 한다(범위): ${problem.k}×${problem.m}=${problem.n}`);
+  const ok = inRange(problem.k, maxK) && inRange(problem.m, MAX_PLATES) && problem.n === problem.k * problem.m && problem.n <= MAX_PRODUCT;
+  if (!ok) throw new Error(`${name}: k는 2..${maxK}, m은 2..5, n = k·m ≤ ${MAX_PRODUCT}여야 한다(범위): ${problem.k}×${problem.m}=${problem.n}`);
 }
 
 /** 더미 낱개 n개(id u0..): 칸에 없으면 더미 제자리(pileHome)에 있다. */

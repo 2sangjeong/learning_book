@@ -18,8 +18,9 @@ import { buildManifest, COUNT_WORDS, GROUP_WORDS, MAX_COUNT, speechKey } from '.
 
 const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../content/math.json'));
 const manifestKeys = new Set(buildManifest(content).entries.map((e) => e.key));
-// 같이 세기 낱말 허용 집합: 세는 말(하나…마흔아홉) ∪ 묶음 낱말(한 묶음…다섯 묶음)
-const countWords = new Set([...COUNT_WORDS, ...GROUP_WORDS]);
+// 같이 세기 낱말 허용 집합: 세는 말(하나…마흔아홉). 묶음 낱말(한 묶음…다섯 묶음)은 접시를 묶음으로 세는 단계(같은 수씩 묶기·몇씩 몇 묶음)에서만 허용한다.
+const GROUP_ACTIVITIES = new Set(['make-groups', 'build-groups']);
+const allowedWords = (activity: string): ReadonlySet<string> => new Set(GROUP_ACTIVITIES.has(activity) ? [...COUNT_WORDS, ...GROUP_WORDS] : COUNT_WORDS);
 
 const RIVER_ACTIVITIES = new Set(['take-away', 'ten-frame-take', 'break-ten']);
 const PLATE_ACTIVITIES = new Set(['make-groups', 'times-of']);
@@ -145,6 +146,7 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
     test(`${step.id} (${step.activity}): ${SESSIONS}회`, () => {
       const def = activities[step.activity];
       if (def === undefined) throw new Error(step.activity);
+      const countWords = allowedWords(step.activity);
       const missing = new Set<string>();
       const badWords = new Set<string>();
       let said = 0;
@@ -214,7 +216,7 @@ describe('K17 넘친 매트(결정적)', () => {
     expect(ct).toBeDefined();
     expect(ct!.spoken).toHaveLength(22);
     expect(ct!.spoken.at(-1)).toBe('마흔아홉');
-    for (const w of ct!.spoken) expect(countWords.has(w), w).toBe(true);
+    for (const w of ct!.spoken) expect(allowedWords('place-value-build').has(w), w).toBe(true);
     expect(MAX_COUNT).toBe(MAT_CAPACITY);
   });
 
@@ -222,7 +224,7 @@ describe('K17 넘친 매트(결정적)', () => {
     const s = overfull(3, 5);
     const ct = s.effects.find((e) => e.t === 'countTogether') as { spoken: string[] };
     expect(ct.spoken.slice(-1)).toEqual(['서른다섯']);
-    for (const w of ct.spoken) expect(countWords.has(w), w).toBe(true);
+    for (const w of ct.spoken) expect(allowedWords('place-value-build').has(w), w).toBe(true);
   });
 
   test('칸 용량을 넘는 수는 센 낱말이 없다(MAX_COUNT가 상한)', () => {

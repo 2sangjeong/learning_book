@@ -13,19 +13,42 @@ const problems: Problem[] = [
 ];
 const inside = (b: ReturnType<typeof boundsOf>, x: number, y: number, r = 0): boolean => x - r >= b.minX && x + r <= b.maxX && y - r >= b.minY && y + r <= b.maxY;
 
-describe('접시 뷰의 화면 범위(최대 배치)', () => {
-  test('범위는 기준 접시 왼쪽 끝부터 접시 5개 오른쪽 끝, 더미 4줄 아래까지 덮는다', () => {
-    const b = boundsOf();
+describe('접시 뷰의 화면 범위(활동의 최대 배치)', () => {
+  const MAX_DISC = plateView('max', plateCenter(0), 9, 'open', false).radius;
+  test('몇의 몇 배: 범위는 기준 접시 왼쪽 끝부터 접시 5개 오른쪽 끝, 더미 4줄 아래까지 덮는다', () => {
+    const def = activities['times-of']!;
+    const s = def.init(problems[0]!, { interaction: 'drag' });
+    const b = boundsOf(def.pieces(s), def.slots(s));
     expect(b.minX).toBeLessThan(REF_CENTER.x);
     expect(b.maxX).toBeGreaterThan((MAX_PLATES - 1) * PLATE_PITCH);
     expect(b.minY).toBeLessThan(0);
     expect(b.maxY).toBeGreaterThan(6); // 더미 4줄의 마지막 줄(y 6)
   });
+  test('기준 접시가 없는 접시 활동(같은 수씩 묶기·뛰어 세기·몇씩 몇 묶음)은 접시 0의 원판 왼쪽 끝에서 시작한다(기준 접시 자리를 비우지 않는다)', () => {
+    for (const t of ['make-groups', 'build-groups'] as const) {
+      const def = activities[t]!;
+      const s = def.init(problems[2]!, { interaction: 'drag' });
+      const b = boundsOf(def.pieces(s), def.slots(s));
+      expect(b.minX, t).toBeCloseTo(-MAX_DISC, 5);
+      expect(b.minX, t).toBeGreaterThan(REF_CENTER.x);
+    }
+    const skip = activities['skip-count']!;
+    const s = skip.init({ kind: 'groups', k: 5, m: 3, n: 15, answer: 15, choices: [] }, { interaction: 'drag' });
+    expect(boundsOf(skip.pieces(s), skip.slots(s))).toEqual(boundsOf());
+    expect(boundsOf().minX).toBeCloseTo(-MAX_DISC, 5);
+    // 같은 활동이면 문제가 달라도 범위가 같다(카메라가 문제마다 움직이지 않는다)
+    const mg = activities['make-groups']!;
+    const sizes = problems.map((p) => mg.init(p, { interaction: 'drag' })).map((x) => boundsOf(mg.pieces(x), mg.slots(x)));
+    for (const b of sizes) expect(b).toEqual(sizes[0]);
+    const to = activities['times-of']!;
+    const refSizes = problems.map((p) => to.init(p, { interaction: 'drag' })).map((x) => boundsOf(to.pieces(x), to.slots(x)));
+    for (const b of refSizes) expect(b).toEqual(refSizes[0]);
+  });
   test('몇의 몇 배: 문제가 달라도(k·m 최소·최대) 모든 칸·조각 자리·원판이 같은 범위 안에 들어온다', () => {
     const def = activities['times-of']!;
-    const b = boundsOf();
     for (const p of problems) {
       const s = def.init(p, { interaction: 'drag' });
+      const b = boundsOf(def.pieces(s), def.slots(s));
       for (const sl of def.slots(s)) expect(inside(b, sl.center.x, sl.center.y, 0.5), sl.id).toBe(true);
       for (const pc of def.pieces(s)) expect(inside(b, pc.home.x, pc.home.y, 0.5), pc.id).toBe(true);
       for (const pl of def.plates!(s)) expect(inside(b, pl.center.x, pl.center.y, pl.radius), pl.id).toBe(true);
@@ -33,7 +56,6 @@ describe('접시 뷰의 화면 범위(최대 배치)', () => {
   });
   test('같은 수씩 묶기: m=5를 모두 채워 접시 5개가 보이는 상태에서도 접시·칸·조각이 범위 안에 들어온다', () => {
     const def = activities['make-groups']!;
-    const b = boundsOf();
     let s = def.init(problems[1]!, { interaction: 'drag' }) as PlateState;
     for (let i = 0; i < 25; i++) {
       const piece = def.pieces(s).find((p) => p.slot === null && !p.fixed)!;
@@ -42,15 +64,16 @@ describe('접시 뷰의 화면 범위(최대 배치)', () => {
     }
     expect(def.plates!(s)).toHaveLength(5);
     expect(def.plates!(s).every((v) => v.tone === 'done')).toBe(true);
+    const b = boundsOf(def.pieces(s), def.slots(s));
     for (const pl of def.plates!(s)) expect(inside(b, pl.center.x, pl.center.y, pl.radius), pl.id).toBe(true);
     for (const sl of def.slots(s)) expect(inside(b, sl.center.x, sl.center.y, 0.5), sl.id).toBe(true);
     for (const pc of def.pieces(s)) expect(inside(b, pc.home.x, pc.home.y, 0.5), pc.id).toBe(true);
   });
   test('몇씩 몇 묶음: 9칸 접시 5개·칸 45개·더미 n+3(최대 28)·원판이 모두 같은 범위 안에 들어온다', () => {
     const def = activities['build-groups']!;
-    const b = boundsOf();
     for (const p of problems.filter((q) => q.kind === 'groups' && q.n <= 25)) {
       const s = def.init(p, { interaction: 'drag' });
+      const b = boundsOf(def.pieces(s), def.slots(s));
       expect(def.slots(s)).toHaveLength(45);
       for (const sl of def.slots(s)) expect(inside(b, sl.center.x, sl.center.y, 0.5), sl.id).toBe(true);
       for (const pc of def.pieces(s)) expect(inside(b, pc.home.x, pc.home.y, 0.5), pc.id).toBe(true);
@@ -70,11 +93,12 @@ describe('접시 뷰의 화면 범위(최대 배치)', () => {
     const plain = def.pieces(def.init({ kind: 'groups', k: 5, m: 2, n: 10, answer: 10, choices: [] }, { interaction: 'drag' }));
     expect(boundsOf(plain)).toEqual(boundsOf());
   });
-  test('뛰어 세기 10씩 막대 묶음은 최대 배치(화면 범위)의 가로 가운데에 1.5칸 간격으로 놓인다', () => {
+  test('뛰어 세기 10씩 막대 묶음은 뛰어 세기 최대 배치(화면 범위, 기준 접시 없음)의 가로 가운데에 1.5칸 간격으로 놓인다', () => {
     const def = activities['skip-count']!;
-    const b = boundsOf();
     for (const m of [2, 3]) {
-      const rods = def.pieces(def.init({ kind: 'groups', k: 10, m, n: 10 * m, answer: 10 * m, choices: [] }, { interaction: 'drag' }));
+      const s = def.init({ kind: 'groups', k: 10, m, n: 10 * m, answer: 10 * m, choices: [] }, { interaction: 'drag' });
+      const rods = def.pieces(s);
+      const b = boundsOf(rods, def.slots(s));
       const xs = rods.map((r) => r.home.x);
       expect(xs.reduce((s, x) => s + x, 0) / xs.length).toBeCloseTo((b.minX + b.maxX) / 2, 5);
       xs.slice(1).forEach((x, i) => expect(x - (xs[i] as number)).toBeCloseTo(1.5, 5));

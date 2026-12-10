@@ -1,7 +1,7 @@
 import { ContentError } from '../../content/errors.js';
 import type { StepDef } from '../../content/types.js';
 import { makeChoices } from '../choices.js';
-import { problemKey, type Problem } from '../problem.js';
+import { MAX_PRODUCT, problemKey, type Problem } from '../problem.js';
 import type { Rng } from '../rng.js';
 import { enumerateSpace, type ProblemSeed } from './space.js';
 import type {
@@ -62,7 +62,6 @@ export function subEqChoices(a: number, b: number, count: number, rng: Rng): Arr
 
 /** 곱셈 식 카드 인수의 범위(4권 5단계): 카드에는 한 자리 수 곱셈(2..9)만 나온다. */
 const FACTORS: [number, number] = [2, 9];
-const MAX_PRODUCT = 30;
 
 /**
  * 곱하기 식 카드(4권 5단계): 정답 "a × b", 나머지는 수 하나가 1 다른 곱셈. 인수는 2..9, 곱은 30 이하, 모두 op 'x'다.
@@ -121,10 +120,12 @@ export function buildProblem(step: StepDef, seed: ProblemSeed, rng: Rng): Proble
     }
     case 'groups': {
       const c = g as GroupsGen;
-      // choicesUnit 'k': 오답을 한 묶음(k)씩 떨어진 뛰어 세기 수로 만든다(5씩 4묶음의 20 → 15·25·30)
+      // choicesUnit 'k': 오답을 한 묶음(k)씩 떨어진 뛰어 세기 수로 만든다(5씩 4묶음의 20 → 15·25·30).
+      // 뛰어 세기 카드에는 0이 없다: 범위는 [k, 30](가장 작은 카드는 한 묶음 k). m ≥ 2라 정답 −k ≥ k, 정답 +k ≤ 30이 늘 있어 오답 2개를 만들 수 있다.
       const unit = c.choicesUnit === 'k' ? seed.k : 1;
       const spec = { count: c.choices.count, distractors: c.choices.distractors.map((d) => d * unit) };
-      return { ...seed, choices: makeChoices(seed.answer, spec, c.answer === 'm' ? MULTIPLES : FULL, rng) };
+      const range: [number, number] = c.answer === 'm' ? MULTIPLES : c.choicesUnit === 'k' ? [seed.k, MAX_PRODUCT] : FULL;
+      return { ...seed, choices: makeChoices(seed.answer, spec, range, rng) };
     }
     case 'equation': {
       const c = g as EquationGen;

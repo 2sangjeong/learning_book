@@ -18,6 +18,9 @@ export type ActivityType =
 
 export const TAP_SUPPORTED: ReadonlySet<ActivityType> = new Set<ActivityType>(['count-objects']);
 
+/** 4권 곱하기의 곱 상한(설계 §2): 접시 문제의 n = k·m, 곱하기 식의 a·b, 곱셈 식 카드의 곱이 모두 이 값 이하다. */
+export const MAX_PRODUCT = 30;
+
 /** 식 카드·답의 연산: 덧셈(없으면 '+'), 뺄셈, 곱셈('x'). */
 export type EquationOp = '+' | '-' | 'x';
 

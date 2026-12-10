@@ -2,10 +2,9 @@
 // op '-'(math.b3.s4): 그림 칸 하나에 a개를 그리고 덜어 낼 b개에 빗금(takenAway)을 쳐 보여 준다. 식 → 차 흐름은 같다.
 // op 'x'(math.b4.s5): 접시 m개를 둥근 칸으로 한 줄, 칸마다 점 k개를 보여 준다. 식 카드를 맞히면 "넷씩 세 묶음, 사의 세 배, 사 곱하기 삼"(readTimes)을 읽고 합(곱)을 묻는다.
 // 조작할 블록은 없다. 묻는 단계(askStage)가 식 → 합으로 바뀌며 phase는 계속 ask다.
-import type { Answer, Problem } from '../problem.js';
+import { judgeAnswer, MAX_PRODUCT, type Answer, type Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, PictureScene, PieceView, SlotView, Vec2 } from './contract.js';
 import { consumeEffects, countRodsThenUnits, countTwoGroups, judge, linesOf, resumeAsk } from './flow.js';
-import { judgeAnswer } from '../problem.js';
 import { equationScene, layoutEquation, layoutSubtraction, layoutTimes, subtractionScene, timesScene } from './equationLayout.js';
 import { readNumber } from '../korean.js';
 
@@ -17,7 +16,6 @@ export interface ToEquationState extends BaseState<EqProblem> {
 
 const MAX_SUM = 39; // 그림 범위(막대 3개) 안
 const MAX_SUB_A = 30; // 빼기 그림: 수 범위 상한
-const MAX_PRODUCT = 30; // 곱하기 그림: 곱 상한(설계 §2)
 
 const isSub = (p: EqProblem): boolean => p.op === '-';
 const isTimes = (p: EqProblem): boolean => p.op === 'x';

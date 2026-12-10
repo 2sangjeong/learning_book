@@ -17,8 +17,8 @@ describe('math.b4.s5 문장', () => {
     expect(step?.generator).toEqual({ op: 'x', a: [2, 5], b: [2, 5], sum: [4, 30], noRepeatLast: 5, eqChoices: { count: 3 }, choices: { count: 3, distractors: [-2, -1, 1, 2] } });
     expect(content.books.find((b) => b.id === 'math.b4')?.steps.map((s) => s.id)).toEqual(['math.b4.s1', 'math.b4.s2', 'math.b4.s3', 'math.b4.s4', 'math.b4.s5']);
   });
-  test('introPicture: "4씩 3 묶음이네." 읽기 "넷씩 세 묶음이네."', () => {
-    expect(r('introPicture', eq(4, 3))).toMatchObject({ display: '4씩 3 묶음이네.', speech: '넷씩 세 묶음이네.' });
+  test('introPicture: "4씩 3묶음이네." 읽기 "넷씩 세 묶음이네."(화면은 붙여 쓰고 읽기는 띄운다, M8-6)', () => {
+    expect(r('introPicture', eq(4, 3))).toMatchObject({ display: '4씩 3묶음이네.', speech: '넷씩 세 묶음이네.' });
     expect(r('introPicture', eq(2, 5))).toMatchObject({ speech: '둘씩 다섯 묶음이네.' });
     expect(r('introPicture', eq(5, 2))).toMatchObject({ speech: '다섯씩 두 묶음이네.' });
   });
@@ -27,8 +27,8 @@ describe('math.b4.s5 문장', () => {
     expect(r('ask', eq(4, 3)).display).toBe('모두 몇 개일까?');
     expect(r('help', eq(4, 3)).display).toBe('같이 세어 볼까?');
   });
-  test('readTimes: "4씩 3 묶음, 4의 3 배, 4 × 3" 읽기 "넷씩 세 묶음, 사의 세 배, 사 곱하기 삼"', () => {
-    expect(r('readTimes', eq(4, 3))).toMatchObject({ display: '4씩 3 묶음, 4의 3 배, 4 \u00d7 3', speech: '넷씩 세 묶음, 사의 세 배, 사 곱하기 삼' });
+  test('readTimes: "4씩 3묶음, 4의 3배, 4 × 3" 읽기 "넷씩 세 묶음, 사의 세 배, 사 곱하기 삼"(M8-6)', () => {
+    expect(r('readTimes', eq(4, 3))).toMatchObject({ display: '4씩 3묶음, 4의 3배, 4 \u00d7 3', speech: '넷씩 세 묶음, 사의 세 배, 사 곱하기 삼' });
   });
   test('equation: 곱셈식과 반복 덧셈 식을 같이, m에 따라 더하는 수가 늘어난다', () => {
     expect(r('equation', eq(4, 3))).toMatchObject({ display: '4 \u00d7 3 = 12, 4 + 4 + 4 = 12', speech: '사 곱하기 삼은 십이, 사 더하기 사 더하기 사는 십이' });

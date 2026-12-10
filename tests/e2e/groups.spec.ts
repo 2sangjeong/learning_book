@@ -5,7 +5,7 @@ import { expect, type Page, test as base } from '@playwright/test';
 import { makeQuickContent } from '../../scripts/make-quick-content.js';
 import { loadContentFile } from '../../src/content/loader.js';
 import { COLORS } from '../../src/client/view3d/blocks.js';
-import { pileHome, plateCenter, plateView, REF_CENTER } from '../../src/logic/activities/plateCore.js';
+import { pileHome, plateCenter, plateSlots, plateView, REF_CENTER } from '../../src/logic/activities/plateCore.js';
 import { REAL_CONTENT } from '../fixtures/paths.js';
 import { clientOf, dragTo, expectPieceAtLogic, makeChild, openPeek, pieceAt, pixelsAt, plateSlotXY, type Rgb, rgbDist, startFrameProbe, state, stopFrameProbe, watchErrors } from './helpers.js';
 import { type App, startApp } from './server.js';
@@ -174,7 +174,7 @@ for (const vp of VIEWPORTS) {
   });
 }
 
-test(`${S2} 접시 뛰어 세기(${vpName(LANDSCAPE)}): 아무 순서로 눌러도 누른 순서대로 누적 합, 같은 접시 두 번은 한 번만, 카드 → 식`, async ({ page, playwright, app }, info) => {
+test(`${S2} 접시 뛰어 세기(${vpName(LANDSCAPE)}): 아무 순서로 눌러도 누른 순서대로 누적 합, 원판 가장자리를 눌러도 그 접시를 센다, 같은 접시 두 번은 한 번만, 카드 → 식`, async ({ page, playwright, app }, info) => {
   test.setTimeout(150_000);
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await makeChild(api);
@@ -188,8 +188,17 @@ test(`${S2} 접시 뛰어 세기(${vpName(LANDSCAPE)}): 아무 순서로 눌러�
     const at = (await pieceAt(page, `g${g}u0`)) as [number, number];
     await page.mouse.click(at[0], at[1]);
   };
+  /** 원판 안이지만 블록에서 먼 곳(접시 중심에서 +y로 반지름의 0.9배, 원판 테두리 가까이)을 누른다[최종 검토: 원판 어디를 눌러도 센다]. */
+  const tapRim = async (g: number): Promise<void> => {
+    const disc = plateView('rim', plateCenter(g), k, 'done', true);
+    const rim = { x: disc.center.x, y: disc.center.y + 0.9 * disc.radius };
+    const nearestBlock = Math.min(...plateSlots(g, k).map((s) => Math.hypot(s.center.x - rim.x, s.center.y - rim.y)));
+    expect(nearestBlock).toBeGreaterThan(1.2); // 블록 잡기 반경(0.75칸 또는 44px)보다 멀다: 블록 누르기가 아니라 원판 누르기다
+    const [x, y] = await clientOf(page, rim.x, rim.y);
+    await page.mouse.click(x, y);
+  };
   const order = [m - 1, 0, ...Array.from({ length: m - 2 }, (_, i) => i + 1)];
-  await tapPlate(order[0] as number);
+  await tapRim(order[0] as number);
   await expect.poll(async () => (await gs(page)).counted).toEqual([order[0]]);
   await expect(bubble(page)).toHaveText(String(k));
   await tapPlate(order[0] as number); // 센 접시를 다시 눌러도 아무 일 없다
@@ -343,7 +352,7 @@ for (const vp of VIEWPORTS) {
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s4-full.png` });
     await cardLabeled(page, p.m).click();
-    await expect(bubble(page)).toContainText(`${p.k}의 ${p.m} 배`);
+    await expect(bubble(page)).toContainText(`${p.k}의 ${p.m}배`);
     await noWrongMark(page);
     expect(errors).toEqual([]);
     await api.dispose();

@@ -153,7 +153,10 @@ function checkProblem(step: StepDef, p: Problem): void {
       if (cfg.kIn !== undefined) ok(cfg.kIn.includes(p.k), 'kIn');
       if (step.activity === 'skip-count' && p.k === 10) ok(p.m <= 3, '10씩은 m ≤ 3');
       same(p.answer, cfg.answer === 'm' ? p.m : p.n, 'answer');
-      checkChoices(p, p.choices, p.answer, cfg.answer === 'm' ? [1, 9] : full, cfg.choices.count, (x) => x);
+      // 뛰어 세기(choicesUnit 'k'): 카드는 모두 k의 배수이고 0이 없다(범위 [k, 30])
+      const range: R = cfg.answer === 'm' ? [1, 9] : cfg.choicesUnit === 'k' ? [p.k, 30] : full;
+      checkChoices(p, p.choices, p.answer, range, cfg.choices.count, (x) => x);
+      if (cfg.choicesUnit === 'k') for (const c of p.choices) ok(c % p.k === 0, `카드 ${c}는 ${p.k}의 배수`);
       // 접시 답: m개 접시가 모두 k개일 때만 맞다
       same(judgeAnswer(p, { plates: Array.from({ length: p.m }, () => p.k) }), true, 'plates ok');
       same(judgeAnswer(p, { plates: Array.from({ length: p.k }, () => p.m) }), p.k === p.m, 'k·m을 바꾼 접시');

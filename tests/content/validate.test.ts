@@ -180,6 +180,13 @@ describe('content/math.json', () => {
       ['math.b4.s5', 'to-equation'],
     ]);
   });
+  test('4권 문장의 "{m}묶음"·"{m}배"는 화면에서 붙여 쓰고(교과서 표기) 읽는 말은 띄어 읽는다(검토 결정 M8-6): 조각은 text "묶음"/say " 묶음", text "배"/say " 배"', () => {
+    const c = loadContentFile(join(root, 'content/math.json'));
+    const frags = (c.books[3]?.steps ?? []).flatMap((s) => Object.values(s.lines).flat());
+    const unit = frags.filter((f) => /묶음|배/.test(f.text) && !/몇 (묶음|배)/.test(f.text));
+    expect(unit.length).toBeGreaterThanOrEqual(9); // s1 1, s2 1, s3 1, s4 3, s5 3(introPicture 1, readTimes 2)
+    for (const f of unit) expect([f.text, f.say]).toEqual(f.text === '배' ? ['배', ' 배'] : ['묶음', ' 묶음']);
+  });
   test('math.b2.s2 문장은 브리프와 같고, 읽는 말이 맞다', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     const s2 = c.books[1]?.steps[1];
@@ -202,12 +209,12 @@ describe('content/math.json', () => {
     const v = { n: 12, k: 4, m: 3 };
     expect(r(s1, 'intro', v)).toMatchObject({ display: '12개를 4개씩 담아 볼까?', speech: '열두개를 네개씩 담아 볼까?' });
     expect(r(s1, 'ask', v)).toMatchObject({ display: '4개씩 몇 묶음일까?', speech: '네개씩 몇 묶음일까?' });
-    expect(r(s1, 'equation', v)).toMatchObject({ display: '12개는 4개씩 3묶음', speech: '열두개는 네개씩 세묶음' });
+    expect(r(s1, 'equation', v)).toMatchObject({ display: '12개는 4개씩 3묶음', speech: '열두개는 네개씩 세 묶음' });
     expect(r(s4, 'intro', v).display).toBe('파란 접시만큼씩 담아 볼까?');
     expect(r(s4, 'fillPlates', v).display).toBe('접시를 꽉 채워 볼까?');
     expect(r(s4, 'ask', v)).toMatchObject({ display: '12는 4의 몇 배일까?', speech: '십이는 사의 몇 배일까?' });
     expect(r(s4, 'equation', v)).toMatchObject({
-      display: '12는 4의 3 배, 4씩 3 묶음은 4의 3 배',
+      display: '12는 4의 3배, 4씩 3묶음은 4의 3배',
       speech: '십이는 사의 세 배, 넷씩 세 묶음은 사의 세 배',
     });
     for (const s of [s1, s4]) expect(JSON.stringify(s?.lines)).not.toMatch(/×|곱하기/);
@@ -222,8 +229,8 @@ describe('content/math.json', () => {
     expect(r('countTick', v)).toMatchObject({ display: '4', speech: '넷' });
     expect(r('countTick', { ...v, count: 30 }).speech).toBe('서른');
     expect(r('ask', v).display).toBe('모두 몇 개일까?');
-    expect(r('equation', v)).toMatchObject({ display: '2씩 3묶음은 6', speech: '둘씩 세묶음은 육' });
-    expect(r('equation', { n: 30, k: 10, m: 3, count: 30 }).speech).toBe('열씩 세묶음은 삼십');
+    expect(r('equation', v)).toMatchObject({ display: '2씩 3묶음은 6', speech: '둘씩 세 묶음은 육' });
+    expect(r('equation', { n: 30, k: 10, m: 3, count: 30 }).speech).toBe('열씩 세 묶음은 삼십');
     expect(r('help', v).display).toBe('같이 세어 볼까?');
     expect(JSON.stringify(s2.lines)).not.toMatch(/×|곱하기/);
   });
@@ -234,7 +241,7 @@ describe('content/math.json', () => {
     expect(s3.mastery).toEqual({ requiredCleanSolves: 3, parentConfirm: true });
     const r = (key: string, vars: Record<string, number>) => renderLine(s3.lines[key] as LineFragment[], vars);
     const v = { n: 12, k: 4, m: 3, r3: 1, r4: 0, r5: 0 };
-    expect(r('intro', v)).toMatchObject({ display: '4개씩 3묶음을 만들어 볼까?', speech: '네개씩 세묶음을 만들어 볼까?' });
+    expect(r('intro', v)).toMatchObject({ display: '4개씩 3묶음을 만들어 볼까?', speech: '네개씩 세 묶음을 만들어 볼까?' });
     expect(r('explain', v).display).toBe('같은 수씩 담은 접시가 몇 개인지 세어 봐.');
     expect(r('ask', v).display).toBe('모두 몇 개일까?');
     expect(r('equation', v)).toMatchObject({ display: '4 + 4 + 4 = 12', speech: '사 더하기 사 더하기 사는 십이' });
@@ -309,7 +316,7 @@ describe('content/math.json', () => {
   });
 });
 
-describe('3권 sub 생성기 스키마', () => {
+describe('3권 sub 생성기·to-equation op(2–4권) 스키마', () => {
   const frag = (text: string, read?: 'native' | 'native-counter' | 'sino'): any => ({ text, voice: null, ...(read === undefined ? {} : { read }) });
   const subStep = (generator: unknown): any => ({
     id: 'math.b3.s1',
@@ -371,8 +378,9 @@ describe('3권 sub 생성기 스키마', () => {
     expect(step(d, 'math.b3.s4').lines.readTimes).toBeUndefined();
     expect(() => validateContent(d)).not.toThrow();
   });
-  test("to-equation 줄은 r3·r4·r5(omitIfZero)를 쓸 수 있다", () => {
+  test("to-equation 줄의 omitIfZero는 활동 변수(r3·r4·r5)여야 한다: 실제 내용(math.b4.s5의 r3·r4·r5)은 통과, 모르는 변수 'zz'는 그 조각 경로로 거부", () => {
     const d = real();
+    expect(() => validateContent(d)).not.toThrow();
     step(d, 'math.b4.s5').lines.equation[0].omitIfZero = 'zz';
     expect(rejected(d).path).toMatch(/lines\.equation\[0\]\.omitIfZero$/);
   });
