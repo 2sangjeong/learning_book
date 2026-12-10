@@ -122,7 +122,7 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
   } else if (problem.kind === 'equation') {
     // 그림 → 식: 식 카드를 고르고(오답 경로는 먼저 틀린 식·같이 세기), 이어서 합 카드를 고른다(오답 경로는 틀린 합·같이 세기 뒤 정답).
     const opPart = problem.op === '-' ? ({ op: '-' } as const) : {}; // 빼기 식 카드의 답은 op를 싣는다(1·2권은 {a, b} 그대로)
-    const bad = problem.eqChoices.find((e) => e.a !== problem.a || e.b !== problem.b) ?? { a: problem.a + 1, b: problem.b, ...opPart };
+    const bad = problem.eqChoices.find((e) => e.a !== problem.a || e.b !== problem.b || (e.op ?? '+') !== (problem.op ?? '+')) ?? { a: problem.a + 1, b: problem.b, ...opPart };
     if (wrong) {
       step1({ t: 'answer', value: bad });
       step1({ t: 'helpDone' });

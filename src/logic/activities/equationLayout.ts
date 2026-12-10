@@ -99,3 +99,81 @@ export function equationScene(a: number, b: number, shown: { numbers: boolean; s
     extent: l.extent,
   };
 }
+
+// ── 그림을 식으로 빼기(math.b3.s4): [그림 칸 하나] = [ ? ]. 그림은 a개를 그대로 그리고, 덜어 낼 b개에 빗금을 친다. ──
+/** 칸 아래 "a − b"(약 6.5)가 칸보다 넓어지지 않게 하는 최소 칸 너비 */
+const MIN_SUB_BOX_W = 8;
+const SUB_GAP = 3.2; // 그림 칸과 = 사이는 덧셈과 같은 칸 사이 간격
+
+export interface SubtractionLayout {
+  /** a개를 담은 그림 칸 */
+  box: SceneRect;
+  /** 차가 들어갈 ? 칸 */
+  sum: SceneRect;
+  /** 막대(받아내림이면 하나가 풀려 한 개 적다) */
+  rods: Vec2[];
+  /** 풀린 막대의 낱개 10개(5열 2줄, 받아내림이 없으면 비어 있다) */
+  ten: Vec2[];
+  /** 낱개(a % 10개) */
+  ones: Vec2[];
+  /** 빗금 칠 개수: 풀린 10의 끝 ten개, 낱개의 끝 ones개. 받아내림이면 낱개 전부 + 풀린 10의 끝 (b − a % 10)개 */
+  struck: { ten: number; ones: number };
+  equals: Vec2;
+  /** 칸 아래 "a − b" 줄의 가운데 y */
+  labelY: number;
+  extent: SceneRect;
+}
+
+export function layoutSubtraction(a: number, b: number): SubtractionLayout {
+  const ones = a % 10;
+  const borrow = ones < b; // borrows(a, b)와 같다
+  const rodCount = Math.floor(a / 10) - (borrow ? 1 : 0);
+  const tenCount = borrow ? 10 : 0;
+  const top = MAT_Y - ROD_LENGTH / 2 - PAD;
+  const h = ROD_LENGTH + PAD * 2;
+
+  const widths = [rodsWidth(rodCount), unitsWidth(tenCount), unitsWidth(ones)].filter((w) => w > 0);
+  const content = widths.reduce((s, w) => s + w, 0) + Math.max(0, widths.length - 1) * ROD_UNIT_GAP;
+  const box: SceneRect = { x: 0, y: top, w: Math.max(MIN_SUB_BOX_W, content + PAD * 2), h };
+  const sum: SceneRect = { x: box.x + box.w + SUB_GAP, y: top, w: SUM_BOX_W, h };
+
+  let cursor = box.x + (box.w - content) / 2;
+  const rods = Array.from({ length: rodCount }, (_, i) => ({ x: cursor + ROD_HALF + i * ROD_PITCH, y: MAT_Y }));
+  if (rodCount > 0) cursor += rodsWidth(rodCount) + ROD_UNIT_GAP;
+  const ten = unitsAt(cursor + UNIT_RADIUS, tenCount);
+  if (tenCount > 0) cursor += unitsWidth(tenCount) + ROD_UNIT_GAP;
+  const onesAt = unitsAt(cursor + UNIT_RADIUS, ones);
+
+  const labelY = top + h + LABEL_GAP;
+  const bottom = labelY + LABEL_SIZE / 2 + BOTTOM_PAD;
+  return {
+    box,
+    sum,
+    rods,
+    ten,
+    ones: onesAt,
+    struck: borrow ? { ten: b - ones, ones } : { ten: 0, ones: b },
+    equals: { x: box.x + box.w + SUB_GAP / 2, y: top + h / 2 },
+    labelY,
+    extent: { x: box.x, y: top, w: sum.x + sum.w - box.x, h: bottom - top },
+  };
+}
+
+/** 단계별로 보이는 것: numbers = 칸 아래 "a − b"(식 카드를 맞힌 뒤), sum = ? 자리의 차(차를 맞힌 뒤). 빼기 기호는 U+2212다. */
+export function subtractionScene(a: number, b: number, shown: { numbers: boolean; sum: boolean }): PictureScene {
+  const l = layoutSubtraction(a, b);
+  const center = (r: SceneRect): number => r.x + r.w / 2;
+  const texts: PictureScene['texts'] = [
+    { id: 'equals', text: '=', x: l.equals.x, y: l.equals.y, size: SIGN_SIZE },
+    { id: 'answer', text: shown.sum ? String(a - b) : '?', x: center(l.sum), y: l.equals.y, size: ANSWER_SIZE },
+  ];
+  if (shown.numbers) texts.push({ id: 'label', text: `${a} \u2212 ${b}`, x: center(l.box), y: l.labelY, size: LABEL_SIZE });
+  return {
+    boxes: [
+      { id: 'a', pieces: 'a', ...l.box },
+      { id: 'sum', pieces: '', ...l.sum },
+    ],
+    texts,
+    extent: l.extent,
+  };
+}

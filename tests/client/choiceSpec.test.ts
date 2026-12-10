@@ -27,9 +27,15 @@ describe('choiceSpecFor(sub)', () => {
 });
 
 describe('choiceSpecFor(빼기 식)', () => {
-  const minus: Problem = { kind: 'equation', op: '-', a: 17, b: 8, sum: 9, eqChoices: [{ a: 17, b: 8, op: '-' }, { a: 18, b: 8, op: '-' }, { a: 17, b: 7, op: '-' }], choices: [8, 9, 10] };
-  test('식 카드는 op를 그대로 싣고, 합(차) 단계는 숫자 카드', () => {
+  const minus: Problem = { kind: 'equation', op: '-', a: 17, b: 8, sum: 9, eqChoices: [{ a: 17, b: 8, op: '-' }, { a: 17, b: 8, op: '+' }, { a: 17, b: 7, op: '-' }], choices: [8, 9, 10] };
+  test('빼기 문제의 식 카드는 op를 그대로 싣고(+ 카드 포함), 합(차) 단계는 숫자 카드', () => {
     expect(choiceSpecFor(minus)).toEqual({ kind: 'equations', choices: minus.kind === 'equation' ? minus.eqChoices : [] });
+    const spec = choiceSpecFor(minus);
+    expect(spec?.kind === 'equations' ? spec.choices.map((e) => e.op) : []).toEqual(['-', '+', '-']);
     expect(choiceSpecFor(minus, 'sum')).toEqual({ kind: 'number', choices: [8, 9, 10] });
+  });
+  test('2권 식 카드에는 op가 없다', () => {
+    const spec = choiceSpecFor(eq);
+    expect(spec?.kind === 'equations' ? spec.choices.every((e) => !('op' in e)) : false).toBe(true);
   });
 });

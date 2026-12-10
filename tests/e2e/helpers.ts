@@ -2,7 +2,7 @@
 import { expect, type Page } from '@playwright/test';
 
 export interface Mb {
-  state(): { phase: string; problem: { kind?: string; a: number; b: number; sum: number; n?: number; left?: number; right?: number; choices?: number[] }; pieces: Array<{ id: string; kind: string; slot: string | null; home: { x: number; y: number }; fixed: boolean }> };
+  state(): { phase: string; problem: { kind?: string; a: number; b: number; sum: number; op?: string; diff?: number; n?: number; left?: number; right?: number; choices?: number[] }; pieces: Array<{ id: string; kind: string; slot: string | null; home: { x: number; y: number }; fixed: boolean }> };
   toClient(x: number, y: number): [number, number] | null;
   pieceClient(id: string): [number, number] | null;
 }

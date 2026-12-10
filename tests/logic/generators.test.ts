@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { ContentError } from '../../src/content/errors.js';
-import { createGenerator, enumerateSpace } from '../../src/logic/generators/index.js';
+import { createGenerator, enumerateSpace, subEqChoices } from '../../src/logic/generators/index.js';
 import { borrows, judgeAnswer, problemKey, TAP_SUPPORTED, type Problem } from '../../src/logic/problem.js';
 import { createRng } from '../../src/logic/rng.js';
 import { b3Inline, steps } from '../fixtures/steps.js';
@@ -72,19 +72,33 @@ describe('3권 sub 생성기(인라인 단계)', () => {
     expect(p.choices).toContain(p.diff);
   });
 
-  test("'-' 식 카드: 모두 op '-', 정답 1개, 오답은 한 칸만 다르고 b ≥ 1·차 ≥ 1", () => {
+  test("'-' 식 카드: 정답 1개, \"a + b\" 카드 1개, 나머지는 한 칸만 다른 뺄셈(b ≥ 1·차 ≥ 1·a ≤ 30)", () => {
     const gen = createGenerator(b3Inline.s4, createRng(3));
     for (let i = 0; i < 200; i++) {
       const p = gen.next();
       if (p.kind !== 'equation') throw new Error('kind');
       expect(p.eqChoices).toHaveLength(3);
-      expect(p.eqChoices.every((e) => e.op === '-')).toBe(true);
-      expect(p.eqChoices.filter((e) => judgeAnswer(p, { a: e.a, b: e.b, op: '-' }))).toHaveLength(1);
-      for (const e of p.eqChoices) {
+      expect(p.eqChoices.filter((e) => judgeAnswer(p, { a: e.a, b: e.b, op: e.op as '+' | '-' }))).toHaveLength(1);
+      expect(p.eqChoices.filter((e) => e.op === '+' && e.a === p.a && e.b === p.b)).toHaveLength(1);
+      const minus = p.eqChoices.filter((e) => e.op === '-' && !(e.a === p.a && e.b === p.b));
+      expect(minus).toHaveLength(1);
+      for (const e of p.eqChoices.filter((x) => x.op === '-')) {
         expect(e.b).toBeGreaterThanOrEqual(1);
         expect(e.a - e.b).toBeGreaterThanOrEqual(1);
+        expect(e.a).toBeLessThanOrEqual(30);
       }
+      expect(Math.abs((minus[0]?.a ?? 0) - p.a) + Math.abs((minus[0]?.b ?? 0) - p.b)).toBe(1);
     }
+  });
+
+  test('subEqChoices(23,5,3): 정답·"23 + 5"·한 수만 1 다른 뺄셈, 모자라면 ContentError', () => {
+    const cards = subEqChoices(23, 5, 3, createRng(1));
+    expect(cards).toHaveLength(3);
+    expect(cards).toContainEqual({ a: 23, b: 5, op: '-' });
+    expect(cards).toContainEqual({ a: 23, b: 5, op: '+' });
+    // a 30·b 1: 후보 (29,1)(30,2)만 남는다(31·0은 범위 밖) → 4장은 못 만든다
+    expect(() => subEqChoices(30, 1, 5, createRng(1))).toThrow(ContentError);
+    expect(subEqChoices(30, 1, 4, createRng(1))).toHaveLength(4);
   });
 });
 

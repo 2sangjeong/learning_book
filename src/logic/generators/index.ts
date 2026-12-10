@@ -39,18 +39,22 @@ function eqChoices(a: number, b: number, count: number, rng: Rng): Array<{ a: nu
   return rng.shuffle([{ a, b }, ...rng.shuffle(wrong).slice(0, count - 1)]);
 }
 
-/** 빼기 식 카드: 정답 a − b와 한 칸만 다른 식. 0을 빼지 않고(b ≥ 1) 차는 1 이상, a는 30 이하다. */
-function subEqChoices(a: number, b: number, count: number, rng: Rng): Array<{ a: number; b: number; op: '-' }> {
+/**
+ * 빼기 식 카드: 정답 a − b, "a + b" 카드 1장(기호만 다른 식), 나머지는 한 칸만 다른 뺄셈.
+ * 0을 빼지 않고(b ≥ 1) 차는 1 이상, a는 30 이하다. count는 정답 포함 카드 수(2 이상).
+ */
+export function subEqChoices(a: number, b: number, count: number, rng: Rng): Array<{ a: number; b: number; op: '+' | '-' }> {
   const wrong = [
     { a: a - 1, b },
     { a: a + 1, b },
     { a, b: b - 1 },
     { a, b: b + 1 },
   ].filter((e) => e.b >= 1 && e.a - e.b >= 1 && e.a <= FULL[1]);
-  if (wrong.length < count - 1) {
-    throw new ContentError('eqChoices', `${a}-${b}의 식 오답 ${count - 1}개를 만들 수 없음`);
+  if (count < 2 || wrong.length < count - 2) {
+    throw new ContentError('eqChoices', `${a}-${b}의 식 오답 ${count - 1}개(+ 카드 포함)를 만들 수 없음`);
   }
-  return rng.shuffle([{ a, b }, ...rng.shuffle(wrong).slice(0, count - 1)]).map((e) => ({ ...e, op: '-' as const }));
+  const minus = rng.shuffle(wrong).slice(0, count - 2).map((e) => ({ ...e, op: '-' as const }));
+  return rng.shuffle([{ a, b, op: '-' as const }, { a, b, op: '+' as const }, ...minus]);
 }
 
 export function buildProblem(step: StepDef, seed: ProblemSeed, rng: Rng): Problem {

@@ -447,6 +447,42 @@
               { "text": "같이 세어 볼까?", "voice": null }
             ]
           }
+        },
+        {
+          "id": "math.b3.s4",
+          "title": "그림을 식으로",
+          "activity": "to-equation",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "op": "-",
+            "a": [11, 30],
+            "b": [1, 9],
+            "sum": [1, 29],
+            "noRepeatLast": 5,
+            "eqChoices": { "count": 3 },
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "introPicture": [
+              { "text": "그림을 식으로 바꿔 볼까?", "voice": null }
+            ],
+            "askEquation": [
+              { "text": "어떤 식일까?", "voice": null }
+            ],
+            "ask": [
+              { "text": "몇 개 남았을까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " − ", "say": " 빼기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{sum}", "read": "sino", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
         }
       ]
     },

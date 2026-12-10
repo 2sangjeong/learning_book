@@ -8,14 +8,18 @@ export interface PictureShape {
   kind: 'rod' | 'unit';
   x: number;
   y: number;
+  /** 덜어 낼 조각(빼기 그림): 옅게 그리고 빗금을 친다 */
+  struck?: true;
 }
 
 const MARGIN = 0.8;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export const BACKGROUND = '#fbf9f4';
 const INK = '#8c6a1a';
+const STRUCK_OPACITY = 0.35;
+const STRIKE_W = 0.08;
 
-export const pictureShapes = (pieces: PieceView[]): PictureShape[] => pieces.map((p) => ({ id: p.id, kind: p.kind, x: p.home.x, y: p.home.y }));
+export const pictureShapes = (pieces: PieceView[]): PictureShape[] => pieces.map((p) => ({ id: p.id, kind: p.kind, x: p.home.x, y: p.home.y, ...(p.takenAway === true ? { struck: true as const } : {}) }));
 
 const BOX_RADIUS = 0.9;
 const BOX_STROKE = '#c9b98f';
@@ -41,7 +45,7 @@ export function pictureViewBox(shapes: PictureShape[], scene: PictureScene | nul
 
 /** 다시 그려야 하는지 가리는 열쇠: 조각 id와 칸·글자 내용 */
 export const sceneKey = (shapes: PictureShape[], scene: PictureScene | null): string =>
-  shapes.map((s) => s.id).join(',') + (scene === null ? '' : '|' + scene.texts.map((t) => `${t.id}=${t.text}`).join(','));
+  shapes.map((s) => s.id + (s.struck === true ? '*' : '')).join(',') + (scene === null ? '' : '|' + scene.texts.map((t) => `${t.id}=${t.text}`).join(','));
 
 const css = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 
@@ -108,6 +112,14 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
         const dot = el('circle', { cx: s.x, cy: s.y, r: UNIT_RADIUS, fill: css(base), stroke: INK, 'stroke-width': 0.05 });
         g.append(dot);
         fills.set(s.id, { el: dot, base: css(base) });
+      }
+      if (s.struck === true) {
+        // 덜어 낼 조각: 옅게 하고 조각을 가로지르는 사선(／) 하나
+        const { el: shape } = fills.get(s.id) as { el: SVGElement };
+        shape.setAttribute('fill-opacity', String(STRUCK_OPACITY));
+        const hx = s.kind === 'rod' ? ROD_HALF : UNIT_RADIUS;
+        const hy = s.kind === 'rod' ? ROD_LENGTH / 2 : UNIT_RADIUS;
+        g.append(el('line', { x1: s.x - hx, y1: s.y + hy, x2: s.x + hx, y2: s.y - hy, stroke: INK, 'stroke-width': STRIKE_W, 'data-strike': s.id }));
       }
       root.append(g);
     }

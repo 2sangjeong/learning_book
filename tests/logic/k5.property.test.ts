@@ -141,7 +141,7 @@ function checkProblem(step: StepDef, p: Problem): void {
       const cfg = g as EquationGen;
       if (p.kind !== 'equation') throw new Error('kind');
       if (cfg.op === '-') {
-        // 빼기 식: sum은 식의 값(차). 카드는 모두 op '-'이고 b ≥ 1, 차 ≥ 1.
+        // 빼기 식: sum은 식의 값(차). 카드: 정답 1장, op '+' 카드("a + b") 1장, 나머지는 한 칸 다른 뺄셈(b ≥ 1, 차 ≥ 1, a ≤ 30).
         ok(p.op === '-', 'op');
         ok(inR(p.a, cfg.a), 'inR(p.a, cfg.a)');
         ok(inR(p.b, cfg.b), 'inR(p.b, cfg.b)');
@@ -150,15 +150,19 @@ function checkProblem(step: StepDef, p: Problem): void {
         ok(p.sum >= 1 && p.b >= 1, '차는 1 이상, 0을 빼지 않는다');
         checkChoices(p, p.choices, p.sum, full, cfg.choices.count, (x) => x);
         expect(p.eqChoices).toHaveLength(cfg.eqChoices.count);
-        same(new Set(p.eqChoices.map((e) => `${e.a}-${e.b}`)).size, p.eqChoices.length, 'eq distinct');
-        expect(p.eqChoices.filter((e) => e.a === p.a && e.b === p.b)).toHaveLength(1);
+        same(new Set(p.eqChoices.map((e) => `${e.a}${e.op ?? '+'}${e.b}`)).size, p.eqChoices.length, 'eq distinct');
+        const isRight = (e: { a: number; b: number; op?: '+' | '-' }): boolean => e.a === p.a && e.b === p.b && e.op === '-';
+        same(p.eqChoices.filter(isRight).length, 1, 'eq answer once');
+        same(p.eqChoices.filter((e) => e.op === '+').length, 1, "op '+' 카드 1장");
+        same(p.eqChoices.filter((e) => e.op === '+' && e.a === p.a && e.b === p.b).length, 1, "'+' 카드는 같은 두 수");
         for (const e of p.eqChoices) {
-          ok(e.op === '-', 'card op');
-          ok(e.b >= 1 && e.a - e.b >= 1 && e.a <= 30, `card range ${e.a}-${e.b}`);
-          const right = e.a === p.a && e.b === p.b;
-          same(judgeAnswer(p, { a: e.a, b: e.b, op: '-' }), right, 'judge eq');
+          ok(e.op === '-' || e.op === '+', 'card op');
+          same(judgeAnswer(p, { a: e.a, b: e.b, op: e.op as '+' | '-' }), isRight(e), 'judge eq');
           same(judgeAnswer(p, { a: e.a, b: e.b }), false, 'op 없는 답은 빼기 문제에서 틀리다');
-          if (!right) same(Math.abs(e.a - p.a) + Math.abs(e.b - p.b), 1, 'one step off');
+          if (e.op === '-') {
+            ok(e.b >= 1 && e.a - e.b >= 1 && e.a <= 30, `card range ${e.a}-${e.b}`);
+            if (!isRight(e)) same(Math.abs(e.a - p.a) + Math.abs(e.b - p.b), 1, 'one step off');
+          }
         }
         return;
       }
@@ -223,4 +227,21 @@ describe('K5: 단계당 10,000문제', () => {
       expect(seen.size).toBeGreaterThan(window + 1);
     });
   }
+});
+
+describe('K5: 빼기 식(math.b3.s4) 10,000문제 안에 받아내림 있는 문제와 없는 문제가 모두 있다', () => {
+  test('borrow 양쪽', () => {
+    const step = ALL_STEPS.find((s) => s.id === 'math.b3.s4') as StepDef;
+    const gen = createGenerator(step, createRng(1));
+    let borrow = 0;
+    let plain = 0;
+    for (let i = 0; i < N; i++) {
+      const p = gen.next();
+      if (p.kind !== 'equation') throw new Error('kind');
+      if (p.a % 10 < p.b) borrow++;
+      else plain++;
+    }
+    expect(borrow).toBeGreaterThan(0);
+    expect(plain).toBeGreaterThan(0);
+  });
 });

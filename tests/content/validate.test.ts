@@ -162,14 +162,14 @@ describe('파일 읽기', () => {
 });
 
 describe('content/math.json', () => {
-  test('통과, 4권·11단계(3권은 s1~s3만 available:false), 4권은 available:false에 단계 0개', () => {
+  test('통과, 4권·12단계(3권은 s1~s4, available:false), 4권은 available:false에 단계 0개', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     expect(c.books).toHaveLength(4);
-    expect(c.books.flatMap((b) => b.steps)).toHaveLength(11);
+    expect(c.books.flatMap((b) => b.steps)).toHaveLength(12);
     expect(c.books.map((b) => [b.id, b.available, b.steps.length])).toEqual([
       ['math.b1', true, 4],
       ['math.b2', true, 4],
-      ['math.b3', false, 3],
+      ['math.b3', false, 4],
       ['math.b4', false, 0],
     ]);
   });
@@ -195,6 +195,7 @@ describe('content/math.json', () => {
       ['math.b3.s1', 'take-away'],
       ['math.b3.s2', 'ten-frame-take'],
       ['math.b3.s3', 'break-ten'],
+      ['math.b3.s4', 'to-equation'],
     ]);
     const r = (id: string, key: string, vars: Record<string, number>) => renderLine((b3?.steps.find((s) => s.id === id)?.lines[key]) as LineFragment[], vars);
     expect(r('math.b3.s1', 'intro', { a: 13, b: 2, diff: 11 })).toMatchObject({ display: '13개에서 2개를 덜어 볼까?', speech: '열세개에서 두개를 덜어 볼까?' });
@@ -218,6 +219,22 @@ describe('content/math.json', () => {
     expect(r('equation', { a: 23, b: 5, diff: 18 })).toMatchObject({ display: '23 − 5 = 18', speech: '이십삼 빼기 오는 십팔' });
     expect(r('help', {}).display).toBe('같이 세어 볼까?');
   });
+  test('math.b3.s4 문장은 확정 문구와 같고(2권 4단계와 같은 introPicture·askEquation), 생성기는 op "-"', () => {
+    const c = loadContentFile(join(root, 'content/math.json'));
+    const b2s4 = c.books[1]?.steps.find((s) => s.id === 'math.b2.s4');
+    const s4 = c.books[2]?.steps.find((s) => s.id === 'math.b3.s4');
+    expect(s4?.mastery).toEqual({ requiredCleanSolves: 3, parentConfirm: false });
+    expect(s4?.generator).toEqual({ op: '-', a: [11, 30], b: [1, 9], sum: [1, 29], noRepeatLast: 5, eqChoices: { count: 3 }, choices: { count: 3, distractors: [-2, -1, 1, 2] } });
+    expect(s4?.lines['introPicture']).toEqual(b2s4?.lines['introPicture']);
+    expect(s4?.lines['askEquation']).toEqual(b2s4?.lines['askEquation']);
+    expect(s4?.lines['help']).toEqual(b2s4?.lines['help']);
+    const r = (key: string, vars: Record<string, number>) => renderLine((s4?.lines[key]) as LineFragment[], vars);
+    expect(r('introPicture', {}).display).toBe('그림을 식으로 바꿔 볼까?');
+    expect(r('askEquation', {}).display).toBe('어떤 식일까?');
+    expect(r('ask', {}).display).toBe('몇 개 남았을까?');
+    expect(r('equation', { a: 23, b: 5, sum: 18 })).toMatchObject({ display: '23 − 5 = 18', speech: '이십삼 빼기 오는 십팔' });
+    expect(r('help', {}).display).toBe('같이 세어 볼까?');
+  });
   test('math.slice.json 통과: 2권은 s2만, 나머지 권은 available:false 또는 비어 있음', () => {
     const c = loadContentFile(join(root, 'content/math.slice.json'));
     expect(c.books.map((b) => [b.id, b.available, b.steps.map((s) => s.id)])).toEqual([
@@ -231,8 +248,8 @@ describe('content/math.json', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     const q = makeQuickContent(c);
     const solves = (d: typeof c): number[] => d.books.flatMap((b) => b.steps.map((s) => s.mastery.requiredCleanSolves));
-    expect(solves(q)).toEqual(Array(11).fill(1));
-    expect(solves(c)).toEqual(Array(11).fill(3));
+    expect(solves(q)).toEqual(Array(12).fill(1));
+    expect(solves(c)).toEqual(Array(12).fill(3));
     expect(() => validateContent(q)).not.toThrow();
   });
 });

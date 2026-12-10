@@ -80,3 +80,20 @@ test('컨트롤러: render에 activity의 scene을 넘기고, 같이 세기 박�
   expect(counts[0]?.[0]).toHaveLength(16);
   ctl.dispose?.();
 });
+
+// ── 빼기 그림(op '-'): 빗금 ──
+const SUB: Problem = { kind: 'equation', op: '-', a: 23, b: 5, sum: 18, eqChoices: [{ a: 23, b: 5, op: '-' }, { a: 23, b: 5, op: '+' }, { a: 22, b: 5, op: '-' }], choices: [17, 18, 19] };
+
+test('pictureShapes: 빗금 조각(takenAway)만 struck이다', () => {
+  const shapes = pictureShapes(def.pieces(def.init(SUB, { interaction: 'drag' })));
+  expect(shapes.filter((s) => s.struck === true).map((s) => s.id)).toEqual(['at8', 'at9', 'au0', 'au1', 'au2']);
+  expect(shapes.filter((s) => s.struck !== true).every((s) => !('struck' in s))).toBe(true);
+});
+
+test('sceneKey: 같은 조각 id여도 빗금이 다르면 열쇠가 다르다(17−3 → 17−4), 빗금 없는 그림은 id만', () => {
+  const key = (b: number): string => {
+    const p: Problem = { ...(SUB as Extract<Problem, { kind: 'equation' }>), a: 17, b, sum: 17 - b };
+    return sceneKey(pictureShapes(def.pieces(def.init(p, { interaction: 'drag' }))), null);
+  };
+  expect(key(3)).not.toBe(key(4));
+});
