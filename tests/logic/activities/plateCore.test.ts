@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import type { PieceView, SlotView } from '../../../src/logic/activities/contract.js';
+import type { Problem } from '../../../src/logic/problem.js';
 import {
+  assertPlateProblem,
   PLATE_PITCH,
   dropOnPlates,
   fullPlates,
@@ -25,11 +27,18 @@ const unit = (id: string, slot: string | null, extra: Partial<PieceView> = {}): 
 });
 
 describe('좌표', () => {
-  test('접시 i의 중심은 (i × 3.6, 0), 기준 접시는 (−4.2, 0)', () => {
-    expect(PLATE_PITCH).toBe(3.6);
+  test('접시 i의 중심은 (i × 4.6, 0), 기준 접시는 (−5, 0)이고 접시 0과 원판이 0.4 넘게 떨어진다', () => {
+    expect(PLATE_PITCH).toBe(4.6);
     expect(plateCenter(0)).toEqual({ x: 0, y: 0 });
-    expect(plateCenter(4)).toEqual({ x: 14.4, y: 0 });
-    expect(REF_CENTER).toEqual({ x: -4.2, y: 0 });
+    expect(plateCenter(4).x).toBeCloseTo(18.4, 10);
+    expect(REF_CENTER).toEqual({ x: -5, y: 0 });
+    for (let k = 2; k <= 5; k++) {
+      const gap = plateCenter(0).x - REF_CENTER.x - plateView('a', plateCenter(0), k, 'open', true).radius - plateView('r', REF_CENTER, k, 'reference', true).radius;
+      expect(gap, 'k=' + k).toBeGreaterThan(0.4);
+    }
+  });
+  test('이웃 접시의 원판은 겹치지 않는다(9칸 접시 포함)', () => {
+    for (const cells of [2, 3, 4, 5, 9]) expect(PLATE_PITCH - 2 * plateView('a', plateCenter(0), cells, 'open', true).radius, 'cells=' + cells).toBeGreaterThan(0);
   });
   test('더미 자리: i번째 (i % 7, 3 + ⌊i / 7⌋), 28개까지 4줄', () => {
     expect(pileHome(0)).toEqual({ x: 0, y: 3 });
@@ -37,21 +46,29 @@ describe('좌표', () => {
     expect(pileHome(7)).toEqual({ x: 0, y: 4 });
     expect(pileHome(27)).toEqual({ x: 6, y: 6 });
   });
-  test('칸 j의 자리: 열 j % 3 − 1, 줄 ⌊j / 3⌋ − 1 (접시 중심 기준), id p{i}s{j}, zone plate:{i}', () => {
-    const s = plateSlots(1, 5);
-    expect(s.map((x) => x.id)).toEqual(['p1s0', 'p1s1', 'p1s2', 'p1s3', 'p1s4']);
-    expect(s.every((x) => x.zone === 'plate:1')).toBe(true);
-    expect(s[0]?.center).toEqual({ x: 3.6 - 1, y: -1 });
-    expect(s[2]?.center).toEqual({ x: 3.6 + 1, y: -1 });
-    expect(s[3]?.center).toEqual({ x: 3.6 - 1, y: 0 });
-    expect(plateSlots(0, 9)).toHaveLength(9);
-    expect(plateSlots(0, 9)[8]?.center).toEqual({ x: 1, y: 1 });
+  test('칸은 접시 중심에 가운데 맞춘다: k=2 좌우 두 칸, k=3 한 줄, k=4 3칸 + 1칸 줄, k=5 3칸 + 2칸 줄', () => {
+    const at = (k: number) => plateSlots(0, k).map((s) => [s.center.x, s.center.y]);
+    expect(at(2)).toEqual([[-0.5, 0], [0.5, 0]]);
+    expect(at(3)).toEqual([[-1, 0], [0, 0], [1, 0]]);
+    expect(at(4)).toEqual([[-1, -0.5], [0, -0.5], [1, -0.5], [0, 0.5]]);
+    expect(at(5)).toEqual([[-1, -0.5], [0, -0.5], [1, -0.5], [-0.5, 0.5], [0.5, 0.5]]);
   });
-  test('기준 접시의 칸은 ref{j}, zone plate:ref', () => {
+  test('9칸 접시는 3×3, id p{i}s{j}, zone plate:{i}', () => {
+    const s = plateSlots(1, 9);
+    expect(s).toHaveLength(9);
+    expect(s.every((x) => x.zone === 'plate:1')).toBe(true);
+    expect(s[0]?.id).toBe('p1s0');
+    expect(s[0]?.center.x).toBeCloseTo(4.6 - 1, 10);
+    expect(s[0]?.center.y).toBe(-1);
+    expect(s[8]?.center.x).toBeCloseTo(4.6 + 1, 10);
+    expect(s[8]?.center.y).toBe(1);
+    expect(plateSlots(2, 5).map((x) => x.id)).toEqual(['p2s0', 'p2s1', 'p2s2', 'p2s3', 'p2s4']);
+  });
+  test('기준 접시의 칸은 ref{j}, zone plate:ref, 기준 접시 중심 둘레', () => {
     const s = refSlots(3);
     expect(s.map((x) => x.id)).toEqual(['ref0', 'ref1', 'ref2']);
     expect(s.every((x) => x.zone === 'plate:ref')).toBe(true);
-    expect(s[0]?.center).toEqual({ x: -4.2 - 1, y: -1 });
+    expect(s[0]?.center).toEqual({ x: -6, y: 0 });
   });
   test('plateOf: 칸 id의 접시 번호(기준 접시·모르는 id는 null)', () => {
     expect(plateOf('p0s0')).toBe(0);
@@ -63,9 +80,27 @@ describe('좌표', () => {
 });
 
 describe('접시 모양', () => {
-  test('원판 반지름은 칸들의 가장 먼 중심 + 0.7, 톤은 인자대로', () => {
-    const v = plateView('plate:0', plateCenter(0), 4, 'done', true);
-    expect(v).toEqual({ id: 'plate:0', center: { x: 0, y: 0 }, radius: Math.SQRT2 + 0.7, tone: 'done', showSlots: true });
+  test('원판 반지름은 쓰는 칸의 가장 먼 가장자리 + 0.7이라 k에 따라 다르다', () => {
+    const r = (k: number) => plateView('plate:0', plateCenter(0), k, 'done', true).radius;
+    expect(r(2)).toBeCloseTo(1.0 + 0.7, 10); // 칸 가장자리 x = ±1.0
+    expect(r(3)).toBeCloseTo(1.5 + 0.7, 10);
+    expect(r(4)).toBeCloseTo(1.5 + 0.7, 10);
+    expect(r(9)).toBeCloseTo(1.5 + 0.7, 10);
+    expect(r(2)).toBeLessThan(r(3));
+  });
+  test('id·중심·톤·칸 표시는 인자대로', () => {
+    expect(plateView('plate:0', plateCenter(0), 4, 'done', false)).toMatchObject({ id: 'plate:0', center: { x: 0, y: 0 }, tone: 'done', showSlots: false });
+  });
+});
+
+describe('assertPlateProblem', () => {
+  const p = (k: number, m: number): Problem => ({ kind: 'groups', k, m, n: k * m, answer: m, choices: [] });
+  test('k 상한은 인자(기본 5): 10씩 뛰어 세기는 maxK 10으로 받는다', () => {
+    expect(() => assertPlateProblem('t', p(5, 5))).not.toThrow();
+    expect(() => assertPlateProblem('t', p(10, 3))).toThrow(/k는 2\.\.5/);
+    expect(() => assertPlateProblem('t', p(10, 3), 10)).not.toThrow();
+    expect(() => assertPlateProblem('t', p(11, 2), 10)).toThrow(/k는 2\.\.10/);
+    expect(() => assertPlateProblem('t', p(2, 6), 10)).toThrow(/m은 2\.\.5/);
   });
 });
 

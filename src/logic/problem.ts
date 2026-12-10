@@ -63,6 +63,7 @@ export type Answer =
 export const borrows = (a: number, b: number): boolean => a % 10 < b;
 
 export type SubProblem = Extract<Problem, { kind: 'sub' }>;
+export type GroupsProblem = Extract<Problem, { kind: 'groups' }>;
 
 /** "count:7" "compare:3,7" "fill:3" "bundle:23" "build:23" "picture:23" "add:8+5" "sub:23-5" "equation:17+8" "equation:23-5" "groups:4x3" */
 export function problemKey(p: { kind: Problem['kind'] } & Record<string, unknown>): string {

@@ -39,7 +39,7 @@ describe('init', () => {
     expect(ps[0]?.home).toEqual({ x: 0, y: 3 });
     expect(ps[11]?.home).toEqual({ x: 4, y: 4 });
     expect(def.slots(s).map((x) => x.id)).toEqual(['p0s0', 'p0s1', 'p0s2', 'p0s3']);
-    expect(def.plates?.(s)).toEqual([{ id: 'plate:0', center: { x: 0, y: 0 }, radius: Math.SQRT2 + 0.7, tone: 'open', showSlots: true }]);
+    expect(def.plates?.(s)).toEqual([{ id: 'plate:0', center: { x: 0, y: 0 }, radius: 2.2, tone: 'open', showSlots: true }]);
     expect(s.phase).toBe('manipulate');
     expect(s.effects).toEqual([{ t: 'say', line: 'intro', vars }]);
   });

@@ -1,7 +1,7 @@
 // make-groups (math.b4.s1): 낱개 n개를 k개씩 접시에 담고, 몇 묶음인지 묻는다.
 // 접시는 하나로 시작해 찬 접시가 생길 때마다 다음 접시가 하나 생긴다(최대 m개). 찬 접시의 블록은 묶음으로 고정된다.
 import type { Answer, Problem } from '../problem.js';
-import type { ActivityDef, Effect, LineVarsEntry, PieceView, PlateView, SlotView, Vec2 } from './contract.js';
+import type { ActivityDef, LineVarsEntry, PieceView, PlateView, SlotView, Vec2 } from './contract.js';
 import { judge, linesOf } from './flow.js';
 import {
   assertPlateProblem,
@@ -33,7 +33,7 @@ function slotsOf(s: PlateState): SlotView[] {
 function platesOf(s: PlateState): PlateView[] {
   const { k, m } = s.problem;
   const full = new Set(fullPlates(s.pieces, k));
-  return Array.from({ length: shown(s.pieces, k, m) }, (_, i) => plateView(`plate:${i}`, plateCenter(i), k, full.has(i) ? 'done' : 'open', true));
+  return Array.from({ length: shown(s.pieces, k, m) }, (_, i) => plateView(plateZone(i), plateCenter(i), k, full.has(i) ? 'done' : 'open', true));
 }
 
 function init(problem: Problem, opts: { interaction: 'drag' | 'tap'; explain?: boolean }): PlateState {
@@ -56,7 +56,7 @@ function drop(state: PlateState, pieceId: string, at: Vec2): PlateState {
   if (flow === null) return state;
   const next: PlateState = { ...state, pieces: flow.pieces, effects: flow.effects };
   if (!flow.snapped || !pileEmpty(next.pieces)) return next;
-  return { ...next, phase: 'ask', effects: [...next.effects, { t: 'say', line: 'ask', vars: groupsVars(state.problem) } as Effect] };
+  return { ...next, phase: 'ask', effects: [...next.effects, { t: 'say', line: 'ask', vars: groupsVars(state.problem) }] };
 }
 
 function answer(state: PlateState, value: Answer): PlateState {

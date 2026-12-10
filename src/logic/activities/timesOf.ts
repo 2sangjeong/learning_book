@@ -19,6 +19,7 @@ import {
   plateReduce,
   plateSlots,
   plateView,
+  plateZone,
   refSlots,
   REF_CENTER,
   type PlateState,
@@ -36,7 +37,7 @@ function platesOf(s: PlateState): PlateView[] {
   const full = new Set(fullPlates(s.pieces, k));
   return [
     plateView(PLATE_ZONE_REF, REF_CENTER, k, 'reference', true),
-    ...Array.from({ length: MAX_PLATES }, (_, i) => plateView(`plate:${i}`, plateCenter(i), k, full.has(i) ? 'done' : 'open', true)),
+    ...Array.from({ length: MAX_PLATES }, (_, i) => plateView(plateZone(i), plateCenter(i), k, full.has(i) ? 'done' : 'open', true)),
   ];
 }
 

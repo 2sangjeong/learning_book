@@ -52,7 +52,7 @@ describe('init', () => {
       ['plate:3', 'open'],
       ['plate:4', 'open'],
     ]);
-    expect(plates[0]?.center).toEqual({ x: -4.2, y: 0 });
+    expect(plates[0]?.center).toEqual({ x: -5, y: 0 });
     expect(s.phase).toBe('manipulate');
     expect(s.effects).toEqual([{ t: 'say', line: 'intro', vars }]);
   });
