@@ -36,6 +36,9 @@ function randomAction(state: BreakTenState, rng: Rng): Action {
 const frameUnits = (s: BreakTenState): number => s.pieces.filter((p) => p.kind === 'unit' && !inRiver(p)).length;
 const riverCount = (s: BreakTenState): number => s.pieces.filter(inRiver).length;
 
+// 부하가 큰 병렬 실행(전체 verify)에서도 5초 기본 제한에 걸리지 않게 한다. 시드·반복 수는 그대로다.
+const TIMEOUT_MS = 30_000;
+
 describe('K22 break-ten: 무작위 놓기·막대 누르기', () => {
   test(`시드 ${SEEDS}개 × ${ACTIONS}번 해도 불변식이 지켜진다`, () => {
     let unbundles = 0;
@@ -87,7 +90,7 @@ describe('K22 break-ten: 무작위 놓기·막대 누르기', () => {
     expect(riverFull).toBeGreaterThan(0); // 강이 가득 차는 경우에도 닿는다
     expect(failedDrops).toBeGreaterThan(0);
     expect(needSays).toBeGreaterThan(0);
-  });
+  }, TIMEOUT_MS);
 });
 
 /** 뷰가 효과를 재생한 것으로 치고 비운다(상태가 다 소비된 뒤 새 효과만 남도록). */

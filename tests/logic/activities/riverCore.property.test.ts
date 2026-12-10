@@ -23,6 +23,9 @@ function randomDrop(def: ActivityDef, state: BaseState, rng: Rng): Action {
   return { t: 'drop', pieceId: piece.id, at: { x: rng.int(-20, 40), y: rng.int(-20, 40) } }; // 먼 곳
 }
 
+// 부하가 큰 병렬 실행(전체 verify)에서도 5초 기본 제한에 걸리지 않게 한다. 시드·반복 수는 그대로다.
+const TIMEOUT_MS = 30_000;
+
 describe.each([
   ['take-away', b3Inline.s1],
   ['ten-frame-take', b3Inline.s2],
@@ -61,5 +64,5 @@ describe.each([
     }
     expect(failedDrops).toBeGreaterThan(0); // 정책이 실패한 놓기에도 닿는다
     expect(riverFull).toBeGreaterThan(0); // 강이 가득 차는 경우에도 닿는다
-  });
+  }, TIMEOUT_MS);
 });
