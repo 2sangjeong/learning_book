@@ -44,6 +44,7 @@
 | 2026-12-10 14:20 | staging | deploy | 95fdf2c | ok(quick) |
 | 2026-12-10 14:56 | staging | deploy | 64c4d70 | ok(full) |
 | 2026-12-10 16:02 | staging | voice-push | 64c4d70 | ok(papa) |
+| 2026-12-10 19:22 | staging | deploy | 1295351 | ok(quick) |
 
 ## 운영 승인자 기록
 
