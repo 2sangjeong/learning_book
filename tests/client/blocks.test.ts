@@ -83,6 +83,19 @@ test('createBlocks.setItems: tone taken인 낱개는 COLORS.taken으로 그린�
   blocks.dispose();
 });
 
+test('createBlocks.setSlots: 몇씩 몇 묶음의 칸 45개가 모두 그려지고, 한도(64)를 넘으면 잘린다', () => {
+  const scene = new THREE.Scene();
+  const blocks = createBlocks(scene, { unitCap: 1, rodCap: 1, shadows: false });
+  const slots = scene.children.find((o): o is THREE.InstancedMesh => o instanceof THREE.InstancedMesh && o.geometry instanceof THREE.PlaneGeometry && o.name !== 'bands');
+  if (slots === undefined) throw new Error('칸 메시가 없다');
+  const centers = (n: number) => Array.from({ length: n }, (_, i) => ({ x: i, y: 0 }));
+  blocks.setSlots(centers(45));
+  expect(slots.count).toBe(45);
+  blocks.setSlots(centers(70));
+  expect(slots.count).toBe(64);
+  blocks.dispose();
+});
+
 test('createBlocks.setBands: 사각형마다 강 색 판 하나를 칸 판보다 낮게 눕혀 그리고, []이면 지운다', () => {
   const scene = new THREE.Scene();
   const blocks = createBlocks(scene, { unitCap: 1, rodCap: 1, shadows: false });

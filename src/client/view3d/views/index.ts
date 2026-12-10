@@ -15,6 +15,7 @@ import { createTenFrameFillView } from './tenFrameFill.js';
 
 export const viewFactories: Partial<Record<ActivityType, (interaction: 'drag' | 'tap') => ActivityView>> = {
   'break-ten': createBreakTenView,
+  'build-groups': createPlatesView,
   'bundle-ten': createBundleTenView,
   combine: createCombineView,
   'count-objects': createCountObjectsView,

@@ -150,6 +150,22 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
         if (wrong && g === order[0]) step1({ t: 'tap', pieceId: piece.id });
       }
     }
+    if (step.activity === 'build-groups' && problem.kind === 'groups') {
+      // 몇씩 몇 묶음: 접시 m개에 k개씩 담고 다 했어요. 오답 경로는 마지막 접시를 한 개 모자라게 담아 보고, 같이 센 뒤 채운다.
+      const put = (plate: number, cell: number): void => {
+        const piece = def.pieces(s).find((p) => p.slot === null);
+        const slot = def.slots(s).find((c) => c.id === `p${plate}s${cell}`);
+        if (piece === undefined || slot === undefined) throw new Error(`놓을 곳이 없다: p${plate}s${cell}`);
+        step1({ t: 'drop', pieceId: piece.id, at: slot.center });
+      };
+      for (let i = 0; i < problem.m; i++) for (let j = 0; j < problem.k - (wrong && i === problem.m - 1 ? 1 : 0); j++) put(i, j);
+      step1({ t: 'submit' });
+      if (wrong) {
+        step1({ t: 'helpDone' });
+        put(problem.m - 1, problem.k - 1);
+        step1({ t: 'submit' });
+      }
+    }
     let tapped = false;
     while (s.phase === 'manipulate') {
       // 강 활동(sub)은 틀의 낱개(끝에서부터)를 빈 강 칸으로 끌어 덜어 낸다. 낱개가 모자라면(막대 풀어 빼기) 막대를 한 번 눌러 푼다. 그 밖의 활동은 공급대의 낱개를 빈 칸에 놓는다.

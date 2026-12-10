@@ -69,7 +69,7 @@ export function createBlocks(scene: Scene, opts: BlocksOptions): Blocks {
   const white = (color: number): MeshStandardMaterial => new MeshStandardMaterial({ color });
   const units = new InstancedMesh(new BoxGeometry(UNIT_SIZE, UNIT_SIZE, UNIT_SIZE), white(0xffffff), opts.unitCap);
   const rods = new InstancedMesh(new BoxGeometry(UNIT_SIZE, UNIT_SIZE, ROD_LENGTH), white(0xffffff), opts.rodCap);
-  const slotCap = 32;
+  const slotCap = 64; // 몇씩 몇 묶음: 접시 5 × 9칸 = 45
   const slotMesh = new InstancedMesh(new PlaneGeometry(UNIT_SIZE, UNIT_SIZE), white(COLORS.slot), slotCap);
   slotMesh.rotation.x = -Math.PI / 2;
   slotMesh.count = 0;

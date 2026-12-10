@@ -22,6 +22,7 @@ const stepOf = (c: ContentDoc, id: string): StepDef => {
 const plain = stepOf(full, 'math.b1.s1'); // N=3, parentConfirm false
 const core = stepOf(full, 'math.b1.s3'); // N=3, parentConfirm true
 const breakTenStep = stepOf(full, 'math.b3.s3'); // N=3, parentConfirm true (3권 핵심)
+const buildGroupsStep = stepOf(full, 'math.b4.s3'); // N=3, parentConfirm true (4권 핵심)
 const open = (stepId: string): StepProgress => ({ stepId, cleanKeys: [], state: 'open' });
 const ev = (problemKey: string, clean = true): { problemKey: string; clean: boolean; ts: string } => ({ problemKey, clean, ts: 't' });
 const solveAll = (p: StepProgress, step: StepDef, keys: string[]): StepProgress => keys.reduce((acc, k) => applySolve(acc, step, ev(k)), p);
@@ -99,6 +100,26 @@ describe('K16 break-ten(math.b3.s3)', () => {
     let completes = 0;
     for (let i = 0; i < 100; i++) {
       p = applySolve(p, breakTenStep, ev(`sub:${11 + rnd(20)}-${2 + rnd(8)}`));
+      if (p.state === 'complete') completes++;
+    }
+    expect(completes).toBe(0);
+    expect(p.state).toBe('awaitingConfirm');
+  });
+});
+
+describe('K16 build-groups(math.b4.s3)', () => {
+  test('무작위 clean 풀이 100번을 넣어도 complete 0건, 마지막 state는 awaitingConfirm', () => {
+    expect(buildGroupsStep.activity).toBe('build-groups');
+    expect(buildGroupsStep.mastery.parentConfirm).toBe(true);
+    let seed = 46;
+    const rnd = (n: number): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return (seed >>> 16) % n; // 낮은 비트는 주기가 짧아 키가 몇 개로 몰린다
+    };
+    let p = open(buildGroupsStep.id);
+    let completes = 0;
+    for (let i = 0; i < 100; i++) {
+      p = applySolve(p, buildGroupsStep, ev(`groups:${2 + rnd(4)}x${2 + rnd(4)}`));
       if (p.state === 'complete') completes++;
     }
     expect(completes).toBe(0);

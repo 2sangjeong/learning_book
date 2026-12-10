@@ -13,6 +13,7 @@ import { TAP_SUPPORTED } from '../../src/logic/problem.js';
 import { createRng, type Rng } from '../../src/logic/rng.js';
 import { MAT_CAPACITY } from '../../src/logic/activities/placeValueBuild.js';
 import { skipGroupOf, type SkipCountState } from '../../src/logic/activities/skipCount.js';
+import { plateOf } from '../../src/logic/activities/plateCore.js';
 import { buildManifest, COUNT_WORDS, GROUP_WORDS, MAX_COUNT, speechKey } from '../../src/logic/voice.js';
 
 const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../content/math.json'));
@@ -86,6 +87,18 @@ function randomAction(def: ActivityDef, state: BaseState, rng: Rng, interaction:
       const pool = rng.next() < 0.7 ? free.filter((s) => load(s.zone) === fullest) : free;
       return { t: 'drop', pieceId: rng.pick(pile).id, at: { ...rng.pick(pool).center } };
     }
+  }
+  // 몇씩 몇 묶음은 접시 m개에 k개씩 놓아야 묻는 데까지 간다: "아직 k개가 안 된 접시 중 앞쪽 m개 안의 빈 칸"에 자주 놓고, 어느 정도 놓았으면 다 했어요를 누른다.
+  if (def.type === 'build-groups' && state.phase === 'manipulate') {
+    const { k, m } = state.problem as Extract<Problem, { kind: 'groups' }>;
+    const load = (i: number): number => pieces.filter((p) => plateOf(p.slot) === i).length;
+    if (rng.next() < 0.1 && pieces.some((p) => p.slot !== null)) return { t: 'submit' };
+    const pile = pieces.filter((p) => p.slot === null);
+    const open = slots.filter((s) => {
+      const i = plateOf(s.id) ?? -1;
+      return i < m && load(i) < k && !pieces.some((p) => p.slot === s.id);
+    });
+    if (rng.next() < 0.6 && pile.length > 0 && open.length > 0) return { t: 'drop', pieceId: rng.pick(pile).id, at: { ...rng.pick(open).center } };
   }
   // 뛰어 세기는 안 센 접시(막대)의 블록을 눌러야 끝까지 간다: 그쪽으로 자주 치우친다(센 접시를 다시 누르는 경우도 남는다).
   if (def.type === 'skip-count' && state.phase === 'manipulate' && rng.next() < 0.6) {
@@ -167,6 +180,7 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
       if (step.activity === 'place-value-build') expect(beyondThirty).toBeGreaterThan(0); // 넘친 매트까지 실제로 닿는다
       if (step.activity === 'make-groups') expect(groupWords).toBeGreaterThan(0); // 오답 도움의 묶음 세기에 실제로 닿는다
       if (step.activity === 'times-of') expect(lines.has('fillPlates')).toBe(true); // 덜 찬 접시 안내에 실제로 닿는다
+      if (step.activity === 'build-groups') expect(lines.has('help') && lines.has('ask') && lines.has('equation') && groupWords > 0).toBe(true); // 틀린 다 했어요의 도움과 맞게 만든 뒤 묻기에 실제로 닿는다
       if (step.activity === 'skip-count') expect(lines.has('countTick') && lines.has('help')).toBe(true); // 누적 세기와 오답 도움에 실제로 닿는다
     });
   }

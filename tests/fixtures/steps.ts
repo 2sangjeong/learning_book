@@ -39,9 +39,10 @@ export const steps = {
   b3s2: pick<SubGen>('math.b3.s2'),
   b3s3: pick<SubGen>('math.b3.s3'),
   b3s4: pick<EquationGen>('math.b3.s4'),
-  // 4권(곱하기 산): 내용 JSON에 들어온 단계(3·5단계는 T46·T48이 더한다)
+  // 4권(곱하기 산): 내용 JSON에 들어온 단계(5단계는 T48이 더한다)
   b4s1: pick<GroupsGen>('math.b4.s1'),
   b4s2: pick<GroupsGen>('math.b4.s2'),
+  b4s3: pick<GroupsGen>('math.b4.s3'),
   b4s4: pick<GroupsGen>('math.b4.s4'),
 };
 

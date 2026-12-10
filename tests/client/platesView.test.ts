@@ -46,6 +46,17 @@ describe('접시 뷰의 화면 범위(최대 배치)', () => {
     for (const sl of def.slots(s)) expect(inside(b, sl.center.x, sl.center.y, 0.5), sl.id).toBe(true);
     for (const pc of def.pieces(s)) expect(inside(b, pc.home.x, pc.home.y, 0.5), pc.id).toBe(true);
   });
+  test('몇씩 몇 묶음: 9칸 접시 5개·칸 45개·더미 n+3(최대 28)·원판이 모두 같은 범위 안에 들어온다', () => {
+    const def = activities['build-groups']!;
+    const b = boundsOf();
+    for (const p of problems.filter((q) => q.kind === 'groups' && q.n <= 25)) {
+      const s = def.init(p, { interaction: 'drag' });
+      expect(def.slots(s)).toHaveLength(45);
+      for (const sl of def.slots(s)) expect(inside(b, sl.center.x, sl.center.y, 0.5), sl.id).toBe(true);
+      for (const pc of def.pieces(s)) expect(inside(b, pc.home.x, pc.home.y, 0.5), pc.id).toBe(true);
+      for (const pl of def.plates!(s)) expect(inside(b, pl.center.x, pl.center.y, pl.radius), pl.id).toBe(true);
+    }
+  });
   test('뛰어 세기 10씩 막대(y 방향으로 길다)도 범위 안에 들어오고, 막대가 없으면 범위는 그대로다', () => {
     const def = activities['skip-count']!;
     const rods = def.pieces(def.init({ kind: 'groups', k: 10, m: 3, n: 30, answer: 30, choices: [] }, { interaction: 'drag' }));
