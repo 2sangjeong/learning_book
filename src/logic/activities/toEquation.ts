@@ -1,11 +1,13 @@
 // to-equation (math.b2.s4): 그림(왼쪽 a = 막대 + 낱개, 오른쪽 b = 낱개)을 보고 식 카드를 고른 뒤 합 카드를 고른다.
 // op '-'(math.b3.s4): 그림 칸 하나에 a개를 그리고 덜어 낼 b개에 빗금(takenAway)을 쳐 보여 준다. 식 → 차 흐름은 같다.
+// op 'x'(math.b4.s5): 접시 m개를 둥근 칸으로 한 줄, 칸마다 점 k개를 보여 준다. 식 카드를 맞히면 "넷씩 세 묶음, 사의 세 배, 사 곱하기 삼"(readTimes)을 읽고 합(곱)을 묻는다.
 // 조작할 블록은 없다. 묻는 단계(askStage)가 식 → 합으로 바뀌며 phase는 계속 ask다.
 import type { Answer, Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, PictureScene, PieceView, SlotView, Vec2 } from './contract.js';
 import { consumeEffects, countRodsThenUnits, countTwoGroups, judge, linesOf, resumeAsk } from './flow.js';
 import { judgeAnswer } from '../problem.js';
-import { equationScene, layoutEquation, layoutSubtraction, subtractionScene } from './equationLayout.js';
+import { equationScene, layoutEquation, layoutSubtraction, layoutTimes, subtractionScene, timesScene } from './equationLayout.js';
+import { readNumber } from '../korean.js';
 
 type EqProblem = Extract<Problem, { kind: 'equation' }>;
 export interface ToEquationState extends BaseState<EqProblem> {
@@ -15,10 +17,16 @@ export interface ToEquationState extends BaseState<EqProblem> {
 
 const MAX_SUM = 39; // 그림 범위(막대 3개) 안
 const MAX_SUB_A = 30; // 빼기 그림: 수 범위 상한
+const MAX_PRODUCT = 30; // 곱하기 그림: 곱 상한(설계 §2)
 
 const isSub = (p: EqProblem): boolean => p.op === '-';
+const isTimes = (p: EqProblem): boolean => p.op === 'x';
 
 const varsOf = (p: EqProblem): Record<string, number> => ({ a: p.a, b: p.b, sum: p.sum });
+/** 곱하기 식 줄(equation)의 변수: b(묶음 수)가 3·4·5 이상이면 " + a"가 한 번씩 더 붙는다(r3·r4·r5). */
+const timesVars = (p: EqProblem): Record<string, number> => ({ ...varsOf(p), r3: p.b >= 3 ? 1 : 0, r4: p.b >= 4 ? 1 : 0, r5: p.b >= 5 ? 1 : 0 });
+/** readTimes 줄은 두 수만 읽는다. */
+const readVars = (p: EqProblem): Record<string, number> => ({ a: p.a, b: p.b });
 const unitsOf = (prefix: string, at: Vec2[]): PieceView[] => at.map((home, i) => ({ id: `${prefix}${i}`, kind: 'unit' as const, slot: null, home, fixed: true }));
 const leftOf = (pieces: PieceView[]): PieceView[] => pieces.filter((p) => p.id.startsWith('a'));
 const rightOf = (pieces: PieceView[]): PieceView[] => pieces.filter((p) => p.id.startsWith('b'));
@@ -26,6 +34,7 @@ const rightOf = (pieces: PieceView[]): PieceView[] => pieces.filter((p) => p.id.
 function init(problem: Problem, opts: { interaction: 'drag' | 'tap'; explain?: boolean }): ToEquationState {
   if (problem.kind !== 'equation') throw new Error(`to-equation: equation 문제가 아니다: ${problem.kind}`);
   if (isSub(problem)) return initSub(problem, opts.explain ?? false);
+  if (isTimes(problem)) return initTimes(problem, opts.explain ?? false);
   if (problem.a < 1 || problem.b < 1 || problem.sum > MAX_SUM) {
     throw new Error(`to-equation: 범위(a, b ≥ 1, 합 ≤ ${MAX_SUM})를 벗어났다: ${problem.a}+${problem.b}`);
   }
@@ -76,6 +85,38 @@ function initSub(problem: EqProblem, explain: boolean): ToEquationState {
   };
 }
 
+/** 곱하기 그림: 접시 i의 점 j는 `p{i}u{j}`(접시마다 같은 앞부분이라 같이 세기에서 그 접시의 칸을 강조한다). */
+function initTimes(problem: EqProblem, explain: boolean): ToEquationState {
+  if (problem.a < 2 || problem.b < 2 || problem.a * problem.b > MAX_PRODUCT || problem.sum !== problem.a * problem.b) {
+    throw new Error(`to-equation: 범위(a, b ≥ 2, 곱 ≤ ${MAX_PRODUCT})를 벗어났다: ${problem.a}x${problem.b} = ${problem.sum}`);
+  }
+  const vars = varsOf(problem);
+  const layout = layoutTimes(problem.a, problem.b);
+  return {
+    problem,
+    phase: 'ask',
+    askStage: 'equation',
+    explain,
+    helpUsed: false,
+    result: null,
+    effects: [
+      { t: 'say', line: 'introPicture', vars },
+      { t: 'say', line: 'askEquation', vars },
+    ],
+    pieces: layout.dots.flatMap((dots, i) => dots.map((home, j) => ({ id: `p${i}u${j}`, kind: 'unit' as const, slot: null, home, fixed: true }))),
+  };
+}
+
+/** 곱하기 같이 세기: 낱개를 처음부터 끝까지 누적(하나, 둘…)으로 세고, 접시 하나를 다 센 뒤마다 쉰다(groupStarts). */
+function countTimes(pieces: PieceView[], perPlate: number): Effect {
+  return {
+    t: 'countTogether',
+    spoken: pieces.map((_, i) => readNumber(i + 1, 'native')),
+    highlight: pieces.map((p) => p.id),
+    groupStarts: Array.from({ length: pieces.length / perPlate - 1 }, (_, i) => (i + 1) * perPlate),
+  };
+}
+
 /** 빼기 같이 세기: a 전체(막대 → 풀린 10 → 낱개)를 누적해 센 뒤 쉬고, 빗금 친 b개를 하나부터 센다. */
 function countSubAll(pieces: PieceView[]): Effect {
   const c = countTwoGroups(pieces, pieces.filter((p) => p.takenAway === true), false);
@@ -93,21 +134,28 @@ function answer(state: ToEquationState, value: Answer): ToEquationState {
   const isCard = typeof value === 'object' && 'a' in value;
   if (state.phase !== 'ask' || isCard !== (state.askStage === 'equation')) return state; // 그 단계의 카드 모양이 아니면 무시한다
   const sub = isSub(state.problem);
+  const times = isTimes(state.problem);
   const left = leftOf(state.pieces);
   const right = rightOf(state.pieces);
   if (state.askStage === 'sum') {
-    // 빼기: 빗금 없는 것(남는 것)만 막대 → 낱개 누적으로 센다
-    const count = sub ? countRodsThenUnits(state.pieces.filter((p) => p.takenAway !== true)) : countGroups(left, right, true);
+    // 빼기: 빗금 없는 것(남는 것)만 막대 → 낱개 누적으로 센다. 곱하기: 점을 처음부터 누적으로 세고 접시 사이에서 쉰다.
+    const count = times
+      ? countTimes(state.pieces, state.problem.a)
+      : sub
+        ? countRodsThenUnits(state.pieces.filter((p) => p.takenAway !== true))
+        : countGroups(left, right, true);
     return judge(state, value, {
-      right: [{ t: 'showEquation', line: 'equation', vars }],
+      right: [{ t: 'showEquation', line: 'equation', vars: times ? timesVars(state.problem) : vars }],
       help: [{ t: 'say', line: 'help', vars }, count],
     });
   }
   if (!judgeAnswer(state.problem, value)) {
-    const count = sub ? countSubAll(state.pieces) : countGroups(left, right, false);
+    const count = times ? countTimes(state.pieces, state.problem.a) : sub ? countSubAll(state.pieces) : countGroups(left, right, false);
     return judge(state, value, { right: [], help: [{ t: 'say', line: 'help', vars }, count] });
   }
-  return { ...state, askStage: 'sum', effects: [...state.effects, { t: 'say', line: 'ask', vars }] };
+  // 곱하기는 식 카드를 맞히면 "넷씩 세 묶음, 사의 세 배, 사 곱하기 삼"을 읽어 주고 묻는다.
+  const read: Effect[] = times ? [{ t: 'say', line: 'readTimes', vars: readVars(state.problem) }] : [];
+  return { ...state, askStage: 'sum', effects: [...state.effects, ...read, { t: 'say', line: 'ask', vars }] };
 }
 
 function reduce(state: ToEquationState, action: Action): ToEquationState {
@@ -127,12 +175,17 @@ function reduce(state: ToEquationState, action: Action): ToEquationState {
 function scene(state: ToEquationState): PictureScene {
   const shown = { numbers: state.askStage === 'sum', sum: state.result !== null };
   if (isSub(state.problem)) return subtractionScene(state.problem.a, state.problem.b, shown);
+  if (isTimes(state.problem)) return timesScene(state.problem.a, state.problem.b, shown);
   return equationScene(state.problem.a, state.problem.b, shown);
 }
 
 /** explain 여부와 상관없다: 처음부터 ask다. */
 function lineVars(problem: Problem): LineVarsEntry[] {
   if (problem.kind !== 'equation') throw new Error(`to-equation: equation 문제가 아니다: ${problem.kind}`);
+  if (isTimes(problem)) {
+    const vars = varsOf(problem);
+    return [...linesOf(vars, 'introPicture', 'askEquation'), { line: 'readTimes', vars: readVars(problem) }, ...linesOf(vars, 'ask'), { line: 'equation', vars: timesVars(problem) }, ...linesOf(vars, 'help')];
+  }
   return linesOf(varsOf(problem), 'introPicture', 'askEquation', 'ask', 'equation', 'help');
 }
 

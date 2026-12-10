@@ -39,11 +39,12 @@ export const steps = {
   b3s2: pick<SubGen>('math.b3.s2'),
   b3s3: pick<SubGen>('math.b3.s3'),
   b3s4: pick<EquationGen>('math.b3.s4'),
-  // 4권(곱하기 산): 내용 JSON에 들어온 단계(5단계는 T48이 더한다)
+  // 4권(곱하기 산): 내용 JSON에 들어온 단계
   b4s1: pick<GroupsGen>('math.b4.s1'),
   b4s2: pick<GroupsGen>('math.b4.s2'),
   b4s3: pick<GroupsGen>('math.b4.s3'),
   b4s4: pick<GroupsGen>('math.b4.s4'),
+  b4s5: pick<EquationGen>('math.b4.s5'),
 };
 
 /**
@@ -87,7 +88,7 @@ export const b3Inline = {
 /**
  * 4권(곱하기 산) 단계의 생성기 값(M8 계획 §1.1)을 내용 JSON 없이 담은 인라인 단계. k5 시험은 내용 JSON에 같은 id가 있으면 그쪽을 쓴다.
  * (1·4단계는 steps.b4s1·b4s4가 내용 JSON의 것이다. 생성기 값이 인라인과 같은지는 generators 시험이 지킨다.)
- * 5단계(그림을 식으로, op 'x')는 T48이 더한다.
+ * 5단계(그림을 식으로, op 'x')는 인라인 없이 내용 JSON의 것을 쓴다(steps.b4s5).
  */
 export const b4Inline = {
   s1: inline('math.b4.s1', 'make-groups', { k: [2, 5], m: [2, 5], n: [4, 20], answer: 'm', noRepeatLast: 5, choices: nearTight } satisfies GroupsGen),

@@ -87,6 +87,8 @@ export function enumerateSpace(activity: ActivityType, cfg: GeneratorConfig): Pr
         for (const b of ints(c.b)) {
           if (c.op === '-') {
             if (b >= 1 && a - b >= 1 && within(a - b, c.sum)) out.push({ kind: 'equation', op: '-', a, b, sum: a - b });
+          } else if (c.op === 'x') {
+            if (within(a * b, c.sum)) out.push({ kind: 'equation', op: 'x', a, b, sum: a * b });
           } else if (within(a + b, c.sum)) out.push({ kind: 'equation', a, b, sum: a + b });
         }
       break;

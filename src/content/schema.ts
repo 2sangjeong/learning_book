@@ -10,7 +10,7 @@ export const ACTIVITY_VARS: Record<ActivityType, readonly string[]> = {
   combine: ['a', 'b', 'sum', 'k'],
   'ten-frame-add': ['a', 'b', 'sum', 'fill', 'rest'],
   'cross-ten': ['a', 'b', 'sum', 'tens', 'ones'],
-  'to-equation': ['a', 'b', 'sum'],
+  'to-equation': ['a', 'b', 'sum', 'r3', 'r4', 'r5'],
   'take-away': ['a', 'b', 'diff', 'k'],
   'ten-frame-take': ['a', 'b', 'diff', 'k'],
   'break-ten': ['a', 'b', 'diff', 'tens', 'ones', 'k'],
@@ -139,7 +139,7 @@ const generators = {
     required: ['a', 'b', 'sum', 'noRepeatLast', 'eqChoices', 'choices'],
     additionalProperties: false,
     properties: {
-      op: { const: '-' },
+      op: { enum: ['-', 'x'] },
       a: range,
       b: range,
       sum: range,
@@ -197,8 +197,14 @@ const generatorFor: Array<[ActivityType[], object, string[]]> = [
   [['make-groups', 'skip-count', 'build-groups', 'times-of'], groupsGenerator, []],
 ];
 
+/** to-equation의 op가 'x'(4권 5단계)이면 lines에 readTimes("넷씩 세 묶음, 사의 세 배, 사 곱하기 삼")가 필수다. */
+const timesNeedsReadTimes = {
+  if: { type: 'object', required: ['activity', 'generator'], properties: { activity: { const: 'to-equation' }, generator: { type: 'object', required: ['op'], properties: { op: { const: 'x' } } } } },
+  then: { properties: { lines: { type: 'object', required: ['readTimes'] } } },
+};
+
 /** activity별 if/then: generator 모양과 필수 lines 키를 고른다. */
-const perActivity = generatorFor.flatMap(([acts, gen, extraRequired]) =>
+const perActivity = [...generatorFor.flatMap(([acts, gen, extraRequired]) =>
   acts.map((activity) => ({
     if: { type: 'object', required: ['activity'], properties: { activity: { const: activity } } },
     then: {
@@ -208,7 +214,7 @@ const perActivity = generatorFor.flatMap(([acts, gen, extraRequired]) =>
       },
     },
   })),
-);
+), timesNeedsReadTimes];
 
 export const contentSchema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',

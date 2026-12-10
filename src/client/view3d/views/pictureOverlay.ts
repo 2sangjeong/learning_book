@@ -76,7 +76,7 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
   function drawScene(root: SVGSVGElement, scene: PictureScene): void {
     boxes.length = 0;
     for (const b of scene.boxes) {
-      const path = el('path', { d: roundedRectPath(b.x, b.y, b.w, b.h, BOX_RADIUS), fill: 'none', stroke: BOX_STROKE, 'stroke-width': BOX_STROKE_W, 'data-testid': `picture-box-${b.id}` });
+      const path = el('path', { d: roundedRectPath(b.x, b.y, b.w, b.h, b.radius ?? BOX_RADIUS), fill: 'none', stroke: BOX_STROKE, 'stroke-width': BOX_STROKE_W, 'data-testid': `picture-box-${b.id}` });
       root.append(path);
       boxes.push({ el: path, pieces: b.pieces });
     }

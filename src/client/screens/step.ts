@@ -8,7 +8,7 @@ import { canEnterStep, effectiveMode, PEEK_NEEDS_PIN } from '../mapModel.js';
 import { clearPeek, hasPeek } from '../peekGrant.js';
 import { formatRoute, type StepMode } from '../router.js';
 import { button, clear, h } from '../dom.js';
-import type { ChoiceSpec } from '../choiceSpec.js';
+import { equationLabel, type ChoiceSpec } from '../choiceSpec.js';
 import { createStepController, submitVisible } from '../stepController.js';
 import type { Stage } from '../view3d/contract.js';
 import { mountStage } from '../view3d/mountStage.js';
@@ -29,10 +29,10 @@ function renderChoices(host: HTMLElement, spec: ChoiceSpec | null, answer: (v: A
   if (spec.kind === 'number') {
     for (const n of spec.choices) host.append(card(String(n), () => answer(n)));
   } else if (spec.kind === 'equations') {
-    // 화면 빼기 기호는 U+2212. 답의 op는 카드에 있을 때(빼기 식)만 싣는다.
+    // 화면 기호는 equationLabel(빼기 U+2212, 곱하기 U+00D7). 답의 op는 카드에 있을 때(빼기·곱하기 식)만 싣는다.
     for (const e of spec.choices) {
       const value: Answer = e.op === undefined ? { a: e.a, b: e.b } : { a: e.a, b: e.b, op: e.op };
-      host.append(card(`${e.a} ${e.op === '-' ? '−' : '+'} ${e.b}`, () => answer(value), 'equation-card'));
+      host.append(card(equationLabel(e), () => answer(value), 'equation-card'));
     }
   } else {
     let tens: number | null = null;

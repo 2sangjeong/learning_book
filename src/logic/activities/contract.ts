@@ -30,8 +30,8 @@ export interface SceneRect {
   h: number;
 }
 export interface PictureScene {
-  /** 둥근 칸. pieces: 이 칸에 든 조각 id의 앞부분(같이 세기에서 센 조각이 속한 칸을 강조한다). 빈 문자열이면 조각 없음 */
-  boxes: Array<SceneRect & { id: string; pieces: string }>;
+  /** 둥근 칸. pieces: 이 칸에 든 조각 id의 앞부분(같이 세기에서 센 조각이 속한 칸을 강조한다). 빈 문자열이면 조각 없음. radius: 모서리 반지름(없으면 기본), 접시 그림이 크게 준다 */
+  boxes: Array<SceneRect & { id: string; pieces: string; radius?: number }>;
   /** 가운데 정렬 글자(x, y는 글자 중심) */
   texts: Array<{ id: string; text: string; x: number; y: number; size: number }>;
   /** 칸·글자·아직 안 보이는 숫자 자리까지 담는 범위(단계가 바뀌어도 같다) */

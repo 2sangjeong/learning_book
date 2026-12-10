@@ -181,6 +181,7 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
       if (step.activity === 'make-groups') expect(groupWords).toBeGreaterThan(0); // 오답 도움의 묶음 세기에 실제로 닿는다
       if (step.activity === 'times-of') expect(lines.has('fillPlates')).toBe(true); // 덜 찬 접시 안내에 실제로 닿는다
       if (step.activity === 'build-groups') expect(lines.has('help') && lines.has('ask') && lines.has('equation') && groupWords > 0).toBe(true); // 틀린 다 했어요의 도움과 맞게 만든 뒤 묻기에 실제로 닿는다
+      if (step.id === 'math.b4.s5') expect(lines.has('readTimes') && lines.has('help') && lines.has('equation')).toBe(true); // 식 카드를 맞힌 뒤 읽기와 틀린 카드의 도움, 곱 식에 실제로 닿는다
       if (step.activity === 'skip-count') expect(lines.has('countTick') && lines.has('help')).toBe(true); // 누적 세기와 오답 도움에 실제로 닿는다
     });
   }

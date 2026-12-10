@@ -177,3 +177,73 @@ export function subtractionScene(a: number, b: number, shown: { numbers: boolean
     extent: l.extent,
   };
 }
+
+// ── 그림을 식으로 곱하기(math.b4.s5): [접시 m개] = [ ? ]. 접시마다 점 k개(최대 3열), 접시 사이는 점 간격의 2배 이상 띄워 묶음으로 읽힌다. ──
+const PLATE_COLS = 3;
+const PLATE_PAD = 1.2;
+/** 점 줄이 둘(k = 4·5)이어도 들어가는 접시 높이 */
+const PLATE_H = (2 - 1) * UNIT_PITCH + UNIT_RADIUS * 2 + PLATE_PAD * 2;
+const PLATE_GAP = 2.4; // 접시 사이(점 간격 1.0의 2배 이상)
+const TIMES_GAP = 3.2; // 마지막 접시와 = 사이는 덧셈과 같은 칸 사이 간격
+
+export interface TimesLayout {
+  /** 접시 칸 m개(왼쪽에서 오른쪽) */
+  boxes: SceneRect[];
+  /** 접시마다 점 k개의 가운데(칸 안, 3열 격자) */
+  dots: Vec2[][];
+  /** 곱이 들어갈 ? 칸 */
+  sum: SceneRect;
+  equals: Vec2;
+  /** 칸 아래 "k × m" 줄의 가운데 y */
+  labelY: number;
+  extent: SceneRect;
+}
+
+export function layoutTimes(k: number, m: number): TimesLayout {
+  const cols = Math.min(k, PLATE_COLS);
+  const rows = Math.ceil(k / PLATE_COLS);
+  const plateW = (cols - 1) * UNIT_PITCH + UNIT_RADIUS * 2 + PLATE_PAD * 2;
+  const top = MAT_Y - PLATE_H / 2;
+  const boxes: SceneRect[] = Array.from({ length: m }, (_, i) => ({ x: i * (plateW + PLATE_GAP), y: top, w: plateW, h: PLATE_H }));
+  const dots = boxes.map((b) =>
+    Array.from({ length: k }, (_, j) => ({
+      x: b.x + b.w / 2 + ((j % PLATE_COLS) - (cols - 1) / 2) * UNIT_PITCH,
+      y: MAT_Y + (Math.floor(j / PLATE_COLS) - (rows - 1) / 2) * UNIT_PITCH,
+    })),
+  );
+  const lastRight = (boxes[m - 1] as SceneRect).x + plateW;
+  const sum: SceneRect = { x: lastRight + TIMES_GAP, y: top, w: SUM_BOX_W, h: PLATE_H };
+  const labelY = top + PLATE_H + LABEL_GAP;
+  const bottom = labelY + LABEL_SIZE / 2 + BOTTOM_PAD;
+  return {
+    boxes,
+    dots,
+    sum,
+    equals: { x: lastRight + TIMES_GAP / 2, y: top + PLATE_H / 2 },
+    labelY,
+    extent: { x: 0, y: top, w: sum.x + sum.w, h: bottom - top },
+  };
+}
+
+/** 단계별로 보이는 것: numbers = 칸 아래 "k × m"(식 카드를 맞힌 뒤), sum = ? 자리의 곱(곱을 맞힌 뒤). 곱하기 기호는 U+00D7이다. */
+export function timesScene(k: number, m: number, shown: { numbers: boolean; sum: boolean }): PictureScene {
+  const l = layoutTimes(k, m);
+  const center = (r: SceneRect): number => r.x + r.w / 2;
+  const texts: PictureScene['texts'] = [
+    { id: 'equals', text: '=', x: l.equals.x, y: l.equals.y, size: SIGN_SIZE },
+    { id: 'answer', text: shown.sum ? String(k * m) : '?', x: center(l.sum), y: l.equals.y, size: ANSWER_SIZE },
+  ];
+  if (shown.numbers) {
+    const first = l.boxes[0] as SceneRect;
+    const last = l.boxes[m - 1] as SceneRect;
+    texts.push({ id: 'label', text: `${k} \u00d7 ${m}`, x: (first.x + last.x + last.w) / 2, y: l.labelY, size: LABEL_SIZE });
+  }
+  return {
+    boxes: [
+      ...l.boxes.map((b, i) => ({ id: `p${i}`, pieces: `p${i}u`, radius: Math.min(b.w, b.h) / 2, ...b })),
+      { id: 'sum', pieces: '', ...l.sum },
+    ],
+    texts,
+    extent: l.extent,
+  };
+}

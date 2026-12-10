@@ -60,6 +60,27 @@ export function subEqChoices(a: number, b: number, count: number, rng: Rng): Arr
   return rng.shuffle([{ a, b, op: '-' as const }, { a, b, op: '+' as const }, ...minus]);
 }
 
+/** 곱셈 식 카드 인수의 범위(4권 5단계): 카드에는 한 자리 수 곱셈(2..9)만 나온다. */
+const FACTORS: [number, number] = [2, 9];
+const MAX_PRODUCT = 30;
+
+/**
+ * 곱하기 식 카드(4권 5단계): 정답 "a × b", 나머지는 수 하나가 1 다른 곱셈. 인수는 2..9, 곱은 30 이하, 모두 op 'x'다.
+ * 곱이 같은 "b × a"는 내지 않는다(수 하나가 1 다른 후보에는 애초에 들지 않지만 거른다). count는 정답 포함 카드 수.
+ */
+export function timesEqChoices(a: number, b: number, count: number, rng: Rng): Array<{ a: number; b: number; op: 'x' }> {
+  const wrong = [
+    { a: a - 1, b },
+    { a: a + 1, b },
+    { a, b: b - 1 },
+    { a, b: b + 1 },
+  ].filter((e) => e.a >= FACTORS[0] && e.a <= FACTORS[1] && e.b >= FACTORS[0] && e.b <= FACTORS[1] && e.a * e.b <= MAX_PRODUCT && !(e.a === b && e.b === a));
+  if (wrong.length < count - 1) {
+    throw new ContentError('eqChoices', `${a}x${b}의 식 오답 ${count - 1}개를 만들 수 없음`);
+  }
+  return rng.shuffle([{ a, b }, ...rng.shuffle(wrong).slice(0, count - 1)]).map((e) => ({ ...e, op: 'x' as const }));
+}
+
 export function buildProblem(step: StepDef, seed: ProblemSeed, rng: Rng): Problem {
   const g = step.generator;
   switch (seed.kind) {
@@ -109,7 +130,12 @@ export function buildProblem(step: StepDef, seed: ProblemSeed, rng: Rng): Proble
       const c = g as EquationGen;
       return {
         ...seed,
-        eqChoices: seed.op === '-' ? subEqChoices(seed.a, seed.b, c.eqChoices.count, rng) : eqChoices(seed.a, seed.b, c.eqChoices.count, rng),
+        eqChoices:
+          seed.op === '-'
+            ? subEqChoices(seed.a, seed.b, c.eqChoices.count, rng)
+            : seed.op === 'x'
+              ? timesEqChoices(seed.a, seed.b, c.eqChoices.count, rng)
+              : eqChoices(seed.a, seed.b, c.eqChoices.count, rng),
         choices: makeChoices(seed.sum, c.choices, FULL, rng),
       };
     }

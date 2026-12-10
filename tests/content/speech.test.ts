@@ -14,6 +14,9 @@ function varsFor(p: Problem): Record<string, number> {
   out['ones'] = p.kind === 'bundle' ? p.ones : total % 10;
   out['k'] = 'a' in p ? p.a : 0;
   if (p.kind === 'add') out['rest'] = p.sum - 10;
+  if (p.kind === 'equation' && p.op === 'x') {
+    for (const r of [3, 4, 5]) out[`r${String(r)}`] = p.b >= r ? 1 : 0; // 곱하기 식의 반복 덧셈(4권 5단계)
+  }
   if (p.kind === 'groups') {
     out['count'] = p.n; // 뛰어 세기의 countTick
     for (const r of [3, 4, 5]) out[`r${String(r)}`] = p.m >= r ? 1 : 0; // 몇씩 몇 묶음의 반복 덧셈 식

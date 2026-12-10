@@ -165,18 +165,19 @@ describe('content/math.json', () => {
   test('통과, 4권(1~3권 available:true에 단계 4개씩, 4권은 available:false에 1·2·3·4단계만: 5단계는 T48)', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     expect(c.books).toHaveLength(4);
-    expect(c.books.flatMap((b) => b.steps)).toHaveLength(16);
+    expect(c.books.flatMap((b) => b.steps)).toHaveLength(17);
     expect(c.books.map((b) => [b.id, b.available, b.steps.length])).toEqual([
       ['math.b1', true, 4],
       ['math.b2', true, 4],
       ['math.b3', true, 4],
-      ['math.b4', false, 4],
+      ['math.b4', false, 5],
     ]);
     expect(c.books[3]?.steps.map((s) => [s.id, s.activity])).toEqual([
       ['math.b4.s1', 'make-groups'],
       ['math.b4.s2', 'skip-count'],
       ['math.b4.s3', 'build-groups'],
       ['math.b4.s4', 'times-of'],
+      ['math.b4.s5', 'to-equation'],
     ]);
   });
   test('math.b2.s2 문장은 브리프와 같고, 읽는 말이 맞다', () => {
@@ -302,8 +303,8 @@ describe('content/math.json', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     const q = makeQuickContent(c);
     const solves = (d: typeof c): number[] => d.books.flatMap((b) => b.steps.map((s) => s.mastery.requiredCleanSolves));
-    expect(solves(q)).toEqual(Array(16).fill(1));
-    expect(solves(c)).toEqual(Array(16).fill(3));
+    expect(solves(q)).toEqual(Array(17).fill(1));
+    expect(solves(c)).toEqual(Array(17).fill(3));
     expect(() => validateContent(q)).not.toThrow();
   });
 });
@@ -351,9 +352,28 @@ describe('3권 sub 생성기 스키마', () => {
     delete d.books.find((b: any) => b.id === 'math.b3').steps[0].lines.countTick;
     expect(rejected(d).path).toMatch(/lines\.countTick$/);
   });
-  test("to-equation의 op는 '-'만 쓸 수 있다", () => {
+  test("to-equation의 op는 '-'·'x'만 쓸 수 있다('+'·대문자 'X'는 거부)", () => {
+    for (const op of ['+', 'X', '*']) {
+      const d = real();
+      step(d, 'math.b2.s4').generator.op = op;
+      expect(rejected(d).path).toMatch(/generator\.op$/);
+    }
+  });
+  test("op 'x'인 to-equation은 lines에 readTimes가 있어야 한다, 없으면 그 줄 경로로 거부", () => {
     const d = real();
-    step(d, 'math.b2.s4').generator.op = '+';
-    expect(rejected(d).path).toMatch(/generator\.op$/);
+    expect(() => validateContent(d)).not.toThrow();
+    delete step(d, 'math.b4.s5').lines.readTimes;
+    expect(rejected(d).path).toMatch(/books\[3\]\.steps\[4\]\.lines\.readTimes$/);
+  });
+  test("op가 없거나 '-'인 to-equation은 readTimes 없이도 통과한다(2·3권 4단계)", () => {
+    const d = real();
+    expect(step(d, 'math.b2.s4').lines.readTimes).toBeUndefined();
+    expect(step(d, 'math.b3.s4').lines.readTimes).toBeUndefined();
+    expect(() => validateContent(d)).not.toThrow();
+  });
+  test("to-equation 줄은 r3·r4·r5(omitIfZero)를 쓸 수 있다", () => {
+    const d = real();
+    step(d, 'math.b4.s5').lines.equation[0].omitIfZero = 'zz';
+    expect(rejected(d).path).toMatch(/lines\.equation\[0\]\.omitIfZero$/);
   });
 });

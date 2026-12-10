@@ -18,6 +18,9 @@ export type ActivityType =
 
 export const TAP_SUPPORTED: ReadonlySet<ActivityType> = new Set<ActivityType>(['count-objects']);
 
+/** 식 카드·답의 연산: 덧셈(없으면 '+'), 뺄셈, 곱셈('x'). */
+export type EquationOp = '+' | '-' | 'x';
+
 export type Problem =
   | { kind: 'count'; n: number; choices: number[] }
   | { kind: 'compare'; left: number; right: number }
@@ -39,13 +42,13 @@ export type Problem =
   | { kind: 'groups'; k: number; m: number; n: number; answer: number; choices: number[] }
   | {
       kind: 'equation';
-      /** 없으면 덧셈(1·2권). '-'면 a − b. */
-      op?: '-';
+      /** 없으면 덧셈(1·2권). '-'면 a − b, 'x'(4권 5단계)면 a × b(a씩 b묶음). 코드의 값은 ASCII 'x'다. */
+      op?: '-' | 'x';
       a: number;
       b: number;
-      /** 식의 값: op가 '-'면 차(a − b). 1·2권 기록이 모두 sum을 써서 이름을 바꾸지 않는다. */
+      /** 식의 값: op가 '-'면 차(a − b), 'x'면 곱(a × b). 1·2권 기록이 모두 sum을 써서 이름을 바꾸지 않는다. */
       sum: number;
-      eqChoices: Array<{ a: number; b: number; op?: '+' | '-' }>;
+      eqChoices: Array<{ a: number; b: number; op?: EquationOp }>;
       choices: number[];
     };
 
@@ -54,7 +57,7 @@ export type Answer =
   | 'left'
   | 'right'
   | { tens: number; ones: number }
-  | { a: number; b: number; op?: '+' | '-' }
+  | { a: number; b: number; op?: EquationOp }
   | { built: { rods: number; ones: number } }
   /** 몇씩 몇 묶음의 "다 했어요": 블록이 든 접시의 블록 수 목록 */
   | { plates: number[] };
@@ -65,7 +68,7 @@ export const borrows = (a: number, b: number): boolean => a % 10 < b;
 export type SubProblem = Extract<Problem, { kind: 'sub' }>;
 export type GroupsProblem = Extract<Problem, { kind: 'groups' }>;
 
-/** "count:7" "compare:3,7" "fill:3" "bundle:23" "build:23" "picture:23" "add:8+5" "sub:23-5" "equation:17+8" "equation:23-5" "groups:4x3" */
+/** "count:7" "compare:3,7" "fill:3" "bundle:23" "build:23" "picture:23" "add:8+5" "sub:23-5" "equation:17+8" "equation:23-5" "equation:4x3" "groups:4x3" */
 export function problemKey(p: { kind: Problem['kind'] } & Record<string, unknown>): string {
   switch (p.kind) {
     case 'count':
@@ -84,14 +87,14 @@ export function problemKey(p: { kind: Problem['kind'] } & Record<string, unknown
     case 'groups':
       return `groups:${String(p.k)}x${String(p.m)}`;
     case 'equation':
-      return `equation:${String(p.a)}${p['op'] === '-' ? '-' : '+'}${String(p.b)}`;
+      return `equation:${String(p.a)}${p['op'] === '-' ? '-' : p['op'] === 'x' ? 'x' : '+'}${String(p.b)}`;
   }
 }
 
 function isPlaces(a: Answer): a is { tens: number; ones: number } {
   return typeof a === 'object' && 'tens' in a;
 }
-function isEquation(a: Answer): a is { a: number; b: number; op?: '+' | '-' } {
+function isEquation(a: Answer): a is { a: number; b: number; op?: EquationOp } {
   return typeof a === 'object' && 'a' in a;
 }
 function isBuilt(a: Answer): a is { built: { rods: number; ones: number } } {
@@ -129,7 +132,7 @@ export function judgeAnswer(p: Problem, ans: Answer): boolean {
       if (isPlates(ans)) return ans.plates.length === p.m && ans.plates.every((c) => c === p.k);
       return ans === p.answer;
     case 'equation':
-      if (isEquation(ans)) return ans.a === p.a && ans.b === p.b && (ans.op ?? '+') === (p.op === '-' ? '-' : '+');
+      if (isEquation(ans)) return ans.a === p.a && ans.b === p.b && (ans.op ?? '+') === (p.op ?? '+');
       return ans === p.sum;
   }
 }

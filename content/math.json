@@ -657,6 +657,70 @@
               { "text": "같이 세어 볼까?", "voice": null }
             ]
           }
+        },
+        {
+          "id": "math.b4.s5",
+          "title": "그림을 식으로",
+          "activity": "to-equation",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "op": "x",
+            "a": [2, 5],
+            "b": [2, 5],
+            "sum": [4, 30],
+            "noRepeatLast": 5,
+            "eqChoices": { "count": 3 },
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "introPicture": [
+              { "text": "{a}", "read": "native", "voice": null },
+              { "text": "씩 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": " 묶음이네.", "voice": null }
+            ],
+            "askEquation": [
+              { "text": "어떤 식일까?", "voice": null }
+            ],
+            "readTimes": [
+              { "text": "{a}", "read": "native", "voice": null },
+              { "text": "씩 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": " 묶음, ", "voice": null },
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": "의 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": " 배, ", "voice": null },
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " × ", "say": " 곱하기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null }
+            ],
+            "ask": [
+              { "text": "모두 몇 개일까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " × ", "say": " 곱하기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{sum}", "read": "sino", "voice": null },
+              { "text": ", ", "voice": null },
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "voice": null },
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "omitIfZero": "r3", "voice": null },
+              { "text": "{a}", "read": "sino", "omitIfZero": "r3", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "omitIfZero": "r4", "voice": null },
+              { "text": "{a}", "read": "sino", "omitIfZero": "r4", "voice": null },
+              { "text": " + ", "say": " 더하기 ", "omitIfZero": "r5", "voice": null },
+              { "text": "{a}", "read": "sino", "omitIfZero": "r5", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{sum}", "read": "sino", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
         }
       ]
     }

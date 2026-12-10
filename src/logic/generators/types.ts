@@ -53,8 +53,8 @@ export interface SubGen {
   placeChoices?: PlaceChoices;
 }
 export interface EquationGen {
-  /** 없으면 덧셈. '-'면 sum은 식의 값(차)이다. */
-  op?: '-';
+  /** 없으면 덧셈. '-'면 sum은 식의 값(차), 'x'(4권 5단계)면 곱(a·b)이다. */
+  op?: '-' | 'x';
   a: Range;
   b: Range;
   sum: Range;

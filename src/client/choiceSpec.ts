@@ -1,10 +1,17 @@
-import type { Problem } from '../logic/problem.js';
+import type { EquationOp, Problem } from '../logic/problem.js';
 
 /** 숫자 카드 화면 모양. null이면 이 문제는 카드로 묻지 않는다(만들기 등은 활동 화면이 맡는다). */
 export type ChoiceSpec =
   | { kind: 'number'; choices: number[] }
   | { kind: 'places'; tens: number[]; ones: number[] }
-  | { kind: 'equations'; choices: Array<{ a: number; b: number; op?: '+' | '-' }> };
+  | { kind: 'equations'; choices: Array<{ a: number; b: number; op?: EquationOp }> };
+
+const OP_GLYPH: Record<EquationOp, string> = { '+': '+', '-': '\u2212', x: '\u00d7' }; // 빼기는 U+2212, 곱하기는 U+00D7(4권 5단계에서만 보인다)
+
+/** 식 카드 글자: "17 + 8", "23 − 5", "4 × 3". op가 없으면 덧셈. */
+export function equationLabel(e: { a: number; b: number; op?: EquationOp }): string {
+  return `${e.a} ${OP_GLYPH[e.op ?? '+']} ${e.b}`;
+}
 
 /** askStage: 한 문제에서 여러 번 묻는 활동(그림 → 식)의 지금 단계. */
 export function choiceSpecFor(p: Problem, askStage?: 'equation' | 'sum'): ChoiceSpec | null {

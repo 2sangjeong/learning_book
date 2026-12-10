@@ -163,6 +163,31 @@ function checkProblem(step: StepDef, p: Problem): void {
     case 'to-equation': {
       const cfg = g as EquationGen;
       if (p.kind !== 'equation') throw new Error('kind');
+      if (cfg.op === 'x') {
+        // 곱하기 식(math.b4.s5): sum은 곱 a·b. 카드는 모두 op 'x', 정답 1장, 나머지는 수 하나가 1 다른 곱셈(인수 2..9, 곱 ≤ 30), 바꾼 "b × a"는 없다.
+        ok(p.op === 'x', 'op');
+        ok(inR(p.a, cfg.a), 'inR(p.a, cfg.a)');
+        ok(inR(p.b, cfg.b), 'inR(p.b, cfg.b)');
+        ok(inR(p.sum, cfg.sum), 'inR(p.sum, cfg.sum)');
+        same(p.a * p.b, p.sum, 'p.a * p.b');
+        ok(p.sum <= 30 && p.a >= 2 && p.b >= 2, '곱 30 이하, 0과 1을 곱하지 않는다');
+        checkChoices(p, p.choices, p.sum, full, cfg.choices.count, (x) => x);
+        expect(p.eqChoices).toHaveLength(cfg.eqChoices.count);
+        same(new Set(p.eqChoices.map((e) => `${e.a}x${e.b}`)).size, p.eqChoices.length, 'eq distinct');
+        const isRight = (e: { a: number; b: number; op?: '+' | '-' | 'x' }): boolean => e.a === p.a && e.b === p.b && e.op === 'x';
+        same(p.eqChoices.filter(isRight).length, 1, 'eq answer once');
+        for (const e of p.eqChoices) {
+          same(e.op, 'x', 'card op');
+          ok(inR(e.a, [2, 9]) && inR(e.b, [2, 9]) && e.a * e.b <= 30, `card range ${e.a}x${e.b}`);
+          ok(!(e.a === p.b && e.b === p.a && p.a !== p.b), '바꾼 곱셈 카드는 내지 않는다');
+          same(judgeAnswer(p, { a: e.a, b: e.b, op: 'x' }), isRight(e), 'judge eq');
+          same(judgeAnswer(p, { a: e.a, b: e.b }), false, 'op 없는 답은 곱하기 문제에서 틀리다');
+          same(judgeAnswer(p, { a: e.a, b: e.b, op: '+' }), false, "op '+' 답은 곱하기 문제에서 틀리다");
+          same(judgeAnswer(p, { a: e.a, b: e.b, op: '-' }), false, "op '-' 답은 곱하기 문제에서 틀리다");
+          if (!isRight(e)) same(Math.abs(e.a - p.a) + Math.abs(e.b - p.b), 1, 'one step off');
+        }
+        return;
+      }
       if (cfg.op === '-') {
         // 빼기 식: sum은 식의 값(차). 카드: 정답 1장, op '+' 카드("a + b") 1장, 나머지는 한 칸 다른 뺄셈(b ≥ 1, 차 ≥ 1, a ≤ 30).
         ok(p.op === '-', 'op');
@@ -174,13 +199,13 @@ function checkProblem(step: StepDef, p: Problem): void {
         checkChoices(p, p.choices, p.sum, full, cfg.choices.count, (x) => x);
         expect(p.eqChoices).toHaveLength(cfg.eqChoices.count);
         same(new Set(p.eqChoices.map((e) => `${e.a}${e.op ?? '+'}${e.b}`)).size, p.eqChoices.length, 'eq distinct');
-        const isRight = (e: { a: number; b: number; op?: '+' | '-' }): boolean => e.a === p.a && e.b === p.b && e.op === '-';
+        const isRight = (e: { a: number; b: number; op?: '+' | '-' | 'x' }): boolean => e.a === p.a && e.b === p.b && e.op === '-';
         same(p.eqChoices.filter(isRight).length, 1, 'eq answer once');
         same(p.eqChoices.filter((e) => e.op === '+').length, 1, "op '+' 카드 1장");
         same(p.eqChoices.filter((e) => e.op === '+' && e.a === p.a && e.b === p.b).length, 1, "'+' 카드는 같은 두 수");
         for (const e of p.eqChoices) {
           ok(e.op === '-' || e.op === '+', 'card op');
-          same(judgeAnswer(p, { a: e.a, b: e.b, op: e.op as '+' | '-' }), isRight(e), 'judge eq');
+          same(judgeAnswer(p, { a: e.a, b: e.b, op: e.op as '+' | '-' | 'x' }), isRight(e), 'judge eq');
           same(judgeAnswer(p, { a: e.a, b: e.b }), false, 'op 없는 답은 빼기 문제에서 틀리다');
           if (e.op === '-') {
             ok(e.b >= 1 && e.a - e.b >= 1 && e.a <= 30, `card range ${e.a}-${e.b}`);
