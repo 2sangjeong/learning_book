@@ -60,3 +60,40 @@ export async function dragNextLooseIntoFrame(page: Page): Promise<{ id: string; 
   await dragTo(page, from, await clientOf(page, target.x, target.y));
   return { id: piece.id, slot };
 }
+
+/** 화면(캔버스 포함 전체 스크린샷)의 한 점 둘레 5×5 평균 색. 다른 새 탭에서 PNG를 풀어 읽는다(앱 쪽 CSP·훅과 무관, 두 엔진 공통). */
+export async function pixelsAt(page: Page, points: Array<[number, number]>): Promise<Rgb[]> {
+  const png = (await page.screenshot({ type: 'png' })).toString('base64');
+  const size = page.viewportSize() as { width: number; height: number };
+  const reader = await page.context().newPage();
+  try {
+    await reader.setContent('<canvas id="c"></canvas>');
+    return await reader.evaluate(
+      async ([b64, pts, w]) => {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + b64;
+        await img.decode();
+        const canvas = document.getElementById('c') as HTMLCanvasElement;
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+        ctx.drawImage(img, 0, 0);
+        const k = img.width / (w as number);
+        return (pts as Array<[number, number]>).map(([x, y]) => {
+          const d = ctx.getImageData(Math.round(x * k) - 2, Math.round(y * k) - 2, 5, 5).data;
+          const sum: [number, number, number] = [0, 0, 0];
+          for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) sum[c] = (sum[c] as number) + (d[i + c] as number);
+          const n = d.length / 4;
+          return sum.map((v) => v / n) as [number, number, number];
+        });
+      },
+      [png, points, size.width] as [string, Array<[number, number]>, number],
+    );
+  } finally {
+    await reader.close();
+  }
+}
+
+export type Rgb = [number, number, number];
+export const rgbDist = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export const meanRgb = (xs: Rgb[]): Rgb => [0, 1, 2].map((c) => xs.reduce((s, x) => s + (x[c] as number), 0) / xs.length) as Rgb;

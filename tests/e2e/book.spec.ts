@@ -174,7 +174,7 @@ test('지도 동그라미: 번호 1–4와 단계 이름이 보이고, 누르는
   await expect(page.locator('[data-testid="pick-hint"]')).toHaveText('번호를 누르면 그 단계로 가요');
   for (const size of T35_SIZES) {
     await page.setViewportSize({ width: size.width, height: size.height });
-    for (const book of content.books.filter((b) => b.steps.length > 0)) {
+    for (const book of content.books.filter((b) => b.available && b.steps.length > 0)) { // 지도에 그려지는 동그라미만(열리지 않은 책은 동그라미가 없다)
       const card = (await page.locator(`[data-book="${book.id}"]`).boundingBox()) as { x: number; y: number; width: number; height: number };
       const boxes: Array<{ x: number; y: number; width: number; height: number }> = [];
       for (const [i, step] of book.steps.entries()) {

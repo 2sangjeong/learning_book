@@ -5,7 +5,7 @@ import { type APIRequestContext, expect, type Page, test as base } from '@playwr
 import { makeQuickContent } from '../../scripts/make-quick-content.js';
 import { loadContentFile } from '../../src/content/loader.js';
 import { REAL_CONTENT } from '../fixtures/paths.js';
-import { clientOf, dragTo, expectDropApplied, expectPieceAtLogic, pieceAt, slotXY, state, typePin } from './helpers.js';
+import { clientOf, dragTo, expectDropApplied, expectPieceAtLogic, meanRgb, pieceAt, pixelsAt, type Rgb, rgbDist, slotXY, state, typePin } from './helpers.js';
 import { type ActivityDef, activities } from '../../src/logic/activities/index.js';
 import { layout } from '../../src/logic/activities/placeValueBuild.js';
 import type { ActivityType } from '../../src/logic/problem.js';
@@ -1123,43 +1123,8 @@ test('전 단계 완주(K8): 1·2권 8단계를 순서대로 풀고 부모 확�
 
 // ---- Task 31: 있던 블록(노란색)과 옮겨서 더한 블록(연두색)이 화면에서 다른 색으로 보인다 ----
 
-/** 화면(캔버스 포함 전체 스크린샷)의 한 점 둘레 5×5 평균 색. 다른 새 탭에서 PNG를 풀어 읽는다(앱 쪽 CSP·훅과 무관, 두 엔진 공통). */
-async function pixelsAt(page: Page, points: Array<[number, number]>): Promise<Array<[number, number, number]>> {
-  const png = (await page.screenshot({ type: 'png' })).toString('base64');
-  const size = page.viewportSize() as { width: number; height: number };
-  const reader = await page.context().newPage();
-  try {
-    await reader.setContent('<canvas id="c"></canvas>');
-    return await reader.evaluate(
-      async ([b64, pts, w]) => {
-        const img = new Image();
-        img.src = 'data:image/png;base64,' + b64;
-        await img.decode();
-        const canvas = document.getElementById('c') as HTMLCanvasElement;
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
-        ctx.drawImage(img, 0, 0);
-        const k = img.width / (w as number);
-        return (pts as Array<[number, number]>).map(([x, y]) => {
-          const d = ctx.getImageData(Math.round(x * k) - 2, Math.round(y * k) - 2, 5, 5).data;
-          const sum: [number, number, number] = [0, 0, 0];
-          for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) sum[c] = (sum[c] as number) + (d[i + c] as number);
-          const n = d.length / 4;
-          return sum.map((v) => v / n) as [number, number, number];
-        });
-      },
-      [png, points, size.width] as [string, Array<[number, number]>, number],
-    );
-  } finally {
-    await reader.close();
-  }
-}
 // 색 계열(노랑·연두)에 묶지 않는다: COLORS.added 한 곳만 바꿔도 통과해야 한다.
 // 있던 블록끼리·옮긴 블록끼리는 서로 비슷하고, 두 무리의 평균색은 뚜렷이 다르면 된다.
-type Rgb = [number, number, number];
-const rgbDist = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const meanRgb = (xs: Rgb[]): Rgb => [0, 1, 2].map((c) => xs.reduce((s, x) => s + (x[c] as number), 0) / xs.length) as Rgb;
 const WITHIN_MAX = 35; // 같은 무리 안에서 평균과의 거리 상한(조명·그림자 차이)
 const BETWEEN_MIN = 50; // 두 무리 평균색의 거리 하한
 function expectTwoTones(old: Rgb[], added: Rgb[]): void {

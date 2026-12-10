@@ -5,7 +5,8 @@ import { type APIRequestContext, expect, type Page, test as base } from '@playwr
 import { makeQuickContent } from '../../scripts/make-quick-content.js';
 import { loadContentFile } from '../../src/content/loader.js';
 import { REAL_CONTENT } from '../fixtures/paths.js';
-import { clientOf, dragTo, expectPieceAtLogic, type Mb, pieceAt, state } from './helpers.js';
+import { UNBUNDLE_MS } from '../../src/client/view3d/views/blockView.js';
+import { clientOf, dragTo, expectPieceAtLogic, type Mb, meanRgb, pieceAt, pixelsAt, type Rgb, rgbDist, state } from './helpers.js';
 import { type App, startApp } from './server.js';
 
 // 3권 빼기 강 1–3단계의 실제 화면 시험(T39). 3권은 아직 지도에 없으므로(available:false) 미리 하기 주소로 연다(진도에 세지 않는다).
@@ -263,40 +264,6 @@ test(`${S2} 한 문제(${vpName(PORTRAIT)}): 10칸이 가득 찬 틀에서 b개�
   await api.dispose();
 });
 
-/** 화면(캔버스 포함 전체 스크린샷)의 한 점 둘레 5×5 평균 색(steps.spec.ts의 T31 시험과 같은 방법). */
-type Rgb = [number, number, number];
-async function pixelsAt(page: Page, points: Array<[number, number]>): Promise<Rgb[]> {
-  const png = (await page.screenshot({ type: 'png' })).toString('base64');
-  const size = page.viewportSize() as { width: number; height: number };
-  const reader = await page.context().newPage();
-  try {
-    await reader.setContent('<canvas id="c"></canvas>');
-    return await reader.evaluate(
-      async ([b64, pts, w]) => {
-        const img = new Image();
-        img.src = 'data:image/png;base64,' + b64;
-        await img.decode();
-        const canvas = document.getElementById('c') as HTMLCanvasElement;
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
-        ctx.drawImage(img, 0, 0);
-        const k = img.width / (w as number);
-        return (pts as Array<[number, number]>).map(([x, y]) => {
-          const d = ctx.getImageData(Math.round(x * k) - 2, Math.round(y * k) - 2, 5, 5).data;
-          const sum: [number, number, number] = [0, 0, 0];
-          for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) sum[c] = (sum[c] as number) + (d[i + c] as number);
-          return sum.map((v) => v / (d.length / 4)) as [number, number, number];
-        });
-      },
-      [png, points, size.width] as [string, Array<[number, number]>, number],
-    );
-  } finally {
-    await reader.close();
-  }
-}
-const rgbDist = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const meanRgb = (xs: Rgb[]): Rgb => [0, 1, 2].map((c) => xs.reduce((s, x) => s + (x[c] as number), 0) / xs.length) as Rgb;
 
 for (const vp of VIEWPORTS) {
   test(`${S1} 강 판과 덜어 낸 색(${vpName(vp)}): 강에 놓은 낱개는 틀의 낱개와 다른 옅은 색, 강 칸 둘레에 파란 판이 보인다`, async ({ page, playwright, app }, info) => {
@@ -403,6 +370,7 @@ for (const vp of VIEWPORTS) {
     const ms = await timing;
     info.annotations.push({ type: 'unbundle-ms', description: JSON.stringify(ms) });
     expect(ms.anim, JSON.stringify(ms)).toBeLessThan(1000);
+    expect(ms.anim, JSON.stringify(ms)).toBeGreaterThanOrEqual(UNBUNDLE_MS * 0.5); // 순간 이동(움직임 없음)이면 실패한다
     const after = await piecesOf(page);
     expect(after.filter((x) => x.id.startsWith('u')).map((x) => x.slot)).toEqual(Array.from({ length: 10 }, (_, i) => 'g' + i));
     expect(after.some((x) => x.id === 'r0')).toBe(false);
