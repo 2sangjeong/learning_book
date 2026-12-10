@@ -1,6 +1,6 @@
 {
   "subject": "math",
-  "version": "2026-12-10.1",
+  "version": "2026-12-10.2",
   "voiceIndex": {},
   "books": [
     {
@@ -490,7 +490,7 @@
       "id": "math.b4",
       "title": "4권 · 곱하기 산",
       "icon": "✖️",
-      "available": false,
+      "available": true,
       "steps": [
         {
           "id": "math.b4.s1",

@@ -90,7 +90,8 @@ test('1권 완주: 카드 한 번 → 지도에 도장·조형물 → 새로고�
   await expect(page.locator('[data-book="math.b2"] [data-testid="stamp"]')).toHaveCount(0);
   await expect(page.locator('.dot[data-step="math.b2.s1"]')).toHaveAttribute('data-state', 'open');
   await expect(page.locator('[data-book="math.b3"]')).not.toContainText('곧 열려요'); // 3권은 이제 열린다(단계는 2권을 마쳐야 풀린다)
-  await expect(page.locator('[data-book="math.b4"]')).toContainText('곧 열려요');
+  await expect(page.locator('[data-book="math.b4"]')).not.toContainText('곧 열려요'); // 4권도 열린다(단계는 3권을 마쳐야 풀린다)
+  await expect(page.locator('.soon')).toHaveCount(0); // 이제 "곧 열려요"인 책은 없다
   // 그림이 실제로 그려졌다(깨진 이미지가 아니다)
   expect(await b1.locator('[data-testid="sculpture"]').evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   expect(await b1.locator('[data-testid="stamp"]').evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -159,7 +160,7 @@ const T35_SIZES = [
   { name: 'portrait-390x844', width: 390, height: 844 },
 ] as const;
 
-test('지도 동그라미: 번호 1–4와 단계 이름이 보이고, 누르는 영역이 48 이상이며, 세 화면 크기에서 겹치거나 잘리지 않는다', async ({ page, playwright, app }) => {
+test('지도 동그라미: 번호 1–5와 단계 이름이 보이고, 누르는 영역이 48 이상이며, 세 화면 크기에서 겹치거나 잘리지 않는다', async ({ page, playwright, app }) => {
   test.setTimeout(60_000);
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await finishBook1(api);
@@ -215,12 +216,12 @@ test('지도 동그라미: 번호 1–4와 단계 이름이 보이고, 누르는
     await page.evaluate(() => { const s = document.querySelector('[data-screen="map"]'); if (s) s.scrollTop = s.scrollHeight; });
     await page.screenshot({ path: join(T35_SHOTS, `${size.name}-bottom.png`) });
   }
-  // 상태: 끝냄=채움, 지금=open, 잠김=locked. 2권을 마치지 않았으니 3권 단계는 모두 잠겨 있고, 4권은 버튼이 없다.
+  // 상태: 끝냄=채움, 지금=open, 잠김=locked. 2권을 마치지 않았으니 3·4권 단계는 모두 잠겨 있다.
   await expect(page.locator('.dot[data-step="math.b1.s1"]')).toHaveClass(/filled/);
   await expect(page.locator('.dot[data-step="math.b2.s2"]')).toHaveAttribute('data-state', 'open');
   await expect(page.locator('.dot[data-step="math.b2.s3"]')).toHaveAttribute('data-state', 'locked');
   for (const s of ['s1', 's2', 's3', 's4']) await expect(page.locator(`.dot[data-step="math.b3.${s}"]`)).toHaveAttribute('data-state', 'locked');
-  await expect(page.locator('[data-book="math.b4"] .dot')).toHaveCount(0);
+  for (const s of ['s1', 's2', 's3', 's4', 's5']) await expect(page.locator(`.dot[data-step="math.b4.${s}"]`)).toHaveAttribute('data-state', 'locked');
   expect(errors).toEqual([]);
   await api.dispose();
 });

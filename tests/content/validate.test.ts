@@ -162,7 +162,7 @@ describe('파일 읽기', () => {
 });
 
 describe('content/math.json', () => {
-  test('통과, 4권(1~3권 available:true에 단계 4개씩, 4권은 available:false에 1·2·3·4단계만: 5단계는 T48)', () => {
+  test('통과, 4권(네 권 모두 available:true, 1~3권은 단계 4개씩, 4권은 단계 5개)', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     expect(c.books).toHaveLength(4);
     expect(c.books.flatMap((b) => b.steps)).toHaveLength(17);
@@ -170,7 +170,7 @@ describe('content/math.json', () => {
       ['math.b1', true, 4],
       ['math.b2', true, 4],
       ['math.b3', true, 4],
-      ['math.b4', false, 5],
+      ['math.b4', true, 5],
     ]);
     expect(c.books[3]?.steps.map((s) => [s.id, s.activity])).toEqual([
       ['math.b4.s1', 'make-groups'],

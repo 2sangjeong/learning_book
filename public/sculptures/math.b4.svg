@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="계단이 있는 산"><rect width="200" height="200" rx="20" fill="#F6F3EC"/>
+<rect x="30" y="168" width="140" height="6" rx="3" fill="#D9D2C2"/>
+<rect x="30" y="144" width="140" height="24" rx="4" fill="#C98E1E"/>
+<rect x="46" y="120" width="108" height="24" rx="4" fill="#E9B949"/>
+<rect x="62" y="96" width="76" height="24" rx="4" fill="#C98E1E"/>
+<rect x="78" y="72" width="44" height="24" rx="4" fill="#E9B949"/>
+<rect x="92" y="48" width="16" height="24" rx="4" fill="#F3EAD2"/>
+<rect x="30" y="152" width="140" height="4" rx="2" fill="#B5CFE0"/>
+<rect x="46" y="128" width="108" height="4" rx="2" fill="#F3EAD2"/>
+<rect x="62" y="104" width="76" height="4" rx="2" fill="#E9B949"/>
+</svg>
