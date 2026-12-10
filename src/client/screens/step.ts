@@ -29,7 +29,11 @@ function renderChoices(host: HTMLElement, spec: ChoiceSpec | null, answer: (v: A
   if (spec.kind === 'number') {
     for (const n of spec.choices) host.append(card(String(n), () => answer(n)));
   } else if (spec.kind === 'equations') {
-    for (const e of spec.choices) host.append(card(`${e.a} + ${e.b}`, () => answer({ a: e.a, b: e.b }), 'equation-card'));
+    // 화면 빼기 기호는 U+2212. 답의 op는 카드에 있을 때(빼기 식)만 싣는다.
+    for (const e of spec.choices) {
+      const value: Answer = e.op === undefined ? { a: e.a, b: e.b } : { a: e.a, b: e.b, op: e.op };
+      host.append(card(`${e.a} ${e.op === '-' ? '−' : '+'} ${e.b}`, () => answer(value), 'equation-card'));
+    }
   } else {
     let tens: number | null = null;
     let ones: number | null = null;

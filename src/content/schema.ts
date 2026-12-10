@@ -11,6 +11,9 @@ export const ACTIVITY_VARS: Record<ActivityType, readonly string[]> = {
   'ten-frame-add': ['a', 'b', 'sum', 'fill', 'rest'],
   'cross-ten': ['a', 'b', 'sum', 'tens', 'ones'],
   'to-equation': ['a', 'b', 'sum'],
+  'take-away': ['a', 'b', 'diff', 'k'],
+  'ten-frame-take': ['a', 'b', 'diff', 'k'],
+  'break-ten': ['a', 'b', 'diff', 'tens', 'ones', 'k'],
 };
 
 /** activity별 필수 lines 키. 모든 단계에 help가 더해진다. */
@@ -23,6 +26,9 @@ export const REQUIRED_LINES: Record<ActivityType, readonly string[]> = {
   'ten-frame-add': ['intro', 'ask', 'equation', 'help'],
   'cross-ten': ['intro', 'keepGoing', 'askParts', 'explain', 'equation', 'help'],
   'to-equation': ['introPicture', 'askEquation', 'ask', 'equation', 'help'],
+  'take-away': ['intro', 'countTick', 'ask', 'equation', 'help'],
+  'ten-frame-take': ['intro', 'countTick', 'ask', 'equation', 'help'],
+  'break-ten': ['intro', 'countTick', 'needUnbundle', 'askParts', 'explain', 'equation', 'help'],
 };
 
 export const ACTIVITIES = Object.keys(ACTIVITY_VARS) as ActivityType[];
@@ -104,11 +110,28 @@ const generators = {
     },
     not: { type: 'object', required: ['mustCrossTen', 'noCrossTen'], properties: { mustCrossTen: { const: true }, noCrossTen: { const: true } } },
   },
+  sub: {
+    type: 'object',
+    required: ['a', 'b', 'diff', 'noRepeatLast', 'choices'],
+    additionalProperties: false,
+    properties: {
+      a: range,
+      b: range,
+      diff: range,
+      mustBorrow: { type: 'boolean' },
+      noBorrow: { type: 'boolean' },
+      noRepeatLast,
+      choices: choiceSpec,
+      placeChoices,
+    },
+    not: { type: 'object', required: ['mustBorrow', 'noBorrow'], properties: { mustBorrow: { const: true }, noBorrow: { const: true } } },
+  },
   equation: {
     type: 'object',
     required: ['a', 'b', 'sum', 'noRepeatLast', 'eqChoices', 'choices'],
     additionalProperties: false,
     properties: {
+      op: { const: '-' },
       a: range,
       b: range,
       sum: range,
@@ -144,6 +167,8 @@ const generatorFor: Array<[ActivityType[], object, string[]]> = [
   [['place-value-build'], generators.placeValue, []],
   [['combine', 'ten-frame-add'], generators.add, []],
   [['cross-ten'], generators.add, ['placeChoices']],
+  [['take-away', 'ten-frame-take'], generators.sub, []],
+  [['break-ten'], generators.sub, ['placeChoices']],
   [['to-equation'], generators.equation, []],
 ];
 

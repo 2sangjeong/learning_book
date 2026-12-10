@@ -9,16 +9,19 @@ import type {
   EquationGen,
   FillGen,
   PlaceValueGen,
+  SubGen,
 } from '../../src/logic/generators/types.js';
 import { createGenerator } from '../../src/logic/generators/index.js';
 import { judgeAnswer, problemKey, type Answer, type Problem } from '../../src/logic/problem.js';
 import { createRng } from '../../src/logic/rng.js';
 import { loadContentFile } from '../../src/content/loader.js';
-import { ALL_STEPS as REAL_STEPS } from '../fixtures/steps.js';
+import { ALL_STEPS as REAL_STEPS, b3Inline } from '../fixtures/steps.js';
 
 // npm run content:check는 검사할 내용 파일을 K5_CONTENT_FILE로 넘긴다. 없으면 content/math.json.
 const K5_FILE = process.env['K5_CONTENT_FILE'];
-const ALL_STEPS: StepDef[] = K5_FILE === undefined ? REAL_STEPS : loadContentFile(K5_FILE).books.flatMap((b) => b.steps);
+const CONTENT_STEPS: StepDef[] = K5_FILE === undefined ? REAL_STEPS : loadContentFile(K5_FILE).books.flatMap((b) => b.steps);
+// 3권 단계가 내용 파일에 들어오기 전에도 새 문제 종류를 검사하도록, 아직 내용에 없는 3권 값은 인라인 단계로 채운다.
+const ALL_STEPS: StepDef[] = [...CONTENT_STEPS, ...Object.values(b3Inline).filter((s) => !CONTENT_STEPS.some((c) => c.id === s.id))];
 
 const N = 10_000;
 const failures: string[] = [];
@@ -112,9 +115,54 @@ function checkProblem(step: StepDef, p: Problem): void {
       }
       return;
     }
+    case 'take-away':
+    case 'ten-frame-take':
+    case 'break-ten': {
+      const cfg = g as SubGen;
+      if (p.kind !== 'sub') throw new Error('kind');
+      ok(inR(p.a, cfg.a), 'inR(p.a, cfg.a)');
+      ok(inR(p.b, cfg.b), 'inR(p.b, cfg.b)');
+      ok(inR(p.diff, cfg.diff), 'inR(p.diff, cfg.diff)');
+      same(p.a - p.b, p.diff, 'p.a - p.b');
+      ok(p.diff >= 1 && p.b >= 1, '차는 1 이상, 0을 빼지 않는다');
+      if (cfg.mustBorrow === true) ok(p.a % 10 < p.b, 'mustBorrow');
+      if (cfg.noBorrow === true) ok(p.a % 10 >= p.b, 'noBorrow');
+      checkChoices(p, p.choices, p.diff, full, cfg.choices.count, (x) => x);
+      if (cfg.placeChoices !== undefined) {
+        if (p.tensChoices === undefined || p.onesChoices === undefined) throw new Error('place choices');
+        checkPlaces(p, p.tensChoices, p.onesChoices, p.diff, cfg.placeChoices.tens.count, cfg.placeChoices.ones.count);
+      } else {
+        expect(p.tensChoices).toBeUndefined();
+        expect(p.onesChoices).toBeUndefined();
+      }
+      return;
+    }
     case 'to-equation': {
       const cfg = g as EquationGen;
       if (p.kind !== 'equation') throw new Error('kind');
+      if (cfg.op === '-') {
+        // 빼기 식: sum은 식의 값(차). 카드는 모두 op '-'이고 b ≥ 1, 차 ≥ 1.
+        ok(p.op === '-', 'op');
+        ok(inR(p.a, cfg.a), 'inR(p.a, cfg.a)');
+        ok(inR(p.b, cfg.b), 'inR(p.b, cfg.b)');
+        ok(inR(p.sum, cfg.sum), 'inR(p.sum, cfg.sum)');
+        same(p.a - p.b, p.sum, 'p.a - p.b');
+        ok(p.sum >= 1 && p.b >= 1, '차는 1 이상, 0을 빼지 않는다');
+        checkChoices(p, p.choices, p.sum, full, cfg.choices.count, (x) => x);
+        expect(p.eqChoices).toHaveLength(cfg.eqChoices.count);
+        same(new Set(p.eqChoices.map((e) => `${e.a}-${e.b}`)).size, p.eqChoices.length, 'eq distinct');
+        expect(p.eqChoices.filter((e) => e.a === p.a && e.b === p.b)).toHaveLength(1);
+        for (const e of p.eqChoices) {
+          ok(e.op === '-', 'card op');
+          ok(e.b >= 1 && e.a - e.b >= 1 && e.a <= 30, `card range ${e.a}-${e.b}`);
+          const right = e.a === p.a && e.b === p.b;
+          same(judgeAnswer(p, { a: e.a, b: e.b, op: '-' }), right, 'judge eq');
+          same(judgeAnswer(p, { a: e.a, b: e.b }), false, 'op 없는 답은 빼기 문제에서 틀리다');
+          if (!right) same(Math.abs(e.a - p.a) + Math.abs(e.b - p.b), 1, 'one step off');
+        }
+        return;
+      }
+      ok(p.op === undefined, '1·2권 식 문제에는 op가 없다');
       ok(inR(p.a, cfg.a), "inR(p.a, cfg.a)");
       ok(inR(p.b, cfg.b), "inR(p.b, cfg.b)");
       ok(inR(p.sum, cfg.sum), "inR(p.sum, cfg.sum)");

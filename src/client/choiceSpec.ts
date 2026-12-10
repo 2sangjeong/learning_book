@@ -4,7 +4,7 @@ import type { Problem } from '../logic/problem.js';
 export type ChoiceSpec =
   | { kind: 'number'; choices: number[] }
   | { kind: 'places'; tens: number[]; ones: number[] }
-  | { kind: 'equations'; choices: Array<{ a: number; b: number }> };
+  | { kind: 'equations'; choices: Array<{ a: number; b: number; op?: '+' | '-' }> };
 
 /** askStage: 한 문제에서 여러 번 묻는 활동(그림 → 식)의 지금 단계. */
 export function choiceSpecFor(p: Problem, askStage?: 'equation' | 'sum'): ChoiceSpec | null {
@@ -16,6 +16,7 @@ export function choiceSpecFor(p: Problem, askStage?: 'equation' | 'sum'): Choice
     case 'bundle':
       return { kind: 'places', tens: p.tensChoices, ones: p.onesChoices };
     case 'add':
+    case 'sub':
       return p.tensChoices !== undefined && p.onesChoices !== undefined
         ? { kind: 'places', tens: p.tensChoices, ones: p.onesChoices }
         : { kind: 'number', choices: p.choices };

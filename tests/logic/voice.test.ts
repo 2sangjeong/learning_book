@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadContentFile } from '../../src/content/loader.js';
 import { REQUIRED_LINES } from '../../src/content/schema.js';
@@ -147,5 +148,14 @@ describe('lineVars', () => {
       if (type === 'place-value-build') continue;
       expect(() => def?.lineVars(wrong, { explain: false })).toThrow();
     }
+  });
+});
+
+describe('1·2권 manifest 스냅숏(G8)', () => {
+  test('1·2권 단계의 manifest 키 집합이 tests/fixtures/manifest-b12.txt와 같다', () => {
+    const expected = readFileSync(resolve(import.meta.dirname, '../fixtures/manifest-b12.txt'), 'utf8').split('\n').filter((k) => k !== '');
+    const actual = manifest.entries.filter((e) => e.steps.some((s) => /^math\.b[12]\./.test(s))).map((e) => e.key);
+    expect(new Set(actual).size).toBe(actual.length);
+    expect([...actual].sort()).toEqual([...expected].sort());
   });
 });

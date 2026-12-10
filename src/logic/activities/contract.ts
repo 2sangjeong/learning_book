@@ -12,6 +12,10 @@ export interface PieceView {
   fixed: boolean;
   /** 이 문제에서 아이가 옮겨서 더하는 낱개(처음부터 놓인 낱개·막대에는 없다). 뷰가 다른 색으로 그린다. */
   added?: true;
+  /** 이 문제에서 덜어 낸 낱개(빼기 강 활동). 뷰가 옅은 색으로 그리고 그림에는 빗금을 친다. */
+  takenAway?: true;
+  /** 처음 나타날 때 출발할 자리(풀린 막대의 낱개 10개). 없으면 home에서 나타난다. */
+  from?: Vec2;
 }
 export interface SlotView {
   id: string;
@@ -60,6 +64,8 @@ export type Effect =
   | { t: 'snap'; pieceId: string; slot: string }
   | { t: 'return'; pieceId: string }
   | { t: 'bundle'; pieceIds: string[]; rodId: string }
+  // 막대 하나가 낱개 10개로 풀린다(break-ten). 소리 없음. 낱개는 from(막대 자리)에서 칸으로 움직인다.
+  | { t: 'unbundle'; rodId: string; pieceIds: string[] }
   // 같은 길이. 하나씩 강조하며 읽음. groupStarts: 새 묶음이 시작하는 낱말 번호(앞 묶음을 다 센 뒤 문장 쉼만큼 쉰다)
   | { t: 'countTogether'; spoken: string[]; highlight: string[]; groupStarts?: number[] }
   | { t: 'showEquation'; line: string; vars: Record<string, number> }

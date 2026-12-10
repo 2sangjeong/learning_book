@@ -40,7 +40,21 @@ export interface AddGen {
   choices: ChoiceSpec;
   placeChoices?: PlaceChoices;
 }
+export interface SubGen {
+  a: Range;
+  b: Range;
+  diff: Range;
+  /** 받아내림이 있는 문제만(a % 10 < b) */
+  mustBorrow?: boolean;
+  /** 받아내림이 없는 문제만 */
+  noBorrow?: boolean;
+  noRepeatLast: number;
+  choices: ChoiceSpec;
+  placeChoices?: PlaceChoices;
+}
 export interface EquationGen {
+  /** 없으면 덧셈. '-'면 sum은 식의 값(차)이다. */
+  op?: '-';
   a: Range;
   b: Range;
   sum: Range;
@@ -48,4 +62,4 @@ export interface EquationGen {
   eqChoices: { count: number };
   choices: ChoiceSpec;
 }
-export type GeneratorConfig = CountGen | FillGen | BundleGen | PlaceValueGen | AddGen | EquationGen;
+export type GeneratorConfig = CountGen | FillGen | BundleGen | PlaceValueGen | AddGen | SubGen | EquationGen;

@@ -11,6 +11,7 @@ import type {
   EquationGen,
   FillGen,
   PlaceValueGen,
+  SubGen,
 } from './types.js';
 
 export { enumerateSpace, type ProblemSeed } from './space.js';
@@ -36,6 +37,20 @@ function eqChoices(a: number, b: number, count: number, rng: Rng): Array<{ a: nu
     throw new ContentError('eqChoices', `${a}+${b}의 식 오답 ${count - 1}개를 만들 수 없음`);
   }
   return rng.shuffle([{ a, b }, ...rng.shuffle(wrong).slice(0, count - 1)]);
+}
+
+/** 빼기 식 카드: 정답 a − b와 한 칸만 다른 식. 0을 빼지 않고(b ≥ 1) 차는 1 이상, a는 30 이하다. */
+function subEqChoices(a: number, b: number, count: number, rng: Rng): Array<{ a: number; b: number; op: '-' }> {
+  const wrong = [
+    { a: a - 1, b },
+    { a: a + 1, b },
+    { a, b: b - 1 },
+    { a, b: b + 1 },
+  ].filter((e) => e.b >= 1 && e.a - e.b >= 1 && e.a <= FULL[1]);
+  if (wrong.length < count - 1) {
+    throw new ContentError('eqChoices', `${a}-${b}의 식 오답 ${count - 1}개를 만들 수 없음`);
+  }
+  return rng.shuffle([{ a, b }, ...rng.shuffle(wrong).slice(0, count - 1)]).map((e) => ({ ...e, op: '-' as const }));
 }
 
 export function buildProblem(step: StepDef, seed: ProblemSeed, rng: Rng): Problem {
@@ -67,11 +82,20 @@ export function buildProblem(step: StepDef, seed: ProblemSeed, rng: Rng): Proble
       }
       return p;
     }
+    case 'sub': {
+      const c = g as SubGen;
+      const p: Problem = { ...seed, choices: makeChoices(seed.diff, c.choices, FULL, rng) };
+      if (c.placeChoices !== undefined) {
+        p.tensChoices = makeChoices(Math.floor(seed.diff / 10), c.placeChoices.tens, TENS, rng);
+        p.onesChoices = makeChoices(seed.diff % 10, c.placeChoices.ones, ONES, rng);
+      }
+      return p;
+    }
     case 'equation': {
       const c = g as EquationGen;
       return {
         ...seed,
-        eqChoices: eqChoices(seed.a, seed.b, c.eqChoices.count, rng),
+        eqChoices: seed.op === '-' ? subEqChoices(seed.a, seed.b, c.eqChoices.count, rng) : eqChoices(seed.a, seed.b, c.eqChoices.count, rng),
         choices: makeChoices(seed.sum, c.choices, FULL, rng),
       };
     }

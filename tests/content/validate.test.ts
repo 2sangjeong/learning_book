@@ -206,3 +206,53 @@ describe('content/math.json', () => {
     expect(() => validateContent(q)).not.toThrow();
   });
 });
+
+describe('3권 sub 생성기 스키마', () => {
+  const frag = (text: string, read?: 'native' | 'native-counter' | 'sino'): any => ({ text, voice: null, ...(read === undefined ? {} : { read }) });
+  const subStep = (generator: unknown): any => ({
+    id: 'math.b3.s1',
+    title: '덜어내기·거꾸로 세기',
+    activity: 'take-away',
+    mastery: { requiredCleanSolves: 3, parentConfirm: false },
+    generator,
+    lines: {
+      intro: [frag('{a}', 'native-counter'), frag('개에서 '), frag('{b}', 'native-counter'), frag('개를 덜어 볼까?')],
+      countTick: [frag('{k}', 'native')],
+      ask: [frag('몇 개 남았을까?')],
+      equation: [frag('{a}', 'sino'), frag(' − '), frag('{b}', 'sino'), frag(' = '), frag('{diff}', 'sino')],
+      help: [frag('같이 세어 볼까?')],
+    },
+  });
+  const gen = { a: [5, 29], b: [1, 9], diff: [1, 29], noBorrow: true, noRepeatLast: 5, choices: { count: 3, distractors: [-2, -1, 1, 2] } };
+  const withStep = (generator: unknown): any => {
+    const d = real();
+    d.books.find((b: any) => b.id === 'math.b3').steps = [subStep(generator)];
+    return d;
+  };
+
+  test('올바른 sub 생성기는 통과한다', () => {
+    expect(() => validateContent(withStep(gen))).not.toThrow();
+  });
+  test('schema: sub 생성기에 mustBorrow와 noBorrow를 함께 쓰면 ContentError', () => {
+    const e = rejected(withStep({ ...gen, mustBorrow: true, noBorrow: true }));
+    expect(e.path).toMatch(/^books\[\d+\]\.steps\[0\]\.generator/);
+  });
+  test('sub에는 sum 같은 모르는 필드를 쓸 수 없다', () => {
+    expect(rejected(withStep({ ...gen, sum: [1, 29] })).path).toMatch(/generator\.sum$/);
+  });
+  test('break-ten은 placeChoices가 필요하다', () => {
+    const d = withStep(gen);
+    d.books.find((b: any) => b.id === 'math.b3').steps[0].activity = 'break-ten';
+    expect(rejected(d).path).toMatch(/generator\.placeChoices$/);
+  });
+  test('새 활동의 필수 줄이 빠지면 그 줄 경로로 거부', () => {
+    const d = withStep(gen);
+    delete d.books.find((b: any) => b.id === 'math.b3').steps[0].lines.countTick;
+    expect(rejected(d).path).toMatch(/lines\.countTick$/);
+  });
+  test("to-equation의 op는 '-'만 쓸 수 있다", () => {
+    const d = real();
+    step(d, 'math.b2.s4').generator.op = '+';
+    expect(rejected(d).path).toMatch(/generator\.op$/);
+  });
+});

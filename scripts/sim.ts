@@ -28,8 +28,12 @@ function describe(p: Problem): string {
       return p.tensChoices
         ? `${problemKey(p)} choices=${list(p.choices)} tens=${list(p.tensChoices)} ones=${list(p.onesChoices)}`
         : `${problemKey(p)} choices=${list(p.choices)}`;
+    case 'sub':
+      return p.tensChoices
+        ? `${problemKey(p)} choices=${list(p.choices)} tens=${list(p.tensChoices)} ones=${list(p.onesChoices)}`
+        : `${problemKey(p)} choices=${list(p.choices)}`;
     case 'equation':
-      return `${problemKey(p)} eq=[${p.eqChoices.map((e) => `${e.a}+${e.b}`).join(',')}] choices=${list(p.choices)}`;
+      return `${problemKey(p)} eq=[${p.eqChoices.map((e) => `${e.a}${e.op ?? '+'}${e.b}`).join(',')}] choices=${list(p.choices)}`;
     default:
       return `${problemKey(p)} choices=${list(p.choices)}`;
   }
@@ -47,7 +51,7 @@ function fmtEffects(s: BaseState): string {
   return s.effects.length === 0 ? '-' : s.effects.map((e) => JSON.stringify(e)).join(' ');
 }
 
-/** 정답(또는 일부러 틀린 답). add·count·picture는 숫자(자리별 선택지가 있는 add는 막대·낱개 수), compare는 쪽, bundle은 막대·낱개 수(만들기는 끌어 놓아 만든다). 아직 지원하지 않는 문제 종류는 null. */
+/** 정답(또는 일부러 틀린 답). add·sub·count·picture는 숫자(자리별 선택지가 있는 add·sub는 막대·낱개 수), compare는 쪽, bundle은 막대·낱개 수(만들기는 끌어 놓아 만든다). 아직 지원하지 않는 문제 종류는 null. */
 function answerOf(p: Problem, wrong: boolean): Answer | null {
   switch (p.kind) {
     case 'add':
@@ -56,6 +60,12 @@ function answerOf(p: Problem, wrong: boolean): Answer | null {
         return { tens: wrong ? (p.tensChoices.find((c) => c !== tens) ?? tens + 1) : tens, ones: p.sum % 10 };
       }
       return wrong ? (p.choices.find((c) => c !== p.sum) ?? p.sum + 1) : p.sum;
+    case 'sub':
+      if (p.tensChoices !== undefined) {
+        const tens = Math.floor(p.diff / 10);
+        return { tens: wrong ? (p.tensChoices.find((c) => c !== tens) ?? tens + 1) : tens, ones: p.diff % 10 };
+      }
+      return wrong ? (p.choices.find((c) => c !== p.diff) ?? p.diff + 1) : p.diff;
     case 'fill':
       return wrong ? (p.choices.find((c) => c !== p.answer) ?? p.answer + 1) : p.answer;
     case 'bundle':
@@ -111,12 +121,13 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
     }
   } else if (problem.kind === 'equation') {
     // 그림 → 식: 식 카드를 고르고(오답 경로는 먼저 틀린 식·같이 세기), 이어서 합 카드를 고른다(오답 경로는 틀린 합·같이 세기 뒤 정답).
-    const bad = problem.eqChoices.find((e) => e.a !== problem.a || e.b !== problem.b) ?? { a: problem.a + 1, b: problem.b };
+    const opPart = problem.op === '-' ? ({ op: '-' } as const) : {}; // 빼기 식 카드의 답은 op를 싣는다(1·2권은 {a, b} 그대로)
+    const bad = problem.eqChoices.find((e) => e.a !== problem.a || e.b !== problem.b) ?? { a: problem.a + 1, b: problem.b, ...opPart };
     if (wrong) {
       step1({ t: 'answer', value: bad });
       step1({ t: 'helpDone' });
     }
-    step1({ t: 'answer', value: { a: problem.a, b: problem.b } });
+    step1({ t: 'answer', value: { a: problem.a, b: problem.b, ...opPart } });
     if (wrong) {
       step1({ t: 'answer', value: problem.choices.find((c) => c !== problem.sum) ?? problem.sum + 1 });
       step1({ t: 'helpDone' });

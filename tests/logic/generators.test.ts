@@ -1,9 +1,92 @@
 import { describe, expect, test } from 'vitest';
 import { ContentError } from '../../src/content/errors.js';
 import { createGenerator, enumerateSpace } from '../../src/logic/generators/index.js';
-import { judgeAnswer, problemKey, TAP_SUPPORTED, type Problem } from '../../src/logic/problem.js';
+import { borrows, judgeAnswer, problemKey, TAP_SUPPORTED, type Problem } from '../../src/logic/problem.js';
 import { createRng } from '../../src/logic/rng.js';
-import { steps } from '../fixtures/steps.js';
+import { b3Inline, steps } from '../fixtures/steps.js';
+
+describe('3권 sub 생성기(인라인 단계)', () => {
+  test('enumerateSpace(take-away, b3.s1 값)은 120개이고 모두 a%10 ≥ b, diff ≥ 1', () => {
+    const s = enumerateSpace('take-away', b3Inline.s1.generator);
+    expect(s).toHaveLength(120);
+    for (const p of s) {
+      if (p.kind !== 'sub') throw new Error('kind');
+      expect(borrows(p.a, p.b)).toBe(false);
+      expect(p.diff).toBe(p.a - p.b);
+      expect(p.diff).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  test('enumerateSpace(break-ten, b3.s3 값)은 88개이고 모두 받아내림', () => {
+    const s = enumerateSpace('break-ten', b3Inline.s3.generator);
+    expect(s).toHaveLength(88);
+    for (const p of s) {
+      if (p.kind !== 'sub') throw new Error('kind');
+      expect(borrows(p.a, p.b)).toBe(true);
+      expect(p.diff).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  test('enumerateSpace(ten-frame-take, a [10,10] b [1,9])는 9개', () => {
+    const s = enumerateSpace('ten-frame-take', b3Inline.s2.generator);
+    expect(s).toHaveLength(9);
+    expect(s.map((p) => problemKey(p))).toContain('sub:10-3');
+  });
+
+  test("to-equation op '-': 씨앗은 op '-'이고 sum이 차(a-b)이며 키는 equation:a-b", () => {
+    const s = enumerateSpace('to-equation', b3Inline.s4.generator);
+    expect(s.length).toBeGreaterThan(0);
+    for (const p of s) {
+      if (p.kind !== 'equation') throw new Error('kind');
+      expect(p.op).toBe('-');
+      expect(p.sum).toBe(p.a - p.b);
+      expect(problemKey(p)).toBe(`equation:${p.a}-${p.b}`);
+    }
+  });
+
+  test('op 없는 to-equation 씨앗에는 op 키 자체가 없다(1·2권 불변)', () => {
+    for (const p of enumerateSpace('to-equation', steps.b2s4.generator)) expect('op' in p).toBe(false);
+  });
+
+  test('break-ten 11-5: 막대 카드에 0이 있고 모든 카드가 0..3, 음수·중복 없음', () => {
+    const gen = createGenerator({ ...b3Inline.s3, generator: { ...b3Inline.s3.generator, a: [11, 11], b: [5, 5], diff: [6, 6] } as never }, createRng(7));
+    for (let i = 0; i < 50; i++) {
+      const p = gen.next();
+      if (p.kind !== 'sub' || p.tensChoices === undefined || p.onesChoices === undefined) throw new Error('place choices');
+      expect(problemKey(p)).toBe('sub:11-5');
+      expect(p.tensChoices).toContain(0);
+      expect(new Set(p.tensChoices).size).toBe(p.tensChoices.length);
+      for (const c of p.tensChoices) expect(c).toBeGreaterThanOrEqual(0);
+      for (const c of p.tensChoices) expect(c).toBeLessThanOrEqual(3);
+      expect(judgeAnswer(p, { tens: 0, ones: 6 })).toBe(true);
+      expect(judgeAnswer(p, { tens: 1, ones: 6 })).toBe(false);
+    }
+  });
+
+  test('sub에 placeChoices가 없으면 자리 선택지도 없다', () => {
+    const p = createGenerator(b3Inline.s1, createRng(1)).next();
+    if (p.kind !== 'sub') throw new Error('kind');
+    expect(p.tensChoices).toBeUndefined();
+    expect(p.onesChoices).toBeUndefined();
+    expect(p.choices).toHaveLength(3);
+    expect(p.choices).toContain(p.diff);
+  });
+
+  test("'-' 식 카드: 모두 op '-', 정답 1개, 오답은 한 칸만 다르고 b ≥ 1·차 ≥ 1", () => {
+    const gen = createGenerator(b3Inline.s4, createRng(3));
+    for (let i = 0; i < 200; i++) {
+      const p = gen.next();
+      if (p.kind !== 'equation') throw new Error('kind');
+      expect(p.eqChoices).toHaveLength(3);
+      expect(p.eqChoices.every((e) => e.op === '-')).toBe(true);
+      expect(p.eqChoices.filter((e) => judgeAnswer(p, { a: e.a, b: e.b, op: '-' }))).toHaveLength(1);
+      for (const e of p.eqChoices) {
+        expect(e.b).toBeGreaterThanOrEqual(1);
+        expect(e.a - e.b).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+});
 
 describe('enumerateSpace', () => {
   test('ten-frame-add 공간은 26개', () => {

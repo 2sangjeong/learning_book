@@ -1,5 +1,5 @@
-import type { ActivityType, Problem } from '../problem.js';
-import type { AddGen, BundleGen, CountGen, EquationGen, FillGen, GeneratorConfig, PlaceValueGen, Range } from './types.js';
+import { borrows, type ActivityType, type Problem } from '../problem.js';
+import type { AddGen, BundleGen, CountGen, EquationGen, FillGen, GeneratorConfig, PlaceValueGen, Range, SubGen } from './types.js';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type ProblemSeed = DistributiveOmit<Problem, 'choices' | 'tensChoices' | 'onesChoices' | 'eqChoices'>;
@@ -53,10 +53,29 @@ export function enumerateSpace(activity: ActivityType, cfg: GeneratorConfig): Pr
         }
       break;
     }
+    case 'take-away':
+    case 'ten-frame-take':
+    case 'break-ten': {
+      const c = cfg as SubGen;
+      for (const a of ints(c.a))
+        for (const b of ints(c.b)) {
+          const diff = a - b;
+          // 0을 빼지 않고(b ≥ 1) 차는 1 이상이다(설계 §2 비목표).
+          if (b < 1 || diff < 1 || !within(diff, c.diff)) continue;
+          if (c.mustBorrow === true && !borrows(a, b)) continue;
+          if (c.noBorrow === true && borrows(a, b)) continue;
+          out.push({ kind: 'sub', a, b, diff });
+        }
+      break;
+    }
     case 'to-equation': {
       const c = cfg as EquationGen;
       for (const a of ints(c.a))
-        for (const b of ints(c.b)) if (within(a + b, c.sum)) out.push({ kind: 'equation', a, b, sum: a + b });
+        for (const b of ints(c.b)) {
+          if (c.op === '-') {
+            if (b >= 1 && a - b >= 1 && within(a - b, c.sum)) out.push({ kind: 'equation', op: '-', a, b, sum: a - b });
+          } else if (within(a + b, c.sum)) out.push({ kind: 'equation', a, b, sum: a + b });
+        }
       break;
     }
   }

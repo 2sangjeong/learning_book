@@ -14,3 +14,22 @@ describe('choiceSpecFor(equation)', () => {
     expect(choiceSpecFor({ kind: 'count', n: 3, choices: [2, 3, 4] }, 'sum')).toEqual({ kind: 'number', choices: [2, 3, 4] });
   });
 });
+
+describe('choiceSpecFor(sub)', () => {
+  const sub: Problem = { kind: 'sub', a: 23, b: 5, diff: 18, choices: [17, 18, 19], tensChoices: [0, 1, 2], onesChoices: [7, 8, 9] };
+  test('자리 choices가 있으면 places, 없으면 number', () => {
+    expect(choiceSpecFor(sub)).toEqual({ kind: 'places', tens: [0, 1, 2], ones: [7, 8, 9] });
+    expect(choiceSpecFor({ ...sub, tensChoices: undefined, onesChoices: undefined })).toEqual({ kind: 'number', choices: [17, 18, 19] });
+  });
+  test('한쪽 자리 choices만 있으면 number(add와 같은 규칙)', () => {
+    expect(choiceSpecFor({ ...sub, onesChoices: undefined })).toEqual({ kind: 'number', choices: [17, 18, 19] });
+  });
+});
+
+describe('choiceSpecFor(빼기 식)', () => {
+  const minus: Problem = { kind: 'equation', op: '-', a: 17, b: 8, sum: 9, eqChoices: [{ a: 17, b: 8, op: '-' }, { a: 18, b: 8, op: '-' }, { a: 17, b: 7, op: '-' }], choices: [8, 9, 10] };
+  test('식 카드는 op를 그대로 싣고, 합(차) 단계는 숫자 카드', () => {
+    expect(choiceSpecFor(minus)).toEqual({ kind: 'equations', choices: minus.kind === 'equation' ? minus.eqChoices : [] });
+    expect(choiceSpecFor(minus, 'sum')).toEqual({ kind: 'number', choices: [8, 9, 10] });
+  });
+});
