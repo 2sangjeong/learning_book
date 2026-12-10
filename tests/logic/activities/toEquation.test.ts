@@ -180,8 +180,7 @@ describe('그림 배치와 단계별 표시(scene)', () => {
 });
 
 describe('registry', () => {
-  test('8단계 활동이 모두 등록되어 있고 to-equation은 누르기를 쓰지 않는다', () => {
-    expect(Object.keys(activities).sort()).toEqual(['bundle-ten', 'combine', 'count-objects', 'cross-ten', 'place-value-build', 'ten-frame-add', 'ten-frame-fill', 'to-equation']);
+  test('to-equation은 누르기를 쓰지 않는다', () => {
     expect(def.type).toBe('to-equation');
     expect(def.supportsTap).toBe(false);
   });

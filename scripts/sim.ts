@@ -135,9 +135,13 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
     step1({ t: 'answer', value: problem.sum });
   } else {
     while (s.phase === 'manipulate') {
-      const piece = def.pieces(s).find((p) => !p.fixed && p.slot === null);
+      // 강 활동(sub)은 틀의 낱개(끝에서부터)를 빈 강 칸으로 끌어 덜어 낸다. 그 밖의 활동은 공급대의 낱개를 빈 칸에 놓는다.
+      const river = problem.kind === 'sub';
+      const piece = river
+        ? def.pieces(s).findLast((p) => !p.fixed && p.kind === 'unit' && p.slot !== null && !p.slot.startsWith('rv'))
+        : def.pieces(s).find((p) => !p.fixed && p.slot === null);
       const used = new Set(def.pieces(s).flatMap((p) => (p.slot === null ? [] : [p.slot])));
-      const slot = def.slots(s).find((c) => !used.has(c.id));
+      const slot = def.slots(s).find((c) => !used.has(c.id) && (!river || c.zone === 'river'));
       if (piece === undefined || slot === undefined) break;
       step1({ t: 'drop', pieceId: piece.id, at: slot.center });
     }

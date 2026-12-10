@@ -319,7 +319,88 @@
       "title": "3권 · 빼기 강",
       "icon": "➖",
       "available": false,
-      "steps": []
+      "steps": [
+        {
+          "id": "math.b3.s1",
+          "title": "덜어내기·거꾸로 세기",
+          "activity": "take-away",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "a": [5, 29],
+            "b": [1, 9],
+            "diff": [1, 29],
+            "noBorrow": true,
+            "noRepeatLast": 5,
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{a}", "read": "native-counter", "voice": null },
+              { "text": "개에서 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": "개를 덜어 볼까?", "voice": null }
+            ],
+            "countTick": [
+              { "text": "{k}", "read": "native", "voice": null }
+            ],
+            "ask": [
+              { "text": "몇 개 남았을까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " − ", "say": " 빼기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{diff}", "read": "sino", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        },
+        {
+          "id": "math.b3.s2",
+          "title": "10에서 빼기",
+          "activity": "ten-frame-take",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "a": [10, 10],
+            "b": [1, 9],
+            "diff": [1, 9],
+            "noRepeatLast": 3,
+            "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "10개에서 ", "say": "열 개에서 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": "개를 덜어 볼까?", "voice": null }
+            ],
+            "countTick": [
+              { "text": "{k}", "read": "native", "voice": null }
+            ],
+            "ask": [
+              { "text": "몇 개 남았을까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "10", "say": "십", "voice": null },
+              { "text": " − ", "say": " 빼기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{diff}", "read": "sino", "voice": null },
+              { "text": ", ", "voice": null },
+              { "text": "10", "say": "십", "voice": null },
+              { "text": "은 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": "과/와 ", "voice": null },
+              { "text": "{diff}", "read": "sino", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "math.b4",

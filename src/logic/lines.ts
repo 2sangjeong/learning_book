@@ -47,13 +47,10 @@ export function renderLine(
     }
     const say = frag.say ?? frag.text;
     const lead = LEADING_PAIR.exec(say);
-    display += frag.text;
-    if (lead) {
-      if (speech === '') throw new Error(`renderLine: 조사 쌍 앞에 읽는 말이 없다: ${say}`);
-      speech += pickParticle(lead[1] as string, speech) + (lead[2] as string);
-    } else {
-      speech += say;
-    }
+    const shown = LEADING_PAIR.exec(frag.text); // 글자 맨 앞의 조사 쌍도 화면에 앞 읽는 말에 맞춰 쓴다(삼과 / 이와)
+    if ((lead || shown) && speech === '') throw new Error(`renderLine: 조사 쌍 앞에 읽는 말이 없다: ${say}`);
+    display += shown ? pickParticle(shown[1] as string, speech) + (shown[2] as string) : frag.text;
+    speech += lead ? pickParticle(lead[1] as string, speech) + (lead[2] as string) : say;
     voices.push(frag.voice);
   }
   return { display, speech, voices };

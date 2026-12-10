@@ -162,14 +162,14 @@ describe('파일 읽기', () => {
 });
 
 describe('content/math.json', () => {
-  test('통과, 4권·8단계, 3·4권은 available:false에 단계 0개', () => {
+  test('통과, 4권·10단계(3권은 s1·s2만 available:false), 4권은 available:false에 단계 0개', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     expect(c.books).toHaveLength(4);
-    expect(c.books.flatMap((b) => b.steps)).toHaveLength(8);
+    expect(c.books.flatMap((b) => b.steps)).toHaveLength(10);
     expect(c.books.map((b) => [b.id, b.available, b.steps.length])).toEqual([
       ['math.b1', true, 4],
       ['math.b2', true, 4],
-      ['math.b3', false, 0],
+      ['math.b3', false, 2],
       ['math.b4', false, 0],
     ]);
   });
@@ -188,6 +188,22 @@ describe('content/math.json', () => {
     });
     expect(r('help').display).toBe('같이 세어 볼까?');
   });
+  test('math.b3.s1·s2 문장은 확정 문구와 같고 읽는 말이 맞다(빼기 기호 U+2212, 삼과/이와)', () => {
+    const c = loadContentFile(join(root, 'content/math.json'));
+    const b3 = c.books[2];
+    expect(b3?.steps.map((s) => [s.id, s.activity])).toEqual([
+      ['math.b3.s1', 'take-away'],
+      ['math.b3.s2', 'ten-frame-take'],
+    ]);
+    const r = (id: string, key: string, vars: Record<string, number>) => renderLine((b3?.steps.find((s) => s.id === id)?.lines[key]) as LineFragment[], vars);
+    expect(r('math.b3.s1', 'intro', { a: 13, b: 2, diff: 11 })).toMatchObject({ display: '13개에서 2개를 덜어 볼까?', speech: '열세개에서 두개를 덜어 볼까?' });
+    expect(r('math.b3.s1', 'countTick', { a: 13, b: 2, diff: 11, k: 12 })).toMatchObject({ display: '12', speech: '열둘' });
+    expect(r('math.b3.s1', 'ask', {}).display).toBe('몇 개 남았을까?');
+    expect(r('math.b3.s1', 'equation', { a: 13, b: 2, diff: 11 })).toMatchObject({ display: '13 − 2 = 11', speech: '십삼 빼기 이는 십일' });
+    expect(r('math.b3.s2', 'intro', { a: 10, b: 3, diff: 7 })).toMatchObject({ display: '10개에서 3개를 덜어 볼까?', speech: '열 개에서 세개를 덜어 볼까?' });
+    expect(r('math.b3.s2', 'equation', { a: 10, b: 3, diff: 7 })).toMatchObject({ display: '10 − 3 = 7, 10은 3과 7', speech: '십 빼기 삼은 칠, 십은 삼과 칠' });
+    expect(r('math.b3.s2', 'equation', { a: 10, b: 2, diff: 8 })).toMatchObject({ display: '10 − 2 = 8, 10은 2와 8', speech: '십 빼기 이는 팔, 십은 이와 팔' });
+  });
   test('math.slice.json 통과: 2권은 s2만, 나머지 권은 available:false 또는 비어 있음', () => {
     const c = loadContentFile(join(root, 'content/math.slice.json'));
     expect(c.books.map((b) => [b.id, b.available, b.steps.map((s) => s.id)])).toEqual([
@@ -201,8 +217,8 @@ describe('content/math.json', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     const q = makeQuickContent(c);
     const solves = (d: typeof c): number[] => d.books.flatMap((b) => b.steps.map((s) => s.mastery.requiredCleanSolves));
-    expect(solves(q)).toEqual(Array(8).fill(1));
-    expect(solves(c)).toEqual(Array(8).fill(3));
+    expect(solves(q)).toEqual(Array(10).fill(1));
+    expect(solves(c)).toEqual(Array(10).fill(3));
     expect(() => validateContent(q)).not.toThrow();
   });
 });

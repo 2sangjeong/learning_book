@@ -105,3 +105,21 @@ test('자리표시자는 조각 전체일 때만 쓴다', () => {
   expect(r.display).toBe('x{a}y');
   expect(r.speech).toBe('x{a}y');
 });
+
+test('글자 맨 앞 "과/와 "는 화면에도 앞 읽는 말에 맞춘다(삼과 / 이와)', () => {
+  const frags = [
+    { text: '{b}', read: 'sino' as const, voice: null },
+    { text: '과/와 ', voice: null },
+    { text: '{diff}', read: 'sino' as const, voice: null },
+  ];
+  const sam = renderLine(frags, { b: 3, diff: 7 });
+  expect(sam.display).toBe('3과 7');
+  expect(sam.speech).toBe('삼과 칠');
+  const two = renderLine(frags, { b: 2, diff: 8 });
+  expect(two.display).toBe('2와 8');
+  expect(two.speech).toBe('이와 팔');
+});
+
+test('글자 맨 앞 조사 쌍 앞에 읽는 말이 없으면 Error', () => {
+  expect(() => renderLine([{ text: '과/와 ', voice: null }], {})).toThrow(/조사 쌍 앞에 읽는 말이 없다/);
+});

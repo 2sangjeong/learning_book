@@ -1,4 +1,4 @@
-// content/math.json의 8단계를 읽는다(§1.3 표의 값은 그 파일이 정본이다).
+// content/math.json의 단계를 읽는다(§1.3 표의 값은 그 파일이 정본이다).
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadContentFile } from '../../src/content/loader.js';
@@ -34,6 +34,8 @@ export const steps = {
   b2s2: pick<AddGen>('math.b2.s2'),
   b2s3: pick<AddGen>('math.b2.s3'),
   b2s4: pick<EquationGen>('math.b2.s4'),
+  b3s1: pick<SubGen>('math.b3.s1'),
+  b3s2: pick<SubGen>('math.b3.s2'),
 };
 
 /**

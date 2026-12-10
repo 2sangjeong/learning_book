@@ -88,7 +88,7 @@ describe('applySolve / applyConfirm', () => {
 describe('computeUnlocks / nextStep / bookComplete', () => {
   test('drag: 처음엔 math.b1.s1만 open', () => {
     const m = computeUnlocks(full, {}, 'drag');
-    expect(Object.keys(m)).toHaveLength(8);
+    expect(Object.keys(m)).toHaveLength(full.books.flatMap((b) => b.steps).length);
     const opens = Object.entries(m).filter(([, v]) => v.state === 'open').map(([k]) => k);
     expect(opens).toEqual(['math.b1.s1']);
     expect(m['math.b1.s2']).toEqual({ stepId: 'math.b1.s2', cleanKeys: [], state: 'locked' });

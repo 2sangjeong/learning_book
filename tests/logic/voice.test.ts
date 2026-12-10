@@ -113,7 +113,7 @@ describe('lineVars', () => {
       if (def === undefined) throw new Error(step.activity);
       const seen = new Set<string>();
       for (const p of problemsOf(step)) {
-        for (const explain of [false, true]) for (const e of def.lineVars(p, { explain })) seen.add(e.line);
+        for (const explain of step.mastery.parentConfirm ? [false, true] : [false]) for (const e of def.lineVars(p, { explain })) seen.add(e.line); // explain은 부모 확인 단계만(buildManifest와 같다)
       }
       const missing = REQUIRED_LINES[step.activity].filter((k) => !seen.has(k));
       expect({ step: step.id, missing }).toEqual({ step: step.id, missing: [] });
