@@ -18,6 +18,7 @@ const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../
 const manifestKeys = new Set(buildManifest(content).entries.map((e) => e.key));
 const countWords = new Set(COUNT_WORDS);
 
+const RIVER_ACTIVITIES = new Set(['take-away', 'ten-frame-take', 'break-ten']);
 const SESSIONS = 200;
 const MAX_ACTIONS = 80;
 
@@ -34,6 +35,10 @@ function randomAnswer(p: Problem, rng: Rng): Answer {
         : rng.pick(p.choices);
     case 'equation':
       return rng.next() < 0.5 ? rng.pick(p.eqChoices) : rng.pick(p.choices);
+    case 'sub':
+      return p.tensChoices !== undefined && p.onesChoices !== undefined && rng.next() < 0.5
+        ? { tens: rng.pick(p.tensChoices), ones: rng.pick(p.onesChoices) }
+        : rng.pick(p.choices);
     case 'build':
       return { built: { rods: rng.int(0, 3), ones: rng.int(0, 12) } };
     default:
@@ -57,6 +62,16 @@ function randomAction(def: ActivityDef, state: BaseState, rng: Rng, interaction:
     const zone = piece?.kind === 'rod' ? 'rod' : 'unit';
     const free = slots.filter((s) => s.zone === zone && !pieces.some((p) => p.slot === s.id));
     if (piece !== undefined && free.length > 0) return { t: 'drop', pieceId: piece.id, at: { ...rng.pick(free).center } };
+  }
+  // 강 활동은 막대를 풀고(break-ten) 낱개를 강 칸에 옮겨야 강이 찬다: 그쪽으로 자주 치우친다(place-value-build와 같은 꼴).
+  if (RIVER_ACTIVITIES.has(def.type) && state.phase === 'manipulate' && rng.next() < 0.6) {
+    const river = (p: { slot: string | null }): boolean => p.slot !== null && p.slot.startsWith('rv');
+    const outside = pieces.filter((p) => p.kind === 'unit' && !river(p));
+    const sub = state.problem as Extract<Problem, { kind: 'sub' }>;
+    const rod = pieces.find((p) => p.kind === 'rod');
+    if (def.type === 'break-ten' && rod !== undefined && sub.b - pieces.filter(river).length > outside.length) return { t: 'tap', pieceId: rod.id }; // 풀 수 있으면 막대를 누른다
+    const free = slots.filter((s) => s.zone === 'river' && !pieces.some((p) => p.slot === s.id));
+    if (outside.length > 0 && free.length > 0) return { t: 'drop', pieceId: rng.pick(outside).id, at: { ...rng.pick(free).center } };
   }
   const movable = pieces.filter((p) => !p.fixed);
   const piece = rng.pick(movable.length > 0 && rng.next() < 0.9 ? movable : pieces);

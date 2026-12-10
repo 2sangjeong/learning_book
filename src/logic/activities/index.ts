@@ -1,5 +1,6 @@
 import type { ActivityType } from '../problem.js';
 import type { ActivityDef } from './contract.js';
+import { breakTen } from './breakTen.js';
 import { bundleTen } from './bundleTen.js';
 import { combine } from './combine.js';
 import { countObjects } from './countObjects.js';
@@ -15,8 +16,9 @@ export type * from './contract.js';
 export { snapTarget } from './snap.js';
 export { createFrame, isFull } from './frame.js';
 
-/** 1·2권 8단계 활동과 3권 강 활동(take-away·ten-frame-take)이 등록되어 있다. */
+/** 1·2권 8단계 활동과 3권 강 활동(take-away·ten-frame-take·break-ten)이 등록되어 있다. */
 export const activities: Partial<Record<ActivityType, ActivityDef>> = {
+  'break-ten': breakTen as unknown as ActivityDef,
   'bundle-ten': bundleTen as unknown as ActivityDef,
   combine: combine as unknown as ActivityDef,
   'count-objects': countObjects as unknown as ActivityDef,

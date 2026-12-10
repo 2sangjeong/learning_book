@@ -399,6 +399,54 @@
               { "text": "같이 세어 볼까?", "voice": null }
             ]
           }
+        },
+        {
+          "id": "math.b3.s3",
+          "title": "막대 풀어 빼기",
+          "activity": "break-ten",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": true },
+          "generator": {
+            "a": [11, 30],
+            "b": [2, 9],
+            "diff": [1, 28],
+            "mustBorrow": true,
+            "noRepeatLast": 5,
+            "choices": { "count": 3, "distractors": [-1, 1, 2] },
+            "placeChoices": {
+              "tens": { "count": 3, "distractors": [-1, 1, 2] },
+              "ones": { "count": 3, "distractors": [-1, 1, 2] }
+            }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{a}", "read": "native-counter", "voice": null },
+              { "text": "개에서 ", "voice": null },
+              { "text": "{b}", "read": "native-counter", "voice": null },
+              { "text": "개를 덜어 볼까?", "voice": null }
+            ],
+            "countTick": [
+              { "text": "{k}", "read": "native", "voice": null }
+            ],
+            "needUnbundle": [
+              { "text": "낱개가 모자라네! 막대를 풀어 볼까?", "voice": null }
+            ],
+            "askParts": [
+              { "text": "막대가 몇 개, 낱개가 몇 개 남았을까?", "voice": null }
+            ],
+            "explain": [
+              { "text": "낱개가 모자라면 막대를 풀어 낱개 10개로 바꿔.", "say": "낱개가 모자라면 막대를 풀어 낱개 열 개로 바꿔.", "voice": null }
+            ],
+            "equation": [
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " − ", "say": " 빼기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": " = ", "say": "은/는 ", "voice": null },
+              { "text": "{diff}", "read": "sino", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
         }
       ]
     },

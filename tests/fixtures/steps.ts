@@ -36,6 +36,7 @@ export const steps = {
   b2s4: pick<EquationGen>('math.b2.s4'),
   b3s1: pick<SubGen>('math.b3.s1'),
   b3s2: pick<SubGen>('math.b3.s2'),
+  b3s3: pick<SubGen>('math.b3.s3'),
 };
 
 /**

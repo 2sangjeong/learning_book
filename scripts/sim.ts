@@ -95,7 +95,7 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
   const log = (what: string): void => console.log(`phase=${s.phase} ${what} effects: ${fmtEffects(s)}`);
   const step1 = (a: Action): void => {
     s = def.reduce(s, a);
-    log(a.t === 'drop' ? `drop ${a.pieceId}` : a.t === 'answer' ? `answer ${JSON.stringify(a.value)}` : a.t);
+    log(a.t === 'drop' || a.t === 'tap' ? `${a.t} ${a.pieceId}` : a.t === 'answer' ? `answer ${JSON.stringify(a.value)}` : a.t);
     if (s.phase !== 'feedback' && s.phase !== 'done') s = def.reduce(s, { t: 'effectsConsumed' }); // 뷰가 재생한 것으로 간주
   };
   log('init');
@@ -134,12 +134,21 @@ function playPath(step: (typeof ALL_STEPS)[number], seed: number, wrong: boolean
     }
     step1({ t: 'answer', value: problem.sum });
   } else {
+    let tapped = false;
     while (s.phase === 'manipulate') {
-      // 강 활동(sub)은 틀의 낱개(끝에서부터)를 빈 강 칸으로 끌어 덜어 낸다. 그 밖의 활동은 공급대의 낱개를 빈 칸에 놓는다.
+      // 강 활동(sub)은 틀의 낱개(끝에서부터)를 빈 강 칸으로 끌어 덜어 낸다. 낱개가 모자라면(막대 풀어 빼기) 막대를 한 번 눌러 푼다. 그 밖의 활동은 공급대의 낱개를 빈 칸에 놓는다.
       const river = problem.kind === 'sub';
       const piece = river
         ? def.pieces(s).findLast((p) => !p.fixed && p.kind === 'unit' && p.slot !== null && !p.slot.startsWith('rv'))
         : def.pieces(s).find((p) => !p.fixed && p.slot === null);
+      if (piece === undefined && river && !tapped) {
+        const rod = def.pieces(s).find((p) => p.kind === 'rod');
+        if (rod !== undefined) {
+          tapped = true;
+          step1({ t: 'tap', pieceId: rod.id });
+          continue;
+        }
+      }
       const used = new Set(def.pieces(s).flatMap((p) => (p.slot === null ? [] : [p.slot])));
       const slot = def.slots(s).find((c) => !used.has(c.id) && (!river || c.zone === 'river'));
       if (piece === undefined || slot === undefined) break;
