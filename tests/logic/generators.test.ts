@@ -299,6 +299,12 @@ describe('4권 groups 생성기(인라인 단계)', () => {
       }
     }
   });
+  test('내용 JSON의 4권 1·4단계 생성기 값은 인라인 값(M8 계획 §1.1)과 같다', () => {
+    expect(steps.b4s1.generator).toEqual(b4Inline.s1.generator);
+    expect(steps.b4s4.generator).toEqual(b4Inline.s4.generator);
+    expect(steps.b4s1.activity).toBe('make-groups');
+    expect(steps.b4s4.activity).toBe('times-of');
+  });
   test('skip-count는 k가 2·5·10뿐이고 10씩은 m ≤ 3', () => {
     const ps = space(b4Inline.s2).flatMap((p) => (p.kind === 'groups' ? [p] : []));
     expect(new Set(ps.map((p) => p.k))).toEqual(new Set([2, 5, 10]));

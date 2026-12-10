@@ -39,6 +39,9 @@ export const steps = {
   b3s2: pick<SubGen>('math.b3.s2'),
   b3s3: pick<SubGen>('math.b3.s3'),
   b3s4: pick<EquationGen>('math.b3.s4'),
+  // 4권(곱하기 산): 내용 JSON에 들어온 단계(2·3·5단계는 T45·T46·T48이 더한다)
+  b4s1: pick<GroupsGen>('math.b4.s1'),
+  b4s4: pick<GroupsGen>('math.b4.s4'),
 };
 
 /**
@@ -80,7 +83,8 @@ export const b3Inline = {
 };
 
 /**
- * 4권(곱하기 산) 단계의 생성기 값(M8 계획 §1.1)을 내용 JSON 없이 담은 인라인 단계. 내용 JSON에 같은 id가 들어오면 그쪽을 쓴다.
+ * 4권(곱하기 산) 단계의 생성기 값(M8 계획 §1.1)을 내용 JSON 없이 담은 인라인 단계. k5 시험은 내용 JSON에 같은 id가 있으면 그쪽을 쓴다.
+ * (1·4단계는 steps.b4s1·b4s4가 내용 JSON의 것이다. 생성기 값이 인라인과 같은지는 generators 시험이 지킨다.)
  * 5단계(그림을 식으로, op 'x')는 T48이 더한다.
  */
 export const b4Inline = {

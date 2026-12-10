@@ -60,7 +60,7 @@ describe('buildManifest(content/math.json)', () => {
       expect(byKey.get(w)?.kind).toBe('word');
       expect(byKey.get(w)?.steps).toEqual(steps.map((s) => s.id).sort());
     }
-    expect(manifest.entries.filter((e) => e.kind === 'word')).toHaveLength(MAX_COUNT);
+    expect(manifest.entries.filter((e) => e.kind === 'word')).toHaveLength(MAX_COUNT + GROUP_WORDS.length); // 세는 말 49 + 묶음 낱말 5(같은 수씩 묶기)
     expect(manifest.entries.filter((e) => e.kind === 'sentence').length).toBeGreaterThan(100);
   });
 
@@ -219,7 +219,10 @@ describe('GROUP_WORDS(묶음 낱말)', () => {
     expect(b123.sort()).toEqual(manifest.entries.filter((e) => e.steps.some((s) => /^math\.b[123]\./.test(s))).map((e) => e.key).sort());
   });
 
-  test('현재 내용(4권 단계 없음)의 manifest에는 GROUP_WORDS가 없다', () => {
-    for (const w of GROUP_WORDS) expect(byKey.has(w)).toBe(false);
+  test('현재 내용의 manifest에는 GROUP_WORDS가 같은 수씩 묶기(math.b4.s1)에만 있다(몇씩 몇 묶음은 T46)', () => {
+    for (const w of GROUP_WORDS) {
+      expect(byKey.get(w)?.kind).toBe('word');
+      expect(byKey.get(w)?.steps).toEqual(['math.b4.s1']);
+    }
   });
 });

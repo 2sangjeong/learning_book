@@ -20,6 +20,7 @@ const manifestKeys = new Set(buildManifest(content).entries.map((e) => e.key));
 const countWords = new Set([...COUNT_WORDS, ...GROUP_WORDS]);
 
 const RIVER_ACTIVITIES = new Set(['take-away', 'ten-frame-take', 'break-ten']);
+const PLATE_ACTIVITIES = new Set(['make-groups', 'times-of']);
 const SESSIONS = 200;
 const MAX_ACTIONS = 80;
 
@@ -74,6 +75,17 @@ function randomAction(def: ActivityDef, state: BaseState, rng: Rng, interaction:
     const free = slots.filter((s) => s.zone === 'river' && !pieces.some((p) => p.slot === s.id));
     if (outside.length > 0 && free.length > 0) return { t: 'drop', pieceId: rng.pick(outside).id, at: { ...rng.pick(free).center } };
   }
+  // 접시 활동은 더미 낱개를 덜 찬 접시의 빈 칸에 놓아야 접시가 차고 더미가 빈다: 그쪽으로 자주 치우친다(여러 덜 찬 접시 중 가장 찬 쪽을 자주 고른다).
+  if (PLATE_ACTIVITIES.has(def.type) && state.phase === 'manipulate' && rng.next() < 0.6) {
+    const pile = pieces.filter((p) => !p.fixed && p.slot === null);
+    const free = slots.filter((s) => s.zone.startsWith('plate:') && s.zone !== 'plate:ref' && !pieces.some((p) => p.slot === s.id));
+    if (pile.length > 0 && free.length > 0) {
+      const load = (zone: string): number => pieces.filter((p) => p.slot !== null && slots.find((s) => s.id === p.slot)?.zone === zone).length;
+      const fullest = Math.max(...free.map((s) => load(s.zone)));
+      const pool = rng.next() < 0.7 ? free.filter((s) => load(s.zone) === fullest) : free;
+      return { t: 'drop', pieceId: rng.pick(pile).id, at: { ...rng.pick(pool).center } };
+    }
+  }
   const movable = pieces.filter((p) => !p.fixed);
   const piece = rng.pick(movable.length > 0 && rng.next() < 0.9 ? movable : pieces);
   if (interaction === 'tap' && rng.next() < 0.7) return { t: 'tap', pieceId: piece.id };
@@ -117,6 +129,8 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
       const badWords = new Set<string>();
       let said = 0;
       let beyondThirty = 0; // 서른을 넘게 센 도움(넘친 매트)에 닿았는지
+      const lines = new Set<string>();
+      let groupWords = 0; // 묶음 낱말로 센 횟수
       let solved = 0;
       for (let i = 0; i < SESSIONS; i++) {
         const ok = session(
@@ -124,6 +138,7 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
           def,
           1000 * (i + 1) + step.id.length,
           (line, vars) => {
+            lines.add(line);
             const frags = step.lines[line];
             if (frags === undefined) return void missing.add(`(줄 없음) ${line}`);
             const key = speechKey(renderLine(frags, vars, content.voiceIndex).speech);
@@ -133,6 +148,7 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
           (words) => words.forEach((w) => {
             if (!countWords.has(w)) badWords.add(w);
             if (COUNT_WORDS.indexOf(w) >= 30) beyondThirty++;
+            if (GROUP_WORDS.includes(w)) groupWords++;
           }),
         );
         if (ok) solved++;
@@ -142,6 +158,8 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
       expect(said).toBeGreaterThan(SESSIONS); // 정책이 실제로 말을 끌어낸다
       expect(solved).toBeGreaterThan(0); // 정책이 풀이 끝까지 가기도 한다
       if (step.activity === 'place-value-build') expect(beyondThirty).toBeGreaterThan(0); // 넘친 매트까지 실제로 닿는다
+      if (step.activity === 'make-groups') expect(groupWords).toBeGreaterThan(0); // 오답 도움의 묶음 세기에 실제로 닿는다
+      if (step.activity === 'times-of') expect(lines.has('fillPlates')).toBe(true); // 덜 찬 접시 안내에 실제로 닿는다
     });
   }
 });

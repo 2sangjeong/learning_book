@@ -8,6 +8,7 @@ import { createCountObjectsView } from './countObjects.js';
 import { createCrossTenView } from './crossTen.js';
 import { createPictureView } from './pictureView.js';
 import { createPlaceValueBuildView } from './placeValueBuild.js';
+import { createPlatesView } from './plates.js';
 import { createRiverView } from './river.js';
 import { createTenFrameAddView } from './tenFrameAdd.js';
 import { createTenFrameFillView } from './tenFrameFill.js';
@@ -18,11 +19,13 @@ export const viewFactories: Partial<Record<ActivityType, (interaction: 'drag' | 
   combine: createCombineView,
   'count-objects': createCountObjectsView,
   'cross-ten': createCrossTenView,
+  'make-groups': createPlatesView,
   'place-value-build': createPlaceValueBuildView,
   'ten-frame-add': createTenFrameAddView,
   'ten-frame-fill': createTenFrameFillView,
   'ten-frame-take': createRiverView,
   'take-away': createRiverView,
+  'times-of': createPlatesView,
   'to-equation': createPictureView,
 };
 

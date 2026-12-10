@@ -162,15 +162,19 @@ describe('파일 읽기', () => {
 });
 
 describe('content/math.json', () => {
-  test('통과, 4권·12단계(1~3권 available:true에 단계 4개씩), 4권은 available:false에 단계 0개', () => {
+  test('통과, 4권(1~3권 available:true에 단계 4개씩, 4권은 available:false에 1·4단계만: 2·3·5단계는 T45·T46·T48)', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     expect(c.books).toHaveLength(4);
-    expect(c.books.flatMap((b) => b.steps)).toHaveLength(12);
+    expect(c.books.flatMap((b) => b.steps)).toHaveLength(14);
     expect(c.books.map((b) => [b.id, b.available, b.steps.length])).toEqual([
       ['math.b1', true, 4],
       ['math.b2', true, 4],
       ['math.b3', true, 4],
-      ['math.b4', false, 0],
+      ['math.b4', false, 2],
+    ]);
+    expect(c.books[3]?.steps.map((s) => [s.id, s.activity])).toEqual([
+      ['math.b4.s1', 'make-groups'],
+      ['math.b4.s4', 'times-of'],
     ]);
   });
   test('math.b2.s2 문장은 브리프와 같고, 읽는 말이 맞다', () => {
@@ -187,6 +191,23 @@ describe('content/math.json', () => {
       speech: '팔 더하기 오는 십삼, 십 더하기 삼',
     });
     expect(r('help').display).toBe('같이 세어 볼까?');
+  });
+  test('math.b4.s1·s4 문장은 확정 문구와 같고 읽는 말이 맞다(×·곱하기는 5단계 밖에 없다)', () => {
+    const c = loadContentFile(join(root, 'content/math.json'));
+    const [s1, s4] = c.books[3]?.steps ?? [];
+    const r = (s: typeof s1, key: string, vars: Record<string, number>) => renderLine((s as NonNullable<typeof s>).lines[key] as LineFragment[], vars);
+    const v = { n: 12, k: 4, m: 3 };
+    expect(r(s1, 'intro', v)).toMatchObject({ display: '12개를 4개씩 담아 볼까?', speech: '열두개를 네개씩 담아 볼까?' });
+    expect(r(s1, 'ask', v)).toMatchObject({ display: '4개씩 몇 묶음일까?', speech: '네개씩 몇 묶음일까?' });
+    expect(r(s1, 'equation', v)).toMatchObject({ display: '12개는 4개씩 3묶음', speech: '열두개는 네개씩 세묶음' });
+    expect(r(s4, 'intro', v).display).toBe('파란 접시만큼씩 담아 볼까?');
+    expect(r(s4, 'fillPlates', v).display).toBe('접시를 꽉 채워 볼까?');
+    expect(r(s4, 'ask', v)).toMatchObject({ display: '12는 4의 몇 배일까?', speech: '십이는 사의 몇 배일까?' });
+    expect(r(s4, 'equation', v)).toMatchObject({
+      display: '12는 4의 3 배, 4씩 3 묶음은 4의 3 배',
+      speech: '십이는 사의 세 배, 넷씩 세 묶음은 사의 세 배',
+    });
+    for (const s of [s1, s4]) expect(JSON.stringify(s?.lines)).not.toMatch(/×|곱하기/);
   });
   test('math.b3.s1·s2 문장은 확정 문구와 같고 읽는 말이 맞다(빼기 기호 U+2212, 삼과/이와)', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
@@ -248,8 +269,8 @@ describe('content/math.json', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     const q = makeQuickContent(c);
     const solves = (d: typeof c): number[] => d.books.flatMap((b) => b.steps.map((s) => s.mastery.requiredCleanSolves));
-    expect(solves(q)).toEqual(Array(12).fill(1));
-    expect(solves(c)).toEqual(Array(12).fill(3));
+    expect(solves(q)).toEqual(Array(14).fill(1));
+    expect(solves(c)).toEqual(Array(14).fill(3));
     expect(() => validateContent(q)).not.toThrow();
   });
 });

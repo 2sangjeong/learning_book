@@ -3,6 +3,7 @@
 import type { ContentDoc, StepDef } from '../content/types.js';
 import { activities } from './activities/index.js';
 import { MAT_CAPACITY } from './activities/placeValueBuild.js';
+import { GROUP_WORDS } from './activities/plateCore.js';
 import { buildProblem, enumerateSpace } from './generators/index.js';
 import { readNumber } from './korean.js';
 import { renderLine } from './lines.js';
@@ -25,8 +26,8 @@ export const MAX_COUNT = MAT_CAPACITY;
 export const COUNT_WORDS: readonly string[] = Array.from({ length: MAX_COUNT }, (_, i) => readNumber(i + 1, 'native'));
 const COUNT_WORD_SET: ReadonlySet<string> = new Set(COUNT_WORDS);
 
-/** 묶음 세기 낱말(4권): 접시를 하나씩 강조하며 "한 묶음, 두 묶음…" 센다. 최대 접시 5개. */
-export const GROUP_WORDS: readonly string[] = ['한 묶음', '두 묶음', '세 묶음', '네 묶음', '다섯 묶음'];
+/** 묶음 세기 낱말(4권): 접시를 하나씩 강조하며 "한 묶음, 두 묶음…" 센다. 정의는 plateCore(활동이 쓰므로 순환을 피한다). */
+export { GROUP_WORDS };
 const GROUP_WORD_SET: ReadonlySet<string> = new Set(GROUP_WORDS);
 /** 접시를 세는 도움이 있는 활동(같은 수씩 묶기·몇씩 몇 묶음)만 GROUP_WORDS를 쓴다. */
 const GROUP_COUNT_ACTIVITIES: ReadonlySet<string> = new Set(['make-groups', 'build-groups']);

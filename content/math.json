@@ -491,7 +491,92 @@
       "title": "4권 · 곱하기 산",
       "icon": "✖️",
       "available": false,
-      "steps": []
+      "steps": [
+        {
+          "id": "math.b4.s1",
+          "title": "같은 수씩 묶기",
+          "activity": "make-groups",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "k": [2, 5],
+            "m": [2, 5],
+            "n": [4, 20],
+            "answer": "m",
+            "noRepeatLast": 5,
+            "choices": { "count": 3, "distractors": [-1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "{n}", "read": "native-counter", "voice": null },
+              { "text": "개를 ", "voice": null },
+              { "text": "{k}", "read": "native-counter", "voice": null },
+              { "text": "개씩 담아 볼까?", "voice": null }
+            ],
+            "ask": [
+              { "text": "{k}", "read": "native-counter", "voice": null },
+              { "text": "개씩 몇 묶음일까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{n}", "read": "native-counter", "voice": null },
+              { "text": "개는 ", "voice": null },
+              { "text": "{k}", "read": "native-counter", "voice": null },
+              { "text": "개씩 ", "voice": null },
+              { "text": "{m}", "read": "native-counter", "voice": null },
+              { "text": "묶음", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        },
+        {
+          "id": "math.b4.s4",
+          "title": "몇의 몇 배",
+          "activity": "times-of",
+          "mastery": { "requiredCleanSolves": 3, "parentConfirm": false },
+          "generator": {
+            "k": [2, 5],
+            "m": [2, 5],
+            "n": [4, 20],
+            "answer": "m",
+            "noRepeatLast": 5,
+            "choices": { "count": 3, "distractors": [-1, 1, 2] }
+          },
+          "lines": {
+            "intro": [
+              { "text": "파란 접시만큼씩 담아 볼까?", "voice": null }
+            ],
+            "fillPlates": [
+              { "text": "접시를 꽉 채워 볼까?", "voice": null }
+            ],
+            "ask": [
+              { "text": "{n}", "read": "sino", "voice": null },
+              { "text": "은/는 ", "voice": null },
+              { "text": "{k}", "read": "sino", "voice": null },
+              { "text": "의 몇 배일까?", "voice": null }
+            ],
+            "equation": [
+              { "text": "{n}", "read": "sino", "voice": null },
+              { "text": "은/는 ", "voice": null },
+              { "text": "{k}", "read": "sino", "voice": null },
+              { "text": "의 ", "voice": null },
+              { "text": "{m}", "read": "native-counter", "voice": null },
+              { "text": " 배, ", "voice": null },
+              { "text": "{k}", "read": "native", "voice": null },
+              { "text": "씩 ", "voice": null },
+              { "text": "{m}", "read": "native-counter", "voice": null },
+              { "text": " 묶음은 ", "voice": null },
+              { "text": "{k}", "read": "sino", "voice": null },
+              { "text": "의 ", "voice": null },
+              { "text": "{m}", "read": "native-counter", "voice": null },
+              { "text": " 배", "voice": null }
+            ],
+            "help": [
+              { "text": "같이 세어 볼까?", "voice": null }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
