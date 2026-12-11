@@ -48,6 +48,7 @@
 | 2026-12-10 20:19 | staging | deploy | 95869ac | ok(full) |
 | 2026-12-11 10:14 | staging | deploy | c897271 | ok(full) |
 | 2026-12-11 13:58 | staging | voice-push | c897271 | ok(papa) |
+| 2026-12-11 15:24 | staging | deploy | efd9147 | ok(full) |
 
 ## 운영 승인자 기록
 
@@ -62,3 +63,4 @@
 | 2026-12-10 20:20 | 95869ac | prod | code | 아빠 | ok |
 | 2026-12-11 10:14 | c897271 | prod | code | 아빠 | ok |
 | 2026-12-11 14:02 | c897271 | prod | voice | 아빠 | ok(papa) |
+| 2026-12-11 15:25 | efd9147 | prod | code | 아빠 | ok |
