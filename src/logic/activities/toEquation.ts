@@ -120,7 +120,7 @@ function countTimes(pieces: PieceView[], perPlate: number): Effect {
 
 /**
  * 곱하기 두 수 오답 도움(M8.1 §1.3): "개씩"(a)이 틀렸으면 첫 접시의 점을 하나부터 세고(강조 p0u{j}),
- * "묶음"(b)이 틀렸으면 접시를 "한 묶음, 두 묶음…"으로 센다(강조 p{i}u: 그림 칸 p{i}의 접두사라 칸 테두리만 켜진다, 접시마다 쉼).
+ * "묶음"(b)이 틀렸으면 접시를 "한 묶음, 두 묶음…"으로 센다(강조 p{i}u: 정확히 같은 그림 칸 p{i}의 테두리만 켜진다, 접시마다 쉼).
  * 둘 다 틀렸으면 두 셈을 한 번에 차례로(사이 쉼). 두 수가 맞고 op만 다르면(두 줄 카드로는 나오지 않는 답) 점을 모두 센다.
  */
 function countTimesParts(pieces: PieceView[], p: EqProblem, value: { a: number; b: number }): Effect {

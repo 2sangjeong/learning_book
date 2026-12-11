@@ -50,6 +50,18 @@ export function pictureViewBox(shapes: PictureShape[], scene: PictureScene | nul
 export const sceneKey = (shapes: PictureShape[], scene: PictureScene | null): string =>
   shapes.map((s) => s.id + (s.struck === true ? '*' : '')).join(',') + (scene === null ? '' : '|' + scene.texts.map((t) => `${t.id}=${t.text}`).join(','));
 
+/** 접시 칸(곱하기 그림, pieces가 'p{i}u')의 모양 */
+const PLATE_BOX = /^p\d+u$/;
+
+/**
+ * 강조 id가 이 칸을 굵게 할지. 접시 칸('p{i}u')은 접시 단위 강조(id가 정확히 'p{i}u')일 때만 굵어진다 — 점 하나('p{i}u{j}')를 셀 때는 점만 칠한다.
+ * 덧셈·뺄셈 칸('a'·'b')은 그 칸 조각들의 앞부분이라 접두사로 맞춘다. 빈 문자열은 조각 없는 칸(합)이라 늘 꺼 둔다.
+ */
+export function boxActive(boxPieces: string, id: string | null): boolean {
+  if (id === null || boxPieces === '') return false;
+  return PLATE_BOX.test(boxPieces) ? id === boxPieces : id.startsWith(boxPieces);
+}
+
 const css = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 
 export interface PictureOverlay {
@@ -152,7 +164,7 @@ export function createPictureOverlay(host: HTMLElement): PictureOverlay {
         if (f.struck) f.el.setAttribute('fill-opacity', String(pieceOpacity(true, k === id))); // 강조 중인 빗금 조각은 또렷하게(빗금은 그대로)
       }
       for (const b of boxes) {
-        const active = id !== null && b.pieces !== '' && id.startsWith(b.pieces);
+        const active = boxActive(b.pieces, id);
         b.el.setAttribute('stroke', active ? INK : BOX_STROKE);
         b.el.setAttribute('stroke-width', String(active ? BOX_ACTIVE_W : BOX_STROKE_W));
       }

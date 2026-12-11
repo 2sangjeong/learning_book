@@ -53,6 +53,10 @@ describe('choiceSpecFor(곱하기 식, M8.1 §1.3)', () => {
     expect(choiceSpecFor(times, 'equation')).toEqual({ kind: 'groupsOf', each: [2, 3, 4, 5], groups: [2, 3, 4, 5] });
     expect(choiceSpecFor(times, 'sum')).toEqual({ kind: 'number', choices: [11, 12, 13] });
   });
+  test("op 'x'인데 두 줄 카드 배열이 없으면 식 카드로 새지 않고 오류를 던진다", () => {
+    expect(() => choiceSpecFor({ ...times, eachChoices: undefined } as Problem)).toThrow('eachChoices');
+    expect(() => choiceSpecFor({ ...times, groupChoices: undefined } as Problem)).toThrow('groupChoices');
+  });
   test('덧셈·빼기 식은 지금처럼 식 카드(groupsOf가 아니다)', () => {
     expect(choiceSpecFor(eq, 'equation')?.kind).toBe('equations');
     expect(choiceSpecFor({ kind: 'equation', op: '-', a: 17, b: 8, sum: 9, eqChoices: [{ a: 17, b: 8, op: '-' }], choices: [9] }, 'equation')?.kind).toBe('equations');

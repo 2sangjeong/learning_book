@@ -1,10 +1,10 @@
 // 그림을 식으로의 칸·기호·숫자 그림: viewBox 범위, 다시 그릴 때 열쇠, 컨트롤러가 scene·묶음 시작을 뷰·박자에 넘기는지.
 import { readFileSync } from 'node:fs';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Api } from '../../src/client/api.js';
 import { createStepController } from '../../src/client/stepController.js';
 import type { ActivityView } from '../../src/client/view3d/contract.js';
-import { pictureShapes, pictureViewBox, pieceOpacity, roundedRectPath, sceneKey } from '../../src/client/view3d/views/pictureOverlay.js';
+import { boxActive, pictureShapes, pictureViewBox, pieceOpacity, roundedRectPath, sceneKey } from '../../src/client/view3d/views/pictureOverlay.js';
 import type { ContentDoc, StepDef } from '../../src/content/types.js';
 import { activities } from '../../src/logic/activities/index.js';
 import type { ActivityDef, Effect, PictureScene } from '../../src/logic/activities/contract.js';
@@ -103,4 +103,23 @@ test('sceneKey: 같은 조각 id여도 빗금이 다르면 열쇠가 다르다(1
     return sceneKey(pictureShapes(def.pieces(def.init(p, { interaction: 'drag' }))), null);
   };
   expect(key(3)).not.toBe(key(4));
+});
+
+describe('boxActive(칸 강조 규칙)', () => {
+  test('접시 칸 p0u는 접시 단위 강조(p0u)일 때만 굵어진다 — 점 하나(p0u1)는 칸을 건드리지 않는다', () => {
+    expect(boxActive('p0u', 'p0u')).toBe(true);
+    expect(boxActive('p0u', 'p0u1')).toBe(false);
+    expect(boxActive('p0u', 'p0u10')).toBe(false);
+    expect(boxActive('p1u', 'p0u')).toBe(false);
+    expect(boxActive('p1u', 'p10u')).toBe(false);
+    expect(boxActive('p0u', null)).toBe(false);
+  });
+  test('덧셈·뺄셈 칸(a·b)은 그 칸 조각 id의 앞부분으로 맞춘다, 합 칸(빈 문자열)은 늘 꺼 둔다', () => {
+    expect(boxActive('a', 'au3')).toBe(true);
+    expect(boxActive('a', 'ar0')).toBe(true);
+    expect(boxActive('a', 'bu0')).toBe(false);
+    expect(boxActive('b', 'bu2')).toBe(true);
+    expect(boxActive('', 'au3')).toBe(false);
+    expect(boxActive('a', null)).toBe(false);
+  });
 });

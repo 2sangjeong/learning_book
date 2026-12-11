@@ -32,9 +32,12 @@ export function choiceSpecFor(p: Problem, askStage?: 'equation' | 'sum'): Choice
         : { kind: 'number', choices: p.choices };
     case 'equation':
       if (askStage === 'sum') return { kind: 'number', choices: p.choices };
-      return p.op === 'x' && p.eachChoices !== undefined && p.groupChoices !== undefined
-        ? { kind: 'groupsOf', each: p.eachChoices, groups: p.groupChoices }
-        : { kind: 'equations', choices: p.eqChoices };
+      if (p.op === 'x') {
+        // 4권 5단계는 두 줄 카드. 스키마(schema.ts)와 생성기가 두 배열을 늘 채우므로 없으면 잘못된 문제다.
+        if (p.eachChoices === undefined || p.groupChoices === undefined) throw new Error('곱하기 식 문제에는 eachChoices·groupChoices가 있어야 한다');
+        return { kind: 'groupsOf', each: p.eachChoices, groups: p.groupChoices };
+      }
+      return { kind: 'equations', choices: p.eqChoices };
     case 'compare': // 더미를 눌러 답한다(카드 없음)
     case 'build':
       return null;

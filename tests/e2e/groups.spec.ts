@@ -22,6 +22,8 @@ const SHOTS = '.e2e-shots/m8';
 const LANDSCAPE = { width: 1180, height: 820 };
 const PORTRAIT = { width: 820, height: 1180 };
 const VIEWPORTS = [LANDSCAPE, PORTRAIT];
+/** 센 접시 색(COLORS.counted)과의 거리 한계(5×5 평균·그늘을 감안, 기존 픽셀 시험의 12~35 기준보다 넉넉히) */
+const COUNTED_NEAR = 45;
 /** 좁은 세로 화면(휴대폰): 4권 5단계 두 줄 카드가 화면 폭 안에 드는지만 더 본다(M8.1 검토) */
 const NARROW = { width: 390, height: 844 };
 const vpName = (vp: { width: number; height: number }): string => `${vp.width}x${vp.height}`;
@@ -217,6 +219,49 @@ test(`${S2} 접시 뛰어 세기(${vpName(LANDSCAPE)}): 아무 순서로 눌러�
   await cardLabeled(page, n).click();
   await expect(bubble(page)).toContainText(`${k}씩 ${m}묶음은 ${n}`);
   await noWrongMark(page);
+  expect(errors).toEqual([]);
+  await api.dispose();
+});
+
+test(`${S2} 센 접시 색(${vpName(LANDSCAPE)}): 센 접시는 살구색(COLORS.counted)으로 남고, 다음 접시를 센 뒤에도 앞 접시는 그대로, 안 센 접시는 아직 아니다`, async ({ page, playwright, app }, info) => {
+  test.setTimeout(120_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api);
+  const errors = watchErrors(page);
+  await openPeek(page, app.origin, id, S2, LANDSCAPE);
+  const p = await skipUntil(page, (q) => q.k !== 10 && q.m >= 3);
+  const { k } = p;
+  const hex = COLORS.counted;
+  const apricot: Rgb = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+  /** 블록·그림자를 피한 원판 앞쪽 자리(블록에서 먼 곳이라 5×5 평균이 원판 색만 담는다) */
+  const side = (g: number): { x: number; y: number } => {
+    const disc = plateView('rim', plateCenter(g), k, 'done', true);
+    return { x: disc.center.x, y: disc.center.y + 0.75 * disc.radius };
+  };
+  const tapPlate = async (g: number): Promise<void> => {
+    const at = (await pieceAt(page, `g${g}u0`)) as [number, number];
+    await page.mouse.click(at[0], at[1]);
+  };
+  await page.waitForTimeout(300);
+  const [open0, open1] = (await colorsAt(page, [side(0), side(1)])) as [Rgb, Rgb];
+  await tapPlate(0);
+  await expect.poll(async () => (await gs(page)).counted).toEqual([0]);
+  await page.waitForTimeout(400); // 강조(노랑)가 지나고 센 색만 남는다
+  const [counted0, still1] = (await colorsAt(page, [side(0), side(1)])) as [Rgb, Rgb];
+  const seen = JSON.stringify({ apricot, open0, counted0, open1, still1 });
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(LANDSCAPE)}-s2-counted-one.png` });
+  expect(rgbDist(counted0, apricot), seen).toBeLessThan(rgbDist(open0, apricot) - 30); // 센 접시가 살구색 쪽으로 옮겨 갔다
+  expect(rgbDist(counted0, apricot), seen).toBeLessThan(COUNTED_NEAR);
+  expect(rgbDist(still1, open1), seen).toBeLessThan(15); // 아직 안 센 접시는 그대로
+  await tapPlate(1);
+  await expect.poll(async () => (await gs(page)).counted).toEqual([0, 1]);
+  await page.waitForTimeout(400);
+  const [after0, counted1] = (await colorsAt(page, [side(0), side(1)])) as [Rgb, Rgb];
+  const seen2 = JSON.stringify({ apricot, counted0, after0, counted1 });
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(LANDSCAPE)}-s2-counted-two.png` });
+  expect(rgbDist(after0, apricot), seen2).toBeLessThan(COUNTED_NEAR); // 앞 접시는 센 뒤에도 살구색
+  expect(rgbDist(after0, counted0), seen2).toBeLessThan(15);
+  expect(rgbDist(counted1, apricot), seen2).toBeLessThan(COUNTED_NEAR); // 방금 센 접시도 살구색
   expect(errors).toEqual([]);
   await api.dispose();
 });
@@ -548,6 +593,15 @@ test(`${S5} 오답 경로(${vpName(LANDSCAPE)}): 두 수를 바꿔 고르면 X �
   expect(t2?.spoken?.[0]).toBe('하나');
   expect(t2?.highlight).toEqual(Array.from({ length: total }, (_, i) => `p${Math.floor(i / p.a)}u${i % p.a}`));
   expect(t2?.groupStarts).toEqual(Array.from({ length: p.b - 1 }, (_, i) => (i + 1) * p.a));
+  // 점을 하나씩 세는 동안(점 하나가 강조 색) 접시 칸 테두리는 어느 것도 굵어지지 않는다(M9 T55: 점 강조는 점만 칠한다)
+  const dotOnly = () =>
+    page.evaluate(() => {
+      const filled = [...document.querySelectorAll('[data-testid="picture"] [fill]')].filter((e) => /f6dc8a/i.test(e.getAttribute('fill') ?? '')).length;
+      const widths = [...document.querySelectorAll('[data-testid^="picture-box-"]')].map((e) => e.getAttribute('stroke-width'));
+      return filled === 0 ? 'none' : [...new Set(widths)].join(',');
+    });
+  await expect.poll(dotOnly, { timeout: 40_000, intervals: [30] }).toBe('0.1'); // 칸 테두리는 모두 가는 그대로
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(LANDSCAPE)}-s5-wrong-product-dot.png` });
   await expect.poll(async () => (await state(page)).phase, { timeout: 60_000 }).toBe('ask');
   await cardLabeled(page, p.sum).click();
   await expect(bubble(page)).toContainText(`${p.a} ${TIMES} ${p.b} = ${p.sum}`);
