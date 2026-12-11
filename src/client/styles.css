@@ -103,8 +103,8 @@ h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .card-label { width: 3rem; color: var(--muted); }
 /* 곱하기 두 줄 카드(4권 5단계): 글자가 카드 뒤. "4개씩"으로 한눈에 읽히게 글자를 키우고 본문 색으로(M8.1-2) */
 .card-label-after { width: auto; font-size: 1.4rem; color: var(--ink); text-align: left; }
-/* 좁은 세로 화면(390px 등): 카드 4장 + 글자가 한 줄에 들게 카드를 줄인다(누르기 쉬운 60px 이상). 넓은 화면·막대·낱개 줄은 그대로 */
-@media (max-width: 480px) {
+/* 좁은 세로 화면(390~600px: 96px 카드 4장+글자가 넘치는 폭까지): 카드 4장 + 글자가 한 줄에 들게 카드를 줄인다(누르기 쉬운 60px 이상). 넓은 화면·막대·낱개 줄은 그대로 */
+@media (max-width: 600px) {
   .card-row-after { gap: 8px; }
   .card-row-after .card { min-width: 60px; min-height: 64px; padding: 0; }
 }

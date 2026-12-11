@@ -5,6 +5,7 @@ import { buildProblem, enumerateSpace } from '../logic/generators/index.js';
 import { renderLine, type LineFragment } from '../logic/lines.js';
 import { createRng } from '../logic/rng.js';
 import { problemKey, type Problem } from '../logic/problem.js';
+import { GROUP_WORDS } from '../logic/activities/plateCore.js';
 import { ContentError } from './errors.js';
 import { ACTIVITY_VARS, contentSchema } from './schema.js';
 import type { ContentDoc, StepDef } from './types.js';
@@ -69,8 +70,23 @@ function checkLines(step: StepDef, path: string): void {
   }
 }
 
+/** to-equation op 'x'(4권 5단계): 접시 읽기 낱말(GROUP_WORDS)이 b개까지만 있고, 두 수 카드는 2 이상이다. */
+function checkTimesRanges(step: StepDef, path: string): void {
+  if (step.activity !== 'to-equation') return;
+  const gen = step.generator as { op?: string; a?: [number, number]; b?: [number, number] };
+  if (gen.op !== 'x') return;
+  for (const field of ['a', 'b'] as const) {
+    const r = gen[field];
+    if (r !== undefined && r[0] < 2) throw new ContentError(`${path}.generator.${field}`, `곱하기 ${field} 범위의 최솟값은 2 이상이어야 함: [${r.join(', ')}]`);
+  }
+  if (gen.b !== undefined && gen.b[1] > GROUP_WORDS.length) {
+    throw new ContentError(`${path}.generator.b`, `곱하기 b 범위의 최댓값은 ${GROUP_WORDS.length} 이하여야 함(접시 읽기 낱말 수): [${gen.b.join(', ')}]`);
+  }
+}
+
 function checkGenerator(step: StepDef, path: string): void {
   checkRanges(step.generator, `${path}.generator`);
+  checkTimesRanges(step, path);
   const space = enumerateSpace(step.activity, step.generator);
   if (space.length === 0) throw new ContentError(`${path}.generator`, '문제 공간이 비어 있음');
   const rng = createRng(1);

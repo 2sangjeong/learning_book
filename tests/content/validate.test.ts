@@ -366,6 +366,15 @@ describe('3권 sub 생성기·to-equation op(2–4권) 스키마', () => {
       expect(rejected(d).path).toMatch(/generator\.op$/);
     }
   });
+  test("op 'x'인 to-equation의 b 범위 최댓값이 GROUP_WORDS 수(5)를 넘으면 generator.b로 거부, 실제 내용은 통과", () => {
+    const d = real();
+    step(d, 'math.b4.s5').generator.b = [2, 6];
+    expect(rejected(d).path).toMatch(/generator\.b$/);
+    const d2 = real();
+    step(d2, 'math.b4.s5').generator.a = [1, 5];
+    expect(rejected(d2).path).toMatch(/generator\.a$/);
+    expect(() => validateContent(real())).not.toThrow();
+  });
   test("op 'x'인 to-equation은 lines에 readTimes가 있어야 한다, 없으면 그 줄 경로로 거부", () => {
     const d = real();
     expect(() => validateContent(d)).not.toThrow();

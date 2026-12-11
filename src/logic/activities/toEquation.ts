@@ -1,7 +1,7 @@
 // to-equation (math.b2.s4): 그림(왼쪽 a = 막대 + 낱개, 오른쪽 b = 낱개)을 보고 식 카드를 고른 뒤 합 카드를 고른다.
 // op '-'(math.b3.s4): 그림 칸 하나에 a개를 그리고 덜어 낼 b개에 빗금(takenAway)을 쳐 보여 준다. 식 → 차 흐름은 같다.
 // op 'x'(math.b4.s5): 접시 m개를 둥근 칸으로 한 줄, 칸마다 점 k개를 보여 준다. 식 카드 대신 "□개씩 □묶음" 두 줄 카드로 k·m을 고르고(답 { a: k, b: m, op: 'x' }),
-// 맞히면 "네 개씩 세 묶음은 사의 세 배, 사 곱하기 삼"(readTimes)을 읽고 "4 × 3은 얼마일까?"로 곱을 묻는다(M8.1 §1.3).
+// 맞히면 "네개씩 세 묶음은 사의 세 배, 사 곱하기 삼"(readTimes)을 읽고 "4 × 3은 얼마일까?"로 곱을 묻는다(M8.1 §1.3).
 // 조작할 블록은 없다. 묻는 단계(askStage)가 식 → 합으로 바뀌며 phase는 계속 ask다.
 import { judgeAnswer, MAX_PRODUCT, type Answer, type Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, PictureScene, PieceView, SlotView, Vec2 } from './contract.js';
@@ -171,7 +171,7 @@ function answer(state: ToEquationState, value: Answer): ToEquationState {
     const count = times ? countTimesParts(state.pieces, state.problem, value as { a: number; b: number }) : sub ? countSubAll(state.pieces) : countGroups(left, right, false);
     return judge(state, value, { right: [], help: [{ t: 'say', line: 'help', vars }, count] });
   }
-  // 곱하기는 두 수를 맞히면 "네 개씩 세 묶음은 사의 세 배, 사 곱하기 삼"을 읽어 주고 곱을 묻는다.
+  // 곱하기는 두 수를 맞히면 "네개씩 세 묶음은 사의 세 배, 사 곱하기 삼"을 읽어 주고 곱을 묻는다.
   const read: Effect[] = times ? [{ t: 'say', line: 'readTimes', vars: readVars(state.problem) }] : [];
   return { ...state, askStage: 'sum', effects: [...state.effects, ...read, { t: 'say', line: 'ask', vars }] };
 }
