@@ -77,7 +77,7 @@ export function stepScreen(ctx: Ctx, profileId: string, stepId: string, explain:
   let inner: Screen = {};
   let alive = true;
   clear(ctx.root);
-  // 미리 하기: PEEK_NEEDS_PIN이 켜지면 지도에서 부모 PIN을 거친 메모리 허가가 있을 때만 열린다(새로고침·주소 직접 입력은 지도로 간다).
+  // 미리 하기: PEEK_NEEDS_PIN이 켜져 있어(2026-12-11부터) 지도에서 부모 PIN을 거친 메모리 허가가 있을 때만 열린다(새로고침·주소 직접 입력은 지도로 간다).
   const peeking = mode === 'peek';
   const grant = (): boolean => hasPeek(profileId, stepId);
   if (peeking && !canEnterStep('locked', mode, grant(), PEEK_NEEDS_PIN)) {

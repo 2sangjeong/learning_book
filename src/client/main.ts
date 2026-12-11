@@ -1,6 +1,7 @@
 import './styles.css';
 import type { ContentDoc } from '../content/types.js';
 import { ApiError, AuthExpiredError, createApi, type Api, type ProfileInfo } from './api.js';
+import { clearPeek, shouldKeepPeek } from './peekGrant.js';
 import { createAuthGate } from './authGate.js';
 import { createDebug } from './debug.js';
 import { detectDevice } from './device.js';
@@ -294,6 +295,7 @@ async function render(): Promise<void> {
   cancelPin?.(); // 화면이 바뀌면 열려 있던 PIN 패드는 닫힌 것으로 본다
   root.querySelectorAll('.overlay').forEach((o) => o.remove());
   let route = parseRoute(location.hash);
+  if (!shouldKeepPeek(route)) clearPeek(); // 지도에서 미리 하기 허가를 받은 직후의 그 주소가 아니면, 색인을 기다리는 사이 떠나도 허가가 남지 않게 한다
   if (needsSetup && route.name !== 'setup') {
     go({ name: 'setup' });
     return;

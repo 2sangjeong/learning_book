@@ -10,7 +10,7 @@ import { REAL_CONTENT } from '../fixtures/paths.js';
 import { clientOf, dragTo, expectPieceAtLogic, makeChild, openPeek, pieceAt, pixelsAt, plateSlotXY, type Rgb, rgbDist, startFrameProbe, state, stopFrameProbe, watchErrors } from './helpers.js';
 import { type App, startApp } from './server.js';
 
-// 4권 곱하기 산 1–4단계의 실제 화면 시험(T47). 4권은 아직 지도에 없으므로(available:false) 미리 하기 주소로 연다(진도에 세지 않는다).
+// 4권 곱하기 산 1–4단계의 실제 화면 시험(T47). 4권은 지도에서 잠긴 동그라미를 눌러 부모 PIN을 넣고 미리 하기로 연다(진도에 세지 않는다).
 // 접시 원판(찬 접시는 색만 바뀜, 새 접시가 나타남), 몇씩 몇 묶음의 칸 숨김과 "다 했어요", 접시 단위 강조, 파란 기준 접시를 본다.
 const S1 = 'math.b4.s1';
 const S2 = 'math.b4.s2';
