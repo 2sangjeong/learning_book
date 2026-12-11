@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**상태:** T54–T56 완료(2026-12-11, T56은 진단만). T57 별도 브랜치. 아빠 "1~3 진행해"(2026-12-11) — 남은 일 1(PIN 켜기), 2(미룬 작은 항목), 3(설계 문서 동기화).
+**상태:** 완료(2026-12-11). T54–T55 운영 efd9147, T56 진단만, T57 main 병합 daf4ada. 아빠 "1~3 진행해"(2026-12-11) — 남은 일 1(PIN 켜기), 2(미룬 작은 항목), 3(설계 문서 동기화).
 
 **Goal:** 잠긴 단계 미리 하기에 부모 PIN을 켜고(완성 전 약속), M8.1에서 미룬 작은 항목을 정리하고, 설계 문서를 지금 코드에 맞춘다.
 
