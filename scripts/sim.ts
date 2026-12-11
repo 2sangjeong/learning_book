@@ -36,6 +36,8 @@ function describe(p: Problem): string {
     case 'groups':
       return `${problemKey(p)} n=${p.n} answer=${p.answer} choices=${list(p.choices)}`;
     case 'equation':
+      // 곱하기(4권 5단계)는 식 카드 대신 "□개씩 □묶음" 두 줄 카드(M8.1 §1.3)
+      if (p.eachChoices !== undefined && p.groupChoices !== undefined) return `${problemKey(p)} each=${list(p.eachChoices)} groups=${list(p.groupChoices)} choices=${list(p.choices)}`;
       return `${problemKey(p)} eq=[${p.eqChoices.map((e) => `${e.a}${e.op ?? '+'}${e.b}`).join(',')}] choices=${list(p.choices)}`;
     default:
       return `${problemKey(p)} choices=${list(p.choices)}`;
