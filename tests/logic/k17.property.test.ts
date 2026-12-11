@@ -18,9 +18,11 @@ import { buildManifest, COUNT_WORDS, GROUP_WORDS, MAX_COUNT, speechKey } from '.
 
 const content: ContentDoc = loadContentFile(resolve(import.meta.dirname, '../../content/math.json'));
 const manifestKeys = new Set(buildManifest(content).entries.map((e) => e.key));
-// 같이 세기 낱말 허용 집합: 세는 말(하나…마흔아홉). 묶음 낱말(한 묶음…다섯 묶음)은 접시를 묶음으로 세는 단계(같은 수씩 묶기·몇씩 몇 묶음)에서만 허용한다.
+// 같이 세기 낱말 허용 집합: 세는 말(하나…마흔아홉). 묶음 낱말(한 묶음…다섯 묶음)은 접시를 묶음으로 세는 단계(같은 수씩 묶기·몇씩 몇 묶음·그림을 식으로 ×)에서만 허용한다.
 const GROUP_ACTIVITIES = new Set(['make-groups', 'build-groups']);
-const allowedWords = (activity: string): ReadonlySet<string> => new Set(GROUP_ACTIVITIES.has(activity) ? [...COUNT_WORDS, ...GROUP_WORDS] : COUNT_WORDS);
+type StepLike = Pick<StepDef, 'activity'> & { generator?: unknown };
+const countsGroups = (step: StepLike): boolean => GROUP_ACTIVITIES.has(step.activity) || (step.activity === 'to-equation' && (step.generator as { op?: string }).op === 'x');
+const allowedWords = (step: StepLike): ReadonlySet<string> => new Set(countsGroups(step) ? [...COUNT_WORDS, ...GROUP_WORDS] : COUNT_WORDS);
 
 const RIVER_ACTIVITIES = new Set(['take-away', 'ten-frame-take', 'break-ten']);
 const PLATE_ACTIVITIES = new Set(['make-groups', 'times-of']);
@@ -39,7 +41,9 @@ function randomAnswer(p: Problem, rng: Rng): Answer {
         ? { tens: rng.pick(p.tensChoices), ones: rng.pick(p.onesChoices) }
         : rng.pick(p.choices);
     case 'equation':
-      return rng.next() < 0.5 ? rng.pick(p.eqChoices) : rng.pick(p.choices);
+      if (rng.next() >= 0.5) return rng.pick(p.choices);
+      // 곱하기(4권 5단계)는 두 줄 카드에서 한 장씩(M8.1 §1.3), 나머지는 식 카드
+      return p.eachChoices !== undefined && p.groupChoices !== undefined ? { a: rng.pick(p.eachChoices), b: rng.pick(p.groupChoices), op: 'x' } : rng.pick(p.eqChoices);
     case 'sub':
       return p.tensChoices !== undefined && p.onesChoices !== undefined && rng.next() < 0.5
         ? { tens: rng.pick(p.tensChoices), ones: rng.pick(p.onesChoices) }
@@ -146,7 +150,7 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
     test(`${step.id} (${step.activity}): ${SESSIONS}회`, () => {
       const def = activities[step.activity];
       if (def === undefined) throw new Error(step.activity);
-      const countWords = allowedWords(step.activity);
+      const countWords = allowedWords(step);
       const missing = new Set<string>();
       const badWords = new Set<string>();
       let said = 0;
@@ -183,7 +187,8 @@ describe('K17 무작위 진행의 문장 100%가 목록에 있다', () => {
       if (step.activity === 'make-groups') expect(groupWords).toBeGreaterThan(0); // 오답 도움의 묶음 세기에 실제로 닿는다
       if (step.activity === 'times-of') expect(lines.has('fillPlates')).toBe(true); // 덜 찬 접시 안내에 실제로 닿는다
       if (step.activity === 'build-groups') expect(lines.has('help') && lines.has('ask') && lines.has('equation') && groupWords > 0).toBe(true); // 틀린 다 했어요의 도움과 맞게 만든 뒤 묻기에 실제로 닿는다
-      if (step.id === 'math.b4.s5') expect(lines.has('readTimes') && lines.has('help') && lines.has('equation')).toBe(true); // 식 카드를 맞힌 뒤 읽기와 틀린 카드의 도움, 곱 식에 실제로 닿는다
+      if (step.id === 'math.b4.s5') expect(lines.has('readTimes') && lines.has('help') && lines.has('equation') && groupWords > 0).toBe(true); // 두 수를 맞힌 뒤 읽기와 틀린 두 수의 도움(묶음 세기 포함), 곱 식에 실제로 닿는다
+      if (!countsGroups(step)) expect(groupWords).toBe(0); // 2·3권 4단계 등은 묶음 낱말을 쓰지 않는다
       if (step.activity === 'skip-count') expect(lines.has('countTick') && lines.has('help')).toBe(true); // 누적 세기와 오답 도움에 실제로 닿는다
     });
   }
@@ -216,7 +221,7 @@ describe('K17 넘친 매트(결정적)', () => {
     expect(ct).toBeDefined();
     expect(ct!.spoken).toHaveLength(22);
     expect(ct!.spoken.at(-1)).toBe('마흔아홉');
-    for (const w of ct!.spoken) expect(allowedWords('place-value-build').has(w), w).toBe(true);
+    for (const w of ct!.spoken) expect(allowedWords({ activity: 'place-value-build' }).has(w), w).toBe(true);
     expect(MAX_COUNT).toBe(MAT_CAPACITY);
   });
 
@@ -224,7 +229,7 @@ describe('K17 넘친 매트(결정적)', () => {
     const s = overfull(3, 5);
     const ct = s.effects.find((e) => e.t === 'countTogether') as { spoken: string[] };
     expect(ct.spoken.slice(-1)).toEqual(['서른다섯']);
-    for (const w of ct.spoken) expect(allowedWords('place-value-build').has(w), w).toBe(true);
+    for (const w of ct.spoken) expect(allowedWords({ activity: 'place-value-build' }).has(w), w).toBe(true);
   });
 
   test('칸 용량을 넘는 수는 센 낱말이 없다(MAX_COUNT가 상한)', () => {

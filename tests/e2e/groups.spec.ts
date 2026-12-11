@@ -359,7 +359,7 @@ for (const vp of VIEWPORTS) {
   });
 }
 
-// ── S5 그림을 식으로(곱하기): 접시 m개에 점 k개, "k × m" 카드. "×"는 이 단계에서만 보인다(K24) ──
+// ── S5 그림을 식으로(곱하기): 접시 m개에 점 k개. "□개씩 □묶음" 두 줄 카드로 k·m을 고르고, 맞히면 "k × m은/는 얼마일까?"(M8.1 §1.3). "×"는 이 단계에서만 보인다(K24) ──
 interface Eq {
   kind: string;
   op?: string;
@@ -368,14 +368,27 @@ interface Eq {
   sum: number;
   choices: number[];
   eqChoices: Array<{ a: number; b: number; op?: string }>;
+  eachChoices?: number[];
+  groupChoices?: number[];
 }
 const eqOf = async (page: Page): Promise<Eq> => (await state(page)).problem as unknown as Eq;
-const timesCard = (page: Page, a: number, b: number) => cards(page).filter({ hasText: new RegExp(`^${a} ${TIMES} ${b}$`) });
+const cardRow = (page: Page, row: 0 | 1) => page.locator('[data-testid="cards"] .card-row').nth(row);
+const rowCard = (page: Page, row: 0 | 1, label: number) => cardRow(page, row).locator('.card').filter({ hasText: new RegExp(`^${label}$`) });
 const pictureText = (page: Page, id: string) => page.locator(`[data-testid="picture-text-${id}"]`);
 /** S5는 "×"가 정상이므로 X 표시·땡만 본다(noWrongMark의 정규식은 ×를 막는다). */
 const noWrongMarkTimes = async (page: Page) => expect((await page.locator('main').textContent()) ?? '').not.toMatch(/[✕✗✖]|땡|틀렸/);
 const bbox = async (page: Page, sel: string) => (await page.locator(sel).first().boundingBox()) as { x: number; y: number; width: number; height: number };
 const repeatedSum = (a: number, b: number): string => Array.from({ length: b }, () => String(a)).join(' + ');
+/** 두 줄 카드(윗줄 [2..5] 개씩, 아랫줄 [2..5] 묶음): 글자가 카드 뒤, 카드에 "×"가 없다 */
+async function expectGroupsOfCards(page: Page, p: Eq): Promise<void> {
+  await expect(page.locator('[data-testid="cards"] .card-row')).toHaveCount(2);
+  for (const [row, values, label] of [[0, p.eachChoices, '개씩'], [1, p.groupChoices, '묶음']] as const) {
+    await expect(cardRow(page, row).locator('.card')).toHaveText((values ?? []).map(String));
+    await expect(cardRow(page, row).locator(':scope > *').last()).toHaveText(label); // 글자는 카드 뒤
+    await expect(cardRow(page, row).locator(':scope > *').first()).toHaveClass(/(^|\s)card(\s|$)/); // 줄 맨 앞은 카드(글자 아님)
+  }
+  await expect(cards(page).filter({ hasText: new RegExp(TIMES) })).toHaveCount(0);
+}
 
 async function skipUntilEq(page: Page, ok: (p: Eq) => boolean): Promise<Eq> {
   for (let i = 0; i < 150 && !ok(await eqOf(page)); i++) {
@@ -388,18 +401,20 @@ async function skipUntilEq(page: Page, ok: (p: Eq) => boolean): Promise<Eq> {
 }
 
 for (const vp of VIEWPORTS) {
-  test(`${S5} 정답 경로(${vpName(vp)}): 접시 m개에 점 k개, "k ${TIMES} m" 카드 → 칸 아래 식 → 곱 카드 → ? 자리에 곱과 "k × m = n, k + … = n", X 표시 없음`, async ({ page, playwright, app }, info) => {
+  test(`${S5} 정답 경로(${vpName(vp)}): 접시 m개에 점 k개, "□개씩 □묶음" 두 줄 카드(한 줄만 고르면 답이 안 나간다) → 칸 아래 "k ${TIMES} m"·"k ${TIMES} m은/는 얼마일까?" → 곱 카드 → "k × m = n, k + … = n", X 표시 없음`, async ({ page, playwright, app }, info) => {
     test.setTimeout(150_000);
     const api = await playwright.request.newContext({ baseURL: app.origin });
     const id = await makeChild(api);
     const errors = watchErrors(page);
     await openPeek(page, app.origin, id, S5, vp);
     const wide = vp === PORTRAIT; // 가장 넓은 그림(5접시 × 5개)이 세로 화면 안에 드는지 본다
-    const p = wide ? await skipUntilEq(page, (q) => q.a === 5 && q.b === 5) : await eqOf(page);
+    const p = wide ? await skipUntilEq(page, (q) => q.a === 5 && q.b === 5) : await skipUntilEq(page, (q) => q.a !== q.b);
     expect(p.kind).toBe('equation');
     expect(p.op).toBe('x');
     expect(p.sum).toBe(p.a * p.b);
-    await expect(bubble(page)).toContainText('어떤 식일까?');
+    expect(p.eachChoices).toEqual([2, 3, 4, 5]);
+    expect(p.groupChoices).toEqual([2, 3, 4, 5]);
+    await expect(bubble(page)).toContainText('몇 개씩 몇 묶음일까?');
     // 그림: 접시 칸 b개 + 합 칸, 칸마다 점 a개(원), 막대는 없다
     await expect(page.locator('[data-testid="picture"]')).toBeVisible();
     await expect(page.locator('[data-testid^="picture-box-"]')).toHaveCount(p.b + 1);
@@ -430,17 +445,28 @@ for (const vp of VIEWPORTS) {
     expect(equals.x + equals.width).toBeLessThan(sum.x);
     expect(sum.x + sum.width).toBeLessThanOrEqual(vp.width);
     expect(first.x).toBeGreaterThanOrEqual(0);
-    // 카드: 정답 "a × b" 1장, 바꾼 "b × a"는 없고 모두 곱셈 글자
-    await expect(cards(page)).toHaveCount(3);
-    await expect(timesCard(page, p.a, p.b)).toHaveCount(1);
-    if (p.a !== p.b) await expect(timesCard(page, p.b, p.a)).toHaveCount(0);
-    await expect(cards(page).filter({ hasText: new RegExp(`^\\d+ ${TIMES} \\d+$`) })).toHaveCount(3);
-    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s5-ask-equation.png` });
-    await timesCard(page, p.a, p.b).click();
-    await expect(bubble(page)).toContainText('모두 몇 개일까?');
+    // 카드: 두 줄, 줄마다 [2][3][4][5], 글자는 카드 뒤("개씩"·"묶음")
+    await expectGroupsOfCards(page, p);
+    const cardsBox = await bbox(page, '[data-testid="cards"]');
+    expect(cardsBox.x + cardsBox.width).toBeLessThanOrEqual(vp.width);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s5-ask-groups-of.png` });
+    // 윗줄만 고르면 답이 나가지 않는다(고른 카드만 표시)
+    await rowCard(page, 0, p.a).click();
+    await expect(rowCard(page, 0, p.a)).toHaveClass(/selected/);
+    await expect(cardRow(page, 0).locator('.card.selected')).toHaveCount(1);
+    await page.waitForTimeout(800);
+    const one = await state(page);
+    expect([one.phase, (one as unknown as { askStage: string }).askStage]).toEqual(['ask', 'equation']);
+    await expect(pictureText(page, 'label')).toHaveCount(0);
+    await expect(cardRow(page, 1).locator('.card.selected')).toHaveCount(0);
+    // 아랫줄을 고르면 답 { a, b, op: 'x' }: 칸 아래 "a × b", "a × b은/는 얼마일까?", 곱 카드 3장
+    await rowCard(page, 1, p.b).click();
+    await expect(bubble(page)).toContainText(`${p.a} ${TIMES} ${p.b}`);
+    await expect(bubble(page)).toContainText('얼마일까?');
     await expect(pictureText(page, 'label')).toHaveText(`${p.a} ${TIMES} ${p.b}`);
     await expect(pictureText(page, 'answer')).toHaveText('?');
     await expect(cards(page)).toHaveCount(3);
+    await expect(page.locator('[data-testid="cards"] .card-row')).toHaveCount(0);
     await expect(cards(page).filter({ hasText: new RegExp(TIMES) })).toHaveCount(0); // 이제는 숫자 카드
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s5-ask-product.png` });
     await cardLabeled(page, p.sum).click();
@@ -452,43 +478,55 @@ for (const vp of VIEWPORTS) {
   });
 }
 
-test(`${S5} 오답 경로(${vpName(LANDSCAPE)}): 틀린 식·틀린 곱은 X 없이 점을 처음부터 누적으로 세고 접시마다 쉬며 그 접시를 강조한다`, async ({ page, playwright, app }, info) => {
+test(`${S5} 오답 경로(${vpName(LANDSCAPE)}): 두 수를 바꿔 고르면 X 없이 첫 접시 점을 하나부터 세고 접시를 "한 묶음…"으로 센다(접시 칸만 강조), 도움 뒤 카드 표시가 지워진다. 틀린 곱은 점을 누적으로 센다`, async ({ page, playwright, app }, info) => {
   test.setTimeout(180_000);
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await makeChild(api);
   const errors = watchErrors(page);
   await openPeek(page, app.origin, id, S5, LANDSCAPE);
-  const p = await skipUntilEq(page, (q) => q.a >= 3 && q.b >= 3 && q.sum <= 20);
+  const p = await skipUntilEq(page, (q) => q.a >= 3 && q.b >= 3 && q.a !== q.b && q.sum <= 20);
   const total = p.a * p.b;
-  const starts = Array.from({ length: p.b - 1 }, (_, i) => (i + 1) * p.a);
-  const wrongCard = p.eqChoices.find((c) => !(c.a === p.a && c.b === p.b)) as { a: number; b: number };
+  const native = ['하나', '둘', '셋', '넷', '다섯'];
+  const groupWords = ['한 묶음', '두 묶음', '세 묶음', '네 묶음', '다섯 묶음'];
   type Count = { t: string; highlight?: string[]; spoken?: string[]; groupStarts?: number[] };
   const counted = async (): Promise<Count | undefined> => ((await state(page)) as unknown as { effects: Count[] }).effects.find((e) => e.t === 'countTogether');
-  // 틀린 식: 곱셈 카드 하나
-  await timesCard(page, wrongCard.a, wrongCard.b).click();
+  // 두 수를 바꿔 고른다(a개씩 b묶음에 "b개씩 a묶음")
+  await rowCard(page, 0, p.b).click();
+  await rowCard(page, 1, p.a).click();
   await expect.poll(async () => (await state(page)).phase).toBe('helping');
   await expect(bubble(page)).toContainText('같이 세어 볼까?');
   await noWrongMarkTimes(page);
   const t1 = await counted();
-  expect(t1?.spoken).toHaveLength(total);
-  expect(t1?.spoken?.[0]).toBe('하나');
-  expect(t1?.highlight).toEqual(Array.from({ length: total }, (_, i) => `p${Math.floor(i / p.a)}u${i % p.a}`));
-  expect(t1?.groupStarts).toEqual(starts);
-  // 세는 동안 첫 접시 테두리가 굵어진다(강조)
-  await expect.poll(() => page.locator('[data-testid="picture-box-p0"]').getAttribute('stroke-width'), { timeout: 40_000, intervals: [30] }).toBe('0.3');
-  await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(LANDSCAPE)}-s5-wrong-eq.png` });
+  expect(t1?.spoken).toEqual([...native.slice(0, p.a), ...groupWords.slice(0, p.b)]);
+  expect(t1?.highlight).toEqual([...Array.from({ length: p.a }, (_, j) => `p0u${j}`), ...Array.from({ length: p.b }, (_, i) => `p${i}u`)]);
+  expect(t1?.groupStarts).toEqual(Array.from({ length: p.b }, (_, i) => p.a + i));
+  // 묶음을 세는 동안 둘째 접시 칸 테두리가 굵어지고(강조 id p1u) 어느 점도 강조 색으로 칠해지지 않는다
+  const plateOnly = () =>
+    page.evaluate(() => {
+      const box = document.querySelector('[data-testid="picture-box-p1"]');
+      const filled = [...document.querySelectorAll('[data-testid="picture"] [fill]')].filter((e) => /f6dc8a/i.test(e.getAttribute('fill') ?? '')).length;
+      return `${box?.getAttribute('stroke-width') ?? ''}:${filled}`;
+    });
+  await expect.poll(plateOnly, { timeout: 40_000, intervals: [30] }).toBe('0.3:0');
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(LANDSCAPE)}-s5-wrong-groups-of.png` });
   await expect.poll(async () => (await state(page)).phase, { timeout: 60_000 }).toBe('ask');
-  await expect(cards(page)).toHaveCount(3);
-  await timesCard(page, p.a, p.b).click();
-  await expect(bubble(page)).toContainText('모두 몇 개일까?');
-  // 틀린 곱
+  // 도움 뒤 다시 묻고, 카드 선택 표시는 지워져 있다
+  await expect(bubble(page)).toContainText('몇 개씩 몇 묶음일까?');
+  await expectGroupsOfCards(page, p);
+  await expect(page.locator('[data-testid="cards"] .card.selected')).toHaveCount(0);
+  await rowCard(page, 0, p.a).click();
+  await rowCard(page, 1, p.b).click();
+  await expect(bubble(page)).toContainText('얼마일까?');
+  // 틀린 곱: 점을 처음부터 누적으로 세고 접시 사이에서 쉰다(지금과 같음)
   const wrong = p.choices.find((c) => c !== p.sum) as number;
   await cardLabeled(page, wrong).click();
   await expect.poll(async () => (await state(page)).phase).toBe('helping');
   await noWrongMarkTimes(page);
   const t2 = await counted();
   expect(t2?.spoken).toHaveLength(total);
-  expect(t2?.groupStarts).toEqual(starts);
+  expect(t2?.spoken?.[0]).toBe('하나');
+  expect(t2?.highlight).toEqual(Array.from({ length: total }, (_, i) => `p${Math.floor(i / p.a)}u${i % p.a}`));
+  expect(t2?.groupStarts).toEqual(Array.from({ length: p.b - 1 }, (_, i) => (i + 1) * p.a));
   await expect.poll(async () => (await state(page)).phase, { timeout: 60_000 }).toBe('ask');
   await cardLabeled(page, p.sum).click();
   await expect(bubble(page)).toContainText(`${p.a} ${TIMES} ${p.b} = ${p.sum}`);

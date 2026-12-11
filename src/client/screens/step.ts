@@ -34,26 +34,39 @@ function renderChoices(host: HTMLElement, spec: ChoiceSpec | null, answer: (v: A
       const value: Answer = e.op === undefined ? { a: e.a, b: e.b } : { a: e.a, b: e.b, op: e.op };
       host.append(card(equationLabel(e), () => answer(value), 'equation-card'));
     }
+  } else if (spec.kind === 'places') {
+    // 막대·낱개: 글자가 카드 앞
+    renderRows(host, card, [{ label: '막대', values: spec.tens }, { label: '낱개', values: spec.ones }], 'before', ([tens, ones]) => answer({ tens, ones }));
   } else {
-    let tens: number | null = null;
-    let ones: number | null = null;
-    const rows = [
-      { label: '막대', values: spec.tens, set: (n: number) => (tens = n) },
-      { label: '낱개', values: spec.ones, set: (n: number) => (ones = n) },
-    ];
-    for (const r of rows) {
-      const row = h('div', { class: 'card-row' }, h('span', { class: 'card-label', text: r.label }));
-      const cards = r.values.map((n) =>
-        card(String(n), () => {
-          r.set(n);
-          cards.forEach((c) => c.classList.toggle('selected', c.textContent === String(n)));
-          if (tens !== null && ones !== null) answer({ tens, ones });
-        }),
-      );
-      row.append(...cards);
-      host.append(row);
-    }
+    // 곱하기 그림을 식으로: "[2][3][4][5] 개씩" / "[2][3][4][5] 묶음", 글자가 카드 뒤(M8.1 §1.3)
+    renderRows(host, card, [{ label: '개씩', values: spec.each }, { label: '묶음', values: spec.groups }], 'after', ([a, b]) => answer({ a, b, op: 'x' }));
   }
+}
+
+/** 두 줄 카드: 한 줄에 한 장씩 고르고(고른 카드 표시) 두 줄을 다 고르면 done(윗줄 값, 아랫줄 값)을 부른다. */
+function renderRows(
+  host: HTMLElement,
+  card: (label: string, onClick: () => void) => HTMLButtonElement,
+  rows: [{ label: string; values: number[] }, { label: string; values: number[] }],
+  labelAt: 'before' | 'after',
+  done: (picked: [number, number]) => void,
+): void {
+  const picked: [number | null, number | null] = [null, null];
+  rows.forEach((r, i) => {
+    const label = h('span', { class: `card-label card-label-${labelAt}`, text: r.label });
+    const row = h('div', { class: 'card-row' });
+    const cards = r.values.map((n) =>
+      card(String(n), () => {
+        picked[i] = n;
+        cards.forEach((c) => c.classList.toggle('selected', c.textContent === String(n)));
+        const [top, bottom] = picked;
+        if (top !== null && bottom !== null) done([top, bottom]);
+      }),
+    );
+    if (labelAt === 'before') row.append(label, ...cards);
+    else row.append(...cards, label);
+    host.append(row);
+  });
 }
 
 /**

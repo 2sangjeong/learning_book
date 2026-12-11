@@ -184,7 +184,7 @@ describe('content/math.json', () => {
     const c = loadContentFile(join(root, 'content/math.json'));
     const frags = (c.books[3]?.steps ?? []).flatMap((s) => Object.values(s.lines).flat());
     const unit = frags.filter((f) => /묶음|배/.test(f.text) && !/몇 (묶음|배)/.test(f.text));
-    expect(unit.length).toBeGreaterThanOrEqual(9); // s1 1, s2 1, s3 1, s4 3, s5 3(introPicture 1, readTimes 2)
+    expect(unit.length).toBeGreaterThanOrEqual(8); // s1 1, s2 1, s3 1, s4 3, s5 2(readTimes 2. M8.1: introPicture에는 수가 없다)
     for (const f of unit) expect([f.text, f.say]).toEqual(f.text === '배' ? ['배', ' 배'] : ['묶음', ' 묶음']);
   });
   test('math.b2.s2 문장은 브리프와 같고, 읽는 말이 맞다', () => {
@@ -371,6 +371,19 @@ describe('3권 sub 생성기·to-equation op(2–4권) 스키마', () => {
     expect(() => validateContent(d)).not.toThrow();
     delete step(d, 'math.b4.s5').lines.readTimes;
     expect(rejected(d).path).toMatch(/books\[3\]\.steps\[4\]\.lines\.readTimes$/);
+  });
+  test("op 'x'인 to-equation의 생성기에는 eqChoices가 없어야 한다(두 줄 카드, M8.1 §1.3): 있으면 generator.eqChoices 경로로 거부", () => {
+    const d = real();
+    expect(step(d, 'math.b4.s5').generator.eqChoices).toBeUndefined();
+    step(d, 'math.b4.s5').generator.eqChoices = { count: 3 };
+    expect(rejected(d).path).toBe('books[3].steps[4].generator.eqChoices');
+  });
+  test("op가 없거나 '-'인 to-equation의 생성기에는 eqChoices가 필수다: 없으면 generator.eqChoices 경로로 거부", () => {
+    for (const [id, at] of [['math.b2.s4', 'books[1].steps[3]'], ['math.b3.s4', 'books[2].steps[3]']] as const) {
+      const d = real();
+      delete step(d, id).generator.eqChoices;
+      expect(rejected(d).path).toBe(`${at}.generator.eqChoices`);
+    }
   });
   test("op가 없거나 '-'인 to-equation은 readTimes 없이도 통과한다(2·3권 4단계)", () => {
     const d = real();

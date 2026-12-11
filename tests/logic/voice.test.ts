@@ -219,10 +219,10 @@ describe('GROUP_WORDS(묶음 낱말)', () => {
     expect(b123.sort()).toEqual(manifest.entries.filter((e) => e.steps.some((s) => /^math\.b[123]\./.test(s))).map((e) => e.key).sort());
   });
 
-  test('현재 내용의 manifest에는 GROUP_WORDS가 같은 수씩 묶기(math.b4.s1)와 몇씩 몇 묶음(math.b4.s3)에만 있다', () => {
+  test('현재 내용의 manifest에는 GROUP_WORDS가 같은 수씩 묶기(math.b4.s1)·몇씩 몇 묶음(math.b4.s3)·그림을 식으로 ×(math.b4.s5, M8.1)에만 있다', () => {
     for (const w of GROUP_WORDS) {
       expect(byKey.get(w)?.kind).toBe('word');
-      expect(byKey.get(w)?.steps).toEqual(['math.b4.s1', 'math.b4.s3']);
+      expect(byKey.get(w)?.steps).toEqual(['math.b4.s1', 'math.b4.s3', 'math.b4.s5']);
     }
   });
 });

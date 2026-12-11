@@ -303,7 +303,7 @@ async function bundleAll(page: Page): Promise<void> {
   await expect.poll(async () => (await state(page)).phase).toBe('ask');
 }
 
-/** 막대·낱개 줄(0·1)에서 숫자 카드를 하나 고른다. */
+/** 두 줄 카드(막대·낱개, 또는 4권 5단계의 개씩·묶음)의 줄(0·1)에서 숫자 카드를 하나 고른다. */
 const placeCard = (page: Page, row: 0 | 1, label: number) =>
   page.locator('[data-testid="cards"] .card-row').nth(row).locator('.card').filter({ hasText: new RegExp(`^${label}$`) });
 
@@ -1072,7 +1072,12 @@ async function solveCurrent(page: Page, activity: ActivityType): Promise<void> {
       else if (p.kind === 'bundle') await answer({ tens: p.tens, ones: p.ones });
       else if (p.kind === 'count' || p.kind === 'picture') await answer(p.n);
       else if (p.kind === 'groups') await answer(p.answer);
-      else if (p.kind === 'equation') await answer(s.askStage === 'sum' ? p.sum : p.op === undefined ? { a: p.a, b: p.b } : { a: p.a, b: p.b, op: p.op });
+      else if (p.kind === 'equation' && p.op === 'x' && s.askStage !== 'sum') {
+        // 4권 5단계: "□개씩 □묶음" 두 줄 카드를 눌러 고른다(M8.1 §1.3). 한 줄만 고르면 답이 나가지 않는다.
+        await placeCard(page, 0, p.a).click();
+        await placeCard(page, 1, p.b).click();
+        await expect.poll(async () => ((await state(page)) as unknown as { askStage?: string }).askStage).toBe('sum');
+      } else if (p.kind === 'equation') await answer(s.askStage === 'sum' ? p.sum : p.op === undefined ? { a: p.a, b: p.b } : { a: p.a, b: p.b, op: p.op });
       else if (p.kind === 'sub') await answer(p.tensChoices === undefined ? p.diff : { tens: Math.floor(p.diff / 10), ones: p.diff % 10 });
       else await answer(p.tensChoices === undefined ? p.sum : { tens: Math.floor(p.sum / 10), ones: p.sum % 10 });
     }

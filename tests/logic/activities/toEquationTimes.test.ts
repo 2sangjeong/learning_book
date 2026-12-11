@@ -3,17 +3,18 @@ import { activities } from '../../../src/logic/activities/index.js';
 import type { Action, Effect } from '../../../src/logic/activities/contract.js';
 import type { ToEquationState } from '../../../src/logic/activities/toEquation.js';
 import type { StepDef } from '../../../src/content/types.js';
-import { ContentError } from '../../../src/content/errors.js';
-import { createGenerator, enumerateSpace, timesEqChoices } from '../../../src/logic/generators/index.js';
+import { buildProblem, createGenerator, enumerateSpace } from '../../../src/logic/generators/index.js';
 import type { EquationGen } from '../../../src/logic/generators/types.js';
 import { readNumber } from '../../../src/logic/korean.js';
+import { GROUP_WORDS } from '../../../src/logic/activities/plateCore.js';
+import { timesScene } from '../../../src/logic/activities/equationLayout.js';
 import { judgeAnswer, problemKey, type Problem } from '../../../src/logic/problem.js';
 import { createRng } from '../../../src/logic/rng.js';
 
-// 그림을 식으로 곱하기(op 'x', math.b4.s5): 접시 m개에 점 k개. 2권 4단계(toEquation.test.ts)·3권 4단계(toEquationSub.test.ts) 경로는 그 파일들이 그대로 지킨다.
+// 그림을 식으로 곱하기(op 'x', math.b4.s5): 접시 m개에 점 k개. "□개씩 □묶음" 두 줄 카드(M8.1 §1.3)로 묻고 맞히면 곱을 묻는다. 2권 4단계(toEquation.test.ts)·3권 4단계(toEquationSub.test.ts) 경로는 그 파일들이 그대로 지킨다.
 const def = activities['to-equation'];
 if (def === undefined) throw new Error('to-equation이 등록되지 않았다');
-const gen: EquationGen = { op: 'x', a: [2, 5], b: [2, 5], sum: [4, 30], noRepeatLast: 5, eqChoices: { count: 3 }, choices: { count: 3, distractors: [-2, -1, 1, 2] } };
+const gen: EquationGen = { op: 'x', a: [2, 5], b: [2, 5], sum: [4, 30], noRepeatLast: 5, choices: { count: 3, distractors: [-2, -1, 1, 2] } };
 const step5: StepDef = { id: 'math.b4.s5', title: '그림을 식으로', activity: 'to-equation', mastery: { requiredCleanSolves: 3, parentConfirm: false }, generator: gen, lines: {} };
 
 const timesOf = (a: number, b: number): Problem => ({
@@ -22,7 +23,9 @@ const timesOf = (a: number, b: number): Problem => ({
   a,
   b,
   sum: a * b,
-  eqChoices: [{ a, b, op: 'x' }, { a: a + 1, b, op: 'x' }, { a, b: b + 1, op: 'x' }],
+  eqChoices: [],
+  eachChoices: [2, 3, 4, 5],
+  groupChoices: [2, 3, 4, 5],
   choices: [a * b - 1, a * b, a * b + 1],
 });
 const init = (a = 4, b = 3) => def.init(timesOf(a, b), { interaction: 'drag' }) as ToEquationState;
@@ -60,33 +63,26 @@ describe('문제 키·판정 (op 셋)', () => {
   });
 });
 
-describe('timesEqChoices', () => {
-  test('(4,3,3): 정답 1장 + 수 하나가 1 다른 곱셈 2장, 모두 op "x", 인수 2..9, 곱 ≤ 30, "3 × 4" 없음', () => {
-    const rng = createRng(3);
-    for (let i = 0; i < 50; i++) {
-      const cards = timesEqChoices(4, 3, 3, rng);
-      expect(cards).toHaveLength(3);
-      expect(cards.every((c) => c.op === 'x')).toBe(true);
-      expect(cards.filter((c) => c.a === 4 && c.b === 3)).toHaveLength(1);
-      expect(cards.some((c) => c.a === 3 && c.b === 4)).toBe(false);
-      expect(new Set(cards.map((c) => `${c.a}x${c.b}`)).size).toBe(3);
-      for (const c of cards) {
-        expect(c.a).toBeGreaterThanOrEqual(2);
-        expect(c.b).toBeGreaterThanOrEqual(2);
-        expect(c.a).toBeLessThanOrEqual(9);
-        expect(c.b).toBeLessThanOrEqual(9);
-        expect(c.a * c.b).toBeLessThanOrEqual(30);
-        if (!(c.a === 4 && c.b === 3)) expect(Math.abs(c.a - 4) + Math.abs(c.b - 3)).toBe(1);
-      }
+describe('생성기 (op "x")', () => {
+  test('b4.s5 문제: eachChoices = groupChoices = a·b 범위의 정수 전부 [2,3,4,5], eqChoices는 [], 키 equation:{a}x{b}(M8.1 §1.3)', () => {
+    const rng = createRng(5);
+    for (const seed of enumerateSpace('to-equation', gen)) {
+      const p = buildProblem(step5, seed, rng);
+      if (p.kind !== 'equation') throw new Error('kind');
+      expect(p.eachChoices).toEqual([2, 3, 4, 5]);
+      expect(p.groupChoices).toEqual([2, 3, 4, 5]);
+      expect(p.eqChoices).toEqual([]);
+      expect(problemKey(p)).toBe(`equation:${p.a}x${p.b}`);
+      expect(p.choices).toContain(p.sum);
     }
   });
-  test('2..5 × 2..5 모두 만들 수 있다. 만들 수 없으면 ContentError', () => {
-    for (let a = 2; a <= 5; a++) for (let b = 2; b <= 5; b++) expect(timesEqChoices(a, b, 3, createRng(a * 10 + b))).toHaveLength(3);
-    expect(() => timesEqChoices(2, 2, 6, createRng(1))).toThrow(ContentError);
+  test('줄 카드는 a 범위·b 범위를 따로 따른다: a [3,4]·b [2,5]면 개씩 [3,4], 묶음 [2,3,4,5]', () => {
+    const g2: EquationGen = { ...gen, a: [3, 4] };
+    const p = buildProblem({ ...step5, generator: g2 }, enumerateSpace('to-equation', g2)[0]!, createRng(1));
+    if (p.kind !== 'equation') throw new Error('kind');
+    expect(p.eachChoices).toEqual([3, 4]);
+    expect(p.groupChoices).toEqual([2, 3, 4, 5]);
   });
-});
-
-describe('생성기 (op "x")', () => {
   test('문제 공간은 2..5 × 2..5의 16개, 모두 a·b = sum이고 키가 equation:{a}x{b}', () => {
     const space = enumerateSpace('to-equation', gen);
     expect(space).toHaveLength(16);
@@ -124,10 +120,11 @@ describe('init (op "x")', () => {
       { t: 'say', line: 'askEquation', vars: vars(4, 3) },
     ]);
   });
-  test('범위를 벗어나면 오류: a 1, b 1, 곱 30 초과', () => {
+  test('범위를 벗어나면 오류: a 1, b 1, 곱 30 초과, 묶음 수가 묶음 낱말(다섯) 초과', () => {
     expect(() => def.init(timesOf(1, 3), { interaction: 'drag' })).toThrow(/범위/);
     expect(() => def.init(timesOf(3, 1), { interaction: 'drag' })).toThrow(/범위/);
     expect(() => def.init(timesOf(6, 6), { interaction: 'drag' })).toThrow(/범위/);
+    expect(() => def.init(timesOf(2, 6), { interaction: 'drag' })).toThrow(/범위/);
   });
 });
 
@@ -149,18 +146,49 @@ describe('식 단계 (op "x")', () => {
       expect(s.helpUsed).toBe(true);
     }
   });
-  test('도움: help + 낱개 누적 하나…열둘, 접시 사이에서 쉰다(groupStarts [4, 8]), 점은 접시 순서로 강조', () => {
-    const s = run(consumed(init()), eqAnswer(5, 3, 'x'));
+  test('두 수를 바꿔 고름(4개씩 3묶음에 3개씩 4묶음): 오답, help 다음 첫 접시 점을 하나…넷 세고 쉰 뒤 접시를 한 묶음…세 묶음(접시마다 쉼)', () => {
+    const s = run(consumed(init()), eqAnswer(3, 4, 'x'));
+    expect(s.phase).toBe('helping');
     expect(s.effects[0]).toEqual({ t: 'say', line: 'help', vars: vars(4, 3) });
+    expect(s.effects.filter((e) => e.t === 'countTogether')).toHaveLength(1);
     const c = countOf(s.effects);
+    expect(c.spoken).toEqual(['하나', '둘', '셋', '넷', '한 묶음', '두 묶음', '세 묶음']);
+    expect(c.highlight).toEqual(['p0u0', 'p0u1', 'p0u2', 'p0u3', 'p0u', 'p1u', 'p2u']);
+    expect(c.groupStarts).toEqual([4, 5, 6]);
+  });
+  test('개씩만 틀림(5개씩 3묶음): 첫 접시 점만 하나…넷, 쉼 없음', () => {
+    const c = countOf(run(consumed(init()), eqAnswer(5, 3, 'x')).effects);
+    expect(c.spoken).toEqual(['하나', '둘', '셋', '넷']);
+    expect(c.highlight).toEqual(['p0u0', 'p0u1', 'p0u2', 'p0u3']);
+    expect(c.groupStarts).toEqual([]);
+  });
+  test('묶음만 틀림(4개씩 5묶음): 접시를 GROUP_WORDS 앞 m개로 센다, 강조는 접시 칸 p{i}u, 접시마다 쉼', () => {
+    const c = countOf(run(consumed(init()), eqAnswer(4, 5, 'x')).effects);
+    expect(c.spoken).toEqual(GROUP_WORDS.slice(0, 3));
+    expect(c.highlight).toEqual(['p0u', 'p1u', 'p2u']);
+    expect(c.groupStarts).toEqual([1, 2]);
+    const c5 = countOf(run(consumed(init(2, 5)), eqAnswer(2, 3, 'x')).effects);
+    expect(c5.spoken).toEqual([...GROUP_WORDS]);
+    expect(c5.highlight).toEqual(['p0u', 'p1u', 'p2u', 'p3u', 'p4u']);
+  });
+  test('접시 칸 강조 id p{i}u는 그림 칸 p{i}의 접두사(칸 테두리를 켠다)이고 어느 점 id와도 같지 않다(점은 칠하지 않는다)', () => {
+    const s = init(4, 3);
+    const boxes = timesScene(4, 3, { numbers: false, sum: false }).boxes;
+    const ids = new Set(def.pieces(s).map((p) => p.id));
+    for (let i = 0; i < 3; i++) {
+      const id = `p${i}u`;
+      expect(ids.has(id)).toBe(false);
+      expect(boxes.filter((b) => b.pieces !== '' && id.startsWith(b.pieces)).map((b) => b.id)).toEqual([`p${i}`]);
+    }
+  });
+  test('두 수는 맞고 op만 다르면(옛 식 카드 모양) 점을 처음부터 누적으로 세고 접시 사이에서 쉰다', () => {
+    const c = countOf(run(consumed(init()), eqAnswer(4, 3)).effects);
     expect(c.spoken).toEqual(Array.from({ length: 12 }, (_, i) => readNumber(i + 1, 'native')));
-    expect(c.spoken[0]).toBe('하나');
-    expect(c.spoken[11]).toBe('열둘');
-    expect(c.highlight).toEqual(def.pieces(s).map((p) => p.id));
+    expect(c.highlight).toEqual(def.pieces(init()).map((p) => p.id));
     expect(c.groupStarts).toEqual([4, 8]);
   });
   test('helpDone → 식을 다시 묻는다, 맞혀도 clean:false', () => {
-    const w = run(consumed(init()), eqAnswer(4, 3), { t: 'effectsConsumed' }, { t: 'helpDone' });
+    const w = run(consumed(init()), eqAnswer(3, 4, 'x'), { t: 'effectsConsumed' }, { t: 'helpDone' });
     expect(w.phase).toBe('ask');
     expect(w.effects).toEqual([{ t: 'say', line: 'askEquation', vars: vars(4, 3) }]);
     const done = run(consumed(w), eqAnswer(4, 3, 'x'), { t: 'effectsConsumed' }, sumAnswer(12), { t: 'effectsConsumed' });
@@ -228,15 +256,17 @@ describe('lineVars (op "x")', () => {
 });
 
 describe('생성기가 만드는 모든 곱하기 문제', () => {
-  test('init → 점 수는 곱과 같고, 식 카드 정답 경로가 끝까지 간다(모든 카드는 op "x", 정답 1장)', () => {
+  test('init → 점 수는 곱과 같고, 두 줄 카드 정답 경로가 끝까지 간다(조합 중 정답 1개)', () => {
     const g = createGenerator(step5, createRng(11));
     const seen = new Set<string>();
     for (let i = 0; i < 160; i++) {
       const p = g.next();
       if (p.kind !== 'equation') throw new Error('kind');
       seen.add(problemKey(p));
-      expect(p.eqChoices.every((c) => c.op === 'x')).toBe(true);
-      expect(p.eqChoices.filter((c) => judgeAnswer(p, { a: c.a, b: c.b, op: 'x' }))).toHaveLength(1);
+      expect(p.eqChoices).toEqual([]);
+      // 두 줄 카드의 조합 중 정답은 하나다
+      const pairs = (p.eachChoices ?? []).flatMap((a) => (p.groupChoices ?? []).map((b) => ({ a, b, op: 'x' as const })));
+      expect(pairs.filter((c) => judgeAnswer(p, c))).toHaveLength(1);
       const s = def.init(p, { interaction: 'drag' }) as ToEquationState;
       expect(def.pieces(s)).toHaveLength(p.sum);
       const done = run(consumed(run(consumed(s), eqAnswer(p.a, p.b, 'x'))), sumAnswer(p.sum), { t: 'effectsConsumed' });

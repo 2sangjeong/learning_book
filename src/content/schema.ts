@@ -136,8 +136,12 @@ const generators = {
   },
   equation: {
     type: 'object',
-    required: ['a', 'b', 'sum', 'noRepeatLast', 'eqChoices', 'choices'],
+    required: ['a', 'b', 'sum', 'noRepeatLast', 'choices'],
     additionalProperties: false,
+    // 식 카드(eqChoices)는 op가 'x'가 아니면 필수, 'x'(4권 5단계: "□개씩 □묶음" 두 줄 카드, M8.1 §1.3)면 없어야 한다.
+    if: { type: 'object', required: ['op'], properties: { op: { const: 'x' } } },
+    then: { type: 'object', properties: { eqChoices: false } },
+    else: { type: 'object', required: ['eqChoices'] },
     properties: {
       op: { enum: ['-', 'x'] },
       a: range,

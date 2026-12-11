@@ -4,7 +4,9 @@ import type { EquationOp, Problem } from '../logic/problem.js';
 export type ChoiceSpec =
   | { kind: 'number'; choices: number[] }
   | { kind: 'places'; tens: number[]; ones: number[] }
-  | { kind: 'equations'; choices: Array<{ a: number; b: number; op?: EquationOp }> };
+  | { kind: 'equations'; choices: Array<{ a: number; b: number; op?: EquationOp }> }
+  /** 곱하기 그림을 식으로(4권 5단계): "□개씩"(each)·"□묶음"(groups) 두 줄에서 한 장씩 고르면 답 { a, b, op: 'x' }(M8.1 §1.3). */
+  | { kind: 'groupsOf'; each: number[]; groups: number[] };
 
 const OP_GLYPH: Record<EquationOp, string> = { '+': '+', '-': '\u2212', x: '\u00d7' }; // 빼기는 U+2212, 곱하기는 U+00D7(4권 5단계에서만 보인다)
 
@@ -29,7 +31,10 @@ export function choiceSpecFor(p: Problem, askStage?: 'equation' | 'sum'): Choice
         ? { kind: 'places', tens: p.tensChoices, ones: p.onesChoices }
         : { kind: 'number', choices: p.choices };
     case 'equation':
-      return askStage === 'sum' ? { kind: 'number', choices: p.choices } : { kind: 'equations', choices: p.eqChoices };
+      if (askStage === 'sum') return { kind: 'number', choices: p.choices };
+      return p.op === 'x' && p.eachChoices !== undefined && p.groupChoices !== undefined
+        ? { kind: 'groupsOf', each: p.eachChoices, groups: p.groupChoices }
+        : { kind: 'equations', choices: p.eqChoices };
     case 'compare': // 더미를 눌러 답한다(카드 없음)
     case 'build':
       return null;

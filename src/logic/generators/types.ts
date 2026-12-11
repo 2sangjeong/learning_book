@@ -52,16 +52,18 @@ export interface SubGen {
   choices: ChoiceSpec;
   placeChoices?: PlaceChoices;
 }
-export interface EquationGen {
-  /** 없으면 덧셈. '-'면 sum은 식의 값(차), 'x'(4권 5단계)면 곱(a·b)이다. */
-  op?: '-' | 'x';
+interface EquationGenBase {
   a: Range;
   b: Range;
   sum: Range;
   noRepeatLast: number;
-  eqChoices: { count: number };
   choices: ChoiceSpec;
 }
+/**
+ * 그림을 식으로. op가 없으면 덧셈, '-'면 sum은 식의 값(차): 식 카드(eqChoices)로 묻는다.
+ * 'x'(4권 5단계)면 sum은 곱(a·b)이고, 식 카드 대신 "□개씩 □묶음" 두 줄 카드(a·b 범위의 정수 전부)로 묻는다(M8.1 §1.3). 그래서 eqChoices가 없다.
+ */
+export type EquationGen = (EquationGenBase & { op?: '-'; eqChoices: { count: number } }) | (EquationGenBase & { op: 'x'; eqChoices?: never });
 /** 4권: k개씩 m묶음(n = k·m). make-groups·skip-count·build-groups·times-of가 쓴다. */
 export interface GroupsGen {
   /** 한 묶음의 수 */

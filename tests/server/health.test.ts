@@ -21,7 +21,7 @@ const baseCfg = (extra: Partial<ServerConfig> = {}): ServerConfig => ({
 test('health는 버전·단계를 돌려주고 CSP를 붙인다', async () => {
   const app = await buildApp(baseCfg());
   const r = await app.inject({ url: '/api/health' });
-  expect(r.json()).toEqual({ ok: true, version: 'test', stage: 'staging', contentVersion: '2026-12-10.2' });
+  expect(r.json()).toEqual({ ok: true, version: 'test', stage: 'staging', contentVersion: '2026-12-11.1' });
   expect(r.headers['content-security-policy']).toContain("default-src 'self'");
   await app.close();
 });

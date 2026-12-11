@@ -307,9 +307,9 @@ describe('4권 groups 생성기(인라인 단계)', () => {
     expect(steps.b4s2.activity).toBe('skip-count');
     expect(steps.b4s4.activity).toBe('times-of');
   });
-  test('내용 JSON의 4권 5단계(그림을 식으로 ×)는 계획 §1.1 값: op "x", a·b 2..5, 곱 4..30, 공간 16개, 곱 키 equation:{a}x{b}', () => {
+  test('내용 JSON의 4권 5단계(그림을 식으로 ×)는 계획 §1.1 값(M8.1 §1.3: eqChoices 없음): op "x", a·b 2..5, 곱 4..30, 공간 16개, 곱 키 equation:{a}x{b}', () => {
     expect(steps.b4s5.activity).toBe('to-equation');
-    expect(steps.b4s5.generator).toEqual({ op: 'x', a: [2, 5], b: [2, 5], sum: [4, 30], noRepeatLast: 5, eqChoices: { count: 3 }, choices: { count: 3, distractors: [-2, -1, 1, 2] } });
+    expect(steps.b4s5.generator).toEqual({ op: 'x', a: [2, 5], b: [2, 5], sum: [4, 30], noRepeatLast: 5, choices: { count: 3, distractors: [-2, -1, 1, 2] } });
     const ps = enumerateSpace(steps.b4s5.activity, steps.b4s5.generator);
     expect(ps).toHaveLength(16);
     expect(ps.every((p) => p.kind === 'equation' && p.op === 'x' && p.sum === p.a * p.b && problemKey(p) === `equation:${p.a}x${p.b}`)).toBe(true);

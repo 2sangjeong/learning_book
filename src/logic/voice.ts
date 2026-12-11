@@ -4,7 +4,7 @@ import type { ContentDoc, StepDef } from '../content/types.js';
 import { activities } from './activities/index.js';
 import { MAT_CAPACITY } from './activities/placeValueBuild.js';
 import { GROUP_WORDS } from './activities/plateCore.js';
-import { buildProblem, enumerateSpace } from './generators/index.js';
+import { buildProblem, enumerateSpace, type EquationGen } from './generators/index.js';
 import { readNumber } from './korean.js';
 import { renderLine } from './lines.js';
 import type { StepId } from './problem.js';
@@ -31,6 +31,8 @@ export { GROUP_WORDS };
 const GROUP_WORD_SET: ReadonlySet<string> = new Set(GROUP_WORDS);
 /** 접시를 세는 도움이 있는 활동(같은 수씩 묶기·몇씩 몇 묶음)만 GROUP_WORDS를 쓴다. */
 const GROUP_COUNT_ACTIVITIES: ReadonlySet<string> = new Set(['make-groups', 'build-groups']);
+/** 묶음 낱말을 쓰는 단계: 위 활동과, 곱하기 그림을 식으로(to-equation op 'x', 4권 5단계: 틀린 묶음 수의 도움이 접시를 "한 묶음…"으로 센다, M8.1 §1.3). 2·3권 4단계는 아니다. */
+const countsGroups = (step: StepDef): boolean => GROUP_COUNT_ACTIVITIES.has(step.activity) || (step.activity === 'to-equation' && (step.generator as EquationGen).op === 'x');
 
 export interface ManifestEntry {
   key: string;
@@ -76,7 +78,7 @@ export function buildManifest(content: ContentDoc): VoiceManifest {
     for (const key of stepKeys(step, content.voiceIndex)) add(key, step.id);
     // 같이 세기(countTogether)는 모든 활동의 도움 흐름에 있다.
     for (const word of COUNT_WORDS) add(word, step.id);
-    if (GROUP_COUNT_ACTIVITIES.has(step.activity)) for (const word of GROUP_WORDS) add(word, step.id);
+    if (countsGroups(step)) for (const word of GROUP_WORDS) add(word, step.id);
   }
   const entries = [...stepsByKey.entries()]
     .sort(([a], [b]) => byCodeUnit(a, b))

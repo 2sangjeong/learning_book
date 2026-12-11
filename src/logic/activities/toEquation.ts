@@ -1,12 +1,14 @@
 // to-equation (math.b2.s4): 그림(왼쪽 a = 막대 + 낱개, 오른쪽 b = 낱개)을 보고 식 카드를 고른 뒤 합 카드를 고른다.
 // op '-'(math.b3.s4): 그림 칸 하나에 a개를 그리고 덜어 낼 b개에 빗금(takenAway)을 쳐 보여 준다. 식 → 차 흐름은 같다.
-// op 'x'(math.b4.s5): 접시 m개를 둥근 칸으로 한 줄, 칸마다 점 k개를 보여 준다. 식 카드를 맞히면 "넷씩 세 묶음, 사의 세 배, 사 곱하기 삼"(readTimes)을 읽고 합(곱)을 묻는다.
+// op 'x'(math.b4.s5): 접시 m개를 둥근 칸으로 한 줄, 칸마다 점 k개를 보여 준다. 식 카드 대신 "□개씩 □묶음" 두 줄 카드로 k·m을 고르고(답 { a: k, b: m, op: 'x' }),
+// 맞히면 "네 개씩 세 묶음은 사의 세 배, 사 곱하기 삼"(readTimes)을 읽고 "4 × 3은 얼마일까?"로 곱을 묻는다(M8.1 §1.3).
 // 조작할 블록은 없다. 묻는 단계(askStage)가 식 → 합으로 바뀌며 phase는 계속 ask다.
 import { judgeAnswer, MAX_PRODUCT, type Answer, type Problem } from '../problem.js';
 import type { Action, ActivityDef, BaseState, Effect, LineVarsEntry, PictureScene, PieceView, SlotView, Vec2 } from './contract.js';
 import { consumeEffects, countRodsThenUnits, countTwoGroups, judge, linesOf, resumeAsk } from './flow.js';
 import { equationScene, layoutEquation, layoutSubtraction, layoutTimes, subtractionScene, timesScene } from './equationLayout.js';
 import { readNumber } from '../korean.js';
+import { GROUP_WORDS } from './plateCore.js';
 
 type EqProblem = Extract<Problem, { kind: 'equation' }>;
 export interface ToEquationState extends BaseState<EqProblem> {
@@ -85,8 +87,9 @@ function initSub(problem: EqProblem, explain: boolean): ToEquationState {
 
 /** 곱하기 그림: 접시 i의 점 j는 `p{i}u{j}`(접시마다 같은 앞부분이라 같이 세기에서 그 접시의 칸을 강조한다). */
 function initTimes(problem: EqProblem, explain: boolean): ToEquationState {
-  if (problem.a < 2 || problem.b < 2 || problem.a * problem.b > MAX_PRODUCT || problem.sum !== problem.a * problem.b) {
-    throw new Error(`to-equation: 범위(a, b ≥ 2, 곱 ≤ ${MAX_PRODUCT})를 벗어났다: ${problem.a}x${problem.b} = ${problem.sum}`);
+  // 묶음 수는 묶음 낱말(한 묶음…다섯 묶음)로 셀 수 있는 만큼(틀린 묶음 수의 도움)
+  if (problem.a < 2 || problem.b < 2 || problem.b > GROUP_WORDS.length || problem.a * problem.b > MAX_PRODUCT || problem.sum !== problem.a * problem.b) {
+    throw new Error(`to-equation: 범위(a, b ≥ 2, b ≤ ${GROUP_WORDS.length}, 곱 ≤ ${MAX_PRODUCT})를 벗어났다: ${problem.a}x${problem.b} = ${problem.sum}`);
   }
   const vars = varsOf(problem);
   const layout = layoutTimes(problem.a, problem.b);
@@ -112,6 +115,23 @@ function countTimes(pieces: PieceView[], perPlate: number): Effect {
     spoken: pieces.map((_, i) => readNumber(i + 1, 'native')),
     highlight: pieces.map((p) => p.id),
     groupStarts: Array.from({ length: pieces.length / perPlate - 1 }, (_, i) => (i + 1) * perPlate),
+  };
+}
+
+/**
+ * 곱하기 두 수 오답 도움(M8.1 §1.3): "개씩"(a)이 틀렸으면 첫 접시의 점을 하나부터 세고(강조 p0u{j}),
+ * "묶음"(b)이 틀렸으면 접시를 "한 묶음, 두 묶음…"으로 센다(강조 p{i}u: 그림 칸 p{i}의 접두사라 칸 테두리만 켜진다, 접시마다 쉼).
+ * 둘 다 틀렸으면 두 셈을 한 번에 차례로(사이 쉼). 두 수가 맞고 op만 다르면(두 줄 카드로는 나오지 않는 답) 점을 모두 센다.
+ */
+function countTimesParts(pieces: PieceView[], p: EqProblem, value: { a: number; b: number }): Effect {
+  const dots = value.a !== p.a ? pieces.filter((x) => x.id.startsWith('p0u')).map((x) => x.id) : [];
+  const plates = value.b !== p.b ? Array.from({ length: p.b }, (_, i) => `p${i}u`) : [];
+  if (dots.length === 0 && plates.length === 0) return countTimes(pieces, p.a);
+  return {
+    t: 'countTogether',
+    spoken: [...dots.map((_, i) => readNumber(i + 1, 'native')), ...GROUP_WORDS.slice(0, plates.length)],
+    highlight: [...dots, ...plates],
+    groupStarts: [...(dots.length > 0 && plates.length > 0 ? [dots.length] : []), ...plates.slice(1).map((_, i) => dots.length + i + 1)],
   };
 }
 
@@ -148,10 +168,10 @@ function answer(state: ToEquationState, value: Answer): ToEquationState {
     });
   }
   if (!judgeAnswer(state.problem, value)) {
-    const count = times ? countTimes(state.pieces, state.problem.a) : sub ? countSubAll(state.pieces) : countGroups(left, right, false);
+    const count = times ? countTimesParts(state.pieces, state.problem, value as { a: number; b: number }) : sub ? countSubAll(state.pieces) : countGroups(left, right, false);
     return judge(state, value, { right: [], help: [{ t: 'say', line: 'help', vars }, count] });
   }
-  // 곱하기는 식 카드를 맞히면 "넷씩 세 묶음, 사의 세 배, 사 곱하기 삼"을 읽어 주고 묻는다.
+  // 곱하기는 두 수를 맞히면 "네 개씩 세 묶음은 사의 세 배, 사 곱하기 삼"을 읽어 주고 곱을 묻는다.
   const read: Effect[] = times ? [{ t: 'say', line: 'readTimes', vars: readVars(state.problem) }] : [];
   return { ...state, askStage: 'sum', effects: [...state.effects, ...read, { t: 'say', line: 'ask', vars }] };
 }

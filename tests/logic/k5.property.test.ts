@@ -167,7 +167,7 @@ function checkProblem(step: StepDef, p: Problem): void {
       const cfg = g as EquationGen;
       if (p.kind !== 'equation') throw new Error('kind');
       if (cfg.op === 'x') {
-        // 곱하기 식(math.b4.s5): sum은 곱 a·b. 카드는 모두 op 'x', 정답 1장, 나머지는 수 하나가 1 다른 곱셈(인수 2..9, 곱 ≤ 30), 바꾼 "b × a"는 없다.
+        // 곱하기 식(math.b4.s5): sum은 곱 a·b. 식 카드는 없고(eqChoices []) "□개씩 □묶음" 두 줄 카드가 a·b 범위의 정수 전부다(M8.1 §1.3).
         ok(p.op === 'x', 'op');
         ok(inR(p.a, cfg.a), 'inR(p.a, cfg.a)');
         ok(inR(p.b, cfg.b), 'inR(p.b, cfg.b)');
@@ -175,20 +175,22 @@ function checkProblem(step: StepDef, p: Problem): void {
         same(p.a * p.b, p.sum, 'p.a * p.b');
         ok(p.sum <= 30 && p.a >= 2 && p.b >= 2, '곱 30 이하, 0과 1을 곱하지 않는다');
         checkChoices(p, p.choices, p.sum, full, cfg.choices.count, (x) => x);
-        expect(p.eqChoices).toHaveLength(cfg.eqChoices.count);
-        same(new Set(p.eqChoices.map((e) => `${e.a}x${e.b}`)).size, p.eqChoices.length, 'eq distinct');
-        const isRight = (e: { a: number; b: number; op?: '+' | '-' | 'x' }): boolean => e.a === p.a && e.b === p.b && e.op === 'x';
-        same(p.eqChoices.filter(isRight).length, 1, 'eq answer once');
-        for (const e of p.eqChoices) {
-          same(e.op, 'x', 'card op');
-          ok(inR(e.a, [2, 9]) && inR(e.b, [2, 9]) && e.a * e.b <= 30, `card range ${e.a}x${e.b}`);
-          ok(!(e.a === p.b && e.b === p.a && p.a !== p.b), '바꾼 곱셈 카드는 내지 않는다');
-          same(judgeAnswer(p, { a: e.a, b: e.b, op: 'x' }), isRight(e), 'judge eq');
-          same(judgeAnswer(p, { a: e.a, b: e.b }), false, 'op 없는 답은 곱하기 문제에서 틀리다');
-          same(judgeAnswer(p, { a: e.a, b: e.b, op: '+' }), false, "op '+' 답은 곱하기 문제에서 틀리다");
-          same(judgeAnswer(p, { a: e.a, b: e.b, op: '-' }), false, "op '-' 답은 곱하기 문제에서 틀리다");
-          if (!isRight(e)) same(Math.abs(e.a - p.a) + Math.abs(e.b - p.b), 1, 'one step off');
-        }
+        same(p.eqChoices.length, 0, 'eqChoices []');
+        const range = (r: [number, number]): number[] => Array.from({ length: r[1] - r[0] + 1 }, (_, i) => r[0] + i);
+        expect(p.eachChoices).toEqual(range(cfg.a));
+        expect(p.groupChoices).toEqual(range(cfg.b));
+        ok((p.eachChoices ?? []).includes(p.a) && (p.groupChoices ?? []).includes(p.b), '정답 두 수가 두 줄에 있다');
+        let right = 0;
+        for (const a of p.eachChoices ?? [])
+          for (const b of p.groupChoices ?? []) {
+            const isRight = a === p.a && b === p.b;
+            if (isRight) right++;
+            same(judgeAnswer(p, { a, b, op: 'x' }), isRight, `judge ${a}x${b}`);
+            same(judgeAnswer(p, { a, b }), false, 'op 없는 답은 곱하기 문제에서 틀리다');
+            same(judgeAnswer(p, { a, b, op: '+' }), false, "op '+' 답은 곱하기 문제에서 틀리다");
+          }
+        same(right, 1, '두 줄 조합 중 정답 1개');
+        same(judgeAnswer(p, { a: p.b, b: p.a, op: 'x' }), p.a === p.b, '바꾼 두 수는 (같은 수가 아니면) 틀리다');
         return;
       }
       if (cfg.op === '-') {

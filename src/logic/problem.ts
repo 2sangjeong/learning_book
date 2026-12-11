@@ -51,7 +51,12 @@ export type Problem =
       b: number;
       /** 식의 값: op가 '-'면 차(a − b), 'x'면 곱(a × b). 1·2권 기록이 모두 sum을 써서 이름을 바꾸지 않는다. */
       sum: number;
+      /** 식 카드. op 'x'(4권 5단계)는 식 카드 대신 두 줄 카드(eachChoices·groupChoices)로 묻으므로 빈 배열이다. */
       eqChoices: Array<{ a: number; b: number; op?: EquationOp }>;
+      /** op 'x'만: "□개씩" 줄의 카드(생성 규칙 a 범위의 정수 전부, 오름차순). 답 { a: 고른 수, b, op: 'x' }의 a다. */
+      eachChoices?: number[];
+      /** op 'x'만: "□묶음" 줄의 카드(생성 규칙 b 범위의 정수 전부, 오름차순). */
+      groupChoices?: number[];
       choices: number[];
     };
 

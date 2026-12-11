@@ -27,10 +27,10 @@ describe('K24 말풍선 문장', () => {
       }
     }
   });
-  test(`${S5}에서는 readTimes·equation에만 "×"(화면)와 "곱하기"(읽는 말)가 있다`, () => {
+  test(`${S5}에서는 ask·readTimes·equation에만 "×"(화면)와 "곱하기"(읽는 말)가 있다(M8.1: ask "4 × 3은 얼마일까?")`, () => {
     const s5 = STEPS.find((s) => s.id === S5) as StepDef;
-    expect(linesWith(s5, TIMES)).toEqual(['equation', 'readTimes']);
-    expect(linesWith(s5, WORD)).toEqual(['equation', 'readTimes']);
+    expect(linesWith(s5, TIMES)).toEqual(['ask', 'equation', 'readTimes']);
+    expect(linesWith(s5, WORD)).toEqual(['ask', 'equation', 'readTimes']);
     for (const f of Object.values(s5.lines).flat()) {
       if (f.text.includes(TIMES)) expect(f.say).toBe(' 곱하기 ');
       expect(/[x*]/i.test(f.text) && !/^\{[a-z0-9]+\}$/.test(f.text), f.text).toBe(false); // 글자는 U+00D7만, ASCII x·*는 쓰지 않는다
@@ -45,9 +45,9 @@ describe('K24 식 카드', () => {
     expect(equationLabel({ a: 23, b: 5, op: '-' })).toBe('23 \u2212 5');
     expect(equationLabel({ a: 4, b: 3, op: 'x' })).toBe('4 \u00d7 3');
   });
-  test(`카드 글자 "×"는 op 'x'(${S5})에서만: 모든 단계의 모든 문제에서 확인한다`, () => {
+  test(`카드 글자 "×"는 어디에도 없다: ${S5}의 식 단계는 두 줄 카드(groupsOf, 수만), 다른 단계의 식 카드에는 op 'x'가 없다(모든 단계의 모든 문제)`, () => {
     const rng = createRng(24);
-    let withTimes = 0;
+    let groupsOf = 0;
     for (const step of STEPS) {
       for (const seed of enumerateSpace(step.activity, step.generator)) {
         const p = buildProblem(step, seed, rng);
@@ -55,10 +55,14 @@ describe('K24 식 카드', () => {
         if (spec?.kind === 'equations') {
           for (const e of spec.choices) {
             const label = equationLabel(e);
-            expect(label.includes(TIMES), `${step.id} ${label}`).toBe(e.op === 'x');
-            if (e.op === 'x') withTimes++;
-            if (e.op === 'x') expect(step.id).toBe(S5);
+            expect(label.includes(TIMES), `${step.id} ${label}`).toBe(false);
+            expect(e.op, step.id).not.toBe('x');
           }
+        }
+        if (spec?.kind === 'groupsOf') {
+          groupsOf++;
+          expect(step.id).toBe(S5);
+          for (const c of [...spec.each, ...spec.groups]) expect(Number.isInteger(c), `${step.id} ${c}`).toBe(true);
         }
         // 숫자 카드·합 카드에는 기호가 없다
         for (const c of spec?.kind === 'number' ? spec.choices : []) expect(String(c)).not.toContain(TIMES);
@@ -66,6 +70,6 @@ describe('K24 식 카드', () => {
         if (sumSpec?.kind === 'number') for (const c of sumSpec.choices) expect(String(c)).not.toContain(TIMES);
       }
     }
-    expect(withTimes).toBeGreaterThan(0); // 검사가 곱셈 카드에 실제로 닿는다
+    expect(groupsOf).toBe(16); // 검사가 S5의 두 줄 카드 16문제에 실제로 닿는다
   });
 });

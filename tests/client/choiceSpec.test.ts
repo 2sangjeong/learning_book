@@ -45,3 +45,16 @@ describe('choiceSpecFor(빼기 식)', () => {
     expect(spec?.kind === 'equations' ? spec.choices.every((e) => !('op' in e)) : false).toBe(true);
   });
 });
+
+describe('choiceSpecFor(곱하기 식, M8.1 §1.3)', () => {
+  const times: Problem = { kind: 'equation', op: 'x', a: 4, b: 3, sum: 12, eqChoices: [], eachChoices: [2, 3, 4, 5], groupChoices: [2, 3, 4, 5], choices: [11, 12, 13] };
+  test("op 'x'의 식 단계는 두 줄 카드 groupsOf(개씩·묶음), 곱 단계는 숫자 카드", () => {
+    expect(choiceSpecFor(times)).toEqual({ kind: 'groupsOf', each: [2, 3, 4, 5], groups: [2, 3, 4, 5] });
+    expect(choiceSpecFor(times, 'equation')).toEqual({ kind: 'groupsOf', each: [2, 3, 4, 5], groups: [2, 3, 4, 5] });
+    expect(choiceSpecFor(times, 'sum')).toEqual({ kind: 'number', choices: [11, 12, 13] });
+  });
+  test('덧셈·빼기 식은 지금처럼 식 카드(groupsOf가 아니다)', () => {
+    expect(choiceSpecFor(eq, 'equation')?.kind).toBe('equations');
+    expect(choiceSpecFor({ kind: 'equation', op: '-', a: 17, b: 8, sum: 9, eqChoices: [{ a: 17, b: 8, op: '-' }], choices: [9] }, 'equation')?.kind).toBe('equations');
+  });
+});

@@ -2,7 +2,7 @@ import { borrows, type ActivityType, type Problem } from '../problem.js';
 import type { AddGen, BundleGen, CountGen, EquationGen, FillGen, GeneratorConfig, GroupsGen, PlaceValueGen, Range, SubGen } from './types.js';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-export type ProblemSeed = DistributiveOmit<Problem, 'choices' | 'tensChoices' | 'onesChoices' | 'eqChoices'>;
+export type ProblemSeed = DistributiveOmit<Problem, 'choices' | 'tensChoices' | 'onesChoices' | 'eqChoices' | 'eachChoices' | 'groupChoices'>;
 
 function* ints(r: Range): Generator<number> {
   for (let i = r[0]; i <= r[1]; i++) yield i;

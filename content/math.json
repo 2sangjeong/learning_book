@@ -1,6 +1,6 @@
 {
   "subject": "math",
-  "version": "2026-12-10.2",
+  "version": "2026-12-11.1",
   "voiceIndex": {},
   "books": [
     {
@@ -673,26 +673,21 @@
             "b": [2, 5],
             "sum": [4, 30],
             "noRepeatLast": 5,
-            "eqChoices": { "count": 3 },
             "choices": { "count": 3, "distractors": [-2, -1, 1, 2] }
           },
           "lines": {
             "introPicture": [
-              { "text": "{a}", "read": "native", "voice": null },
-              { "text": "씩 ", "voice": null },
-              { "text": "{b}", "read": "native-counter", "voice": null },
-              { "text": "묶음", "say": " 묶음", "voice": null },
-              { "text": "이네.", "voice": null }
+              { "text": "접시마다 같은 수씩 있네.", "voice": null }
             ],
             "askEquation": [
-              { "text": "어떤 식일까?", "voice": null }
+              { "text": "몇 개씩 몇 묶음일까?", "voice": null }
             ],
             "readTimes": [
-              { "text": "{a}", "read": "native", "voice": null },
-              { "text": "씩 ", "voice": null },
+              { "text": "{a}", "read": "native-counter", "voice": null },
+              { "text": "개씩 ", "say": " 개씩 ", "voice": null },
               { "text": "{b}", "read": "native-counter", "voice": null },
               { "text": "묶음", "say": " 묶음", "voice": null },
-              { "text": ", ", "voice": null },
+              { "text": "은 ", "voice": null },
               { "text": "{a}", "read": "sino", "voice": null },
               { "text": "의 ", "voice": null },
               { "text": "{b}", "read": "native-counter", "voice": null },
@@ -703,7 +698,10 @@
               { "text": "{b}", "read": "sino", "voice": null }
             ],
             "ask": [
-              { "text": "모두 몇 개일까?", "voice": null }
+              { "text": "{a}", "read": "sino", "voice": null },
+              { "text": " × ", "say": " 곱하기 ", "voice": null },
+              { "text": "{b}", "read": "sino", "voice": null },
+              { "text": "은/는 얼마일까?", "voice": null }
             ],
             "equation": [
               { "text": "{a}", "read": "sino", "voice": null },
