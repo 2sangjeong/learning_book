@@ -118,14 +118,18 @@ export function watchErrors(page: Page): string[] {
   return errors;
 }
 
-/** 미리 하기 주소(#/step/<id>/<stepId>/peek)로 단계를 열고 확인용 훅이 준비될 때까지 기다린다. */
-export async function openPeek(page: Page, origin: string, id: string, step: string, vp: { width: number; height: number }): Promise<void> {
+/** 지도(#/map/<id>)에서 잠긴 단계 동그라미를 누르고 부모 PIN을 넣어 미리 하기로 연 뒤 확인용 훅이 준비될 때까지 기다린다. */
+export async function openPeek(page: Page, origin: string, id: string, step: string, vp: { width: number; height: number }, pin = '1234'): Promise<void> {
   await page.addInitScript(() => {
     localStorage.setItem('debug', '1');
     localStorage.setItem('debug.collapsed.v1', '1'); // 확인용 겹침 화면이 무대를 가리지 않게 접는다
   });
   await page.setViewportSize(vp);
-  await page.goto(`${origin}/#/step/${id}/${step}/peek`);
+  await page.goto(`${origin}/#/map/${id}`);
+  await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
+  await page.locator(`.dot[data-step="${step}"]`).click();
+  await expect(page.locator('.pin-pad')).toBeVisible();
+  await typePin(page, pin);
   await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
   await page.waitForFunction(() => '__mb' in window && (window as unknown as { __mb: Mb }).__mb.state() !== null);
 }

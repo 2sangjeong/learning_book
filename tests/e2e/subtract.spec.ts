@@ -6,7 +6,7 @@ import { makeQuickContent } from '../../scripts/make-quick-content.js';
 import { loadContentFile } from '../../src/content/loader.js';
 import { REAL_CONTENT } from '../fixtures/paths.js';
 import { UNBUNDLE_MS } from '../../src/client/view3d/views/blockView.js';
-import { clientOf, dragTo, expectPieceAtLogic, type Mb, meanRgb, pieceAt, pixelsAt, type Rgb, rgbDist, state } from './helpers.js';
+import { clientOf, dragTo, expectPieceAtLogic, type Mb, meanRgb, openPeek as openPeekViaPin, pieceAt, pixelsAt, type Rgb, rgbDist, state } from './helpers.js';
 import { type App, startApp } from './server.js';
 
 // 3권 빼기 강 1–3단계의 실제 화면 시험(T39)과 4단계 그림을 식으로(T40). 3권은 아직 지도에 없으므로(available:false) 미리 하기 주소로 연다(진도에 세지 않는다).
@@ -60,16 +60,8 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
-async function openPeek(page: Page, origin: string, id: string, step: string, vp = LANDSCAPE): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('debug', '1');
-    localStorage.setItem('debug.collapsed.v1', '1'); // 확인용 겹침 화면이 무대를 가리지 않게 접는다
-  });
-  await page.setViewportSize(vp);
-  await page.goto(`${origin}/#/step/${id}/${step}/peek`);
-  await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
-  await page.waitForFunction(() => '__mb' in window && (window as unknown as { __mb: Mb }).__mb.state() !== null);
-}
+// 지도에서 잠긴 동그라미 → 부모 PIN → 미리 하기(helpers의 openPeek)
+const openPeek = (page: Page, origin: string, id: string, step: string, vp = LANDSCAPE): Promise<void> => openPeekViaPin(page, origin, id, step, vp, PIN);
 
 interface Sub {
   kind: string;

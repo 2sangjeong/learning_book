@@ -1403,7 +1403,7 @@ test('math.b2.s3: 옮겨서 더한 낱개는 연두색, 틀의 있던 낱개는 
   await api.dispose();
 });
 
-// 지도에서 단계 고르기(T33): 끝낸 단계는 복습, 잠긴 단계는 미리 하기(진도에 세지 않는다). 지금은 PIN 없이(PEEK_NEEDS_PIN=false), 완성 뒤 PIN을 건다.
+// 지도에서 단계 고르기(T33): 끝낸 단계는 복습, 잠긴 단계는 미리 하기(진도에 세지 않는다). 잠긴 단계 미리 하기는 부모 PIN(PEEK_NEEDS_PIN=true)과 메모리 허가를 거친다.
 const SKEY = 'math.b2.s3';
 const openMap = async (page: Page, origin: string, id: string): Promise<void> => {
   await enableDebugHook(page);
@@ -1449,34 +1449,127 @@ test('지도 복습: 채워진 동그라미를 누르면 그 단계가 열리고
   await api.dispose();
 });
 
-test('지도 미리 하기(PIN 보류 중): 잠긴 2권 3단계 동그라미를 누르면 바로 열린다', async ({ page, playwright, app }) => {
+const padOf = (page: Page) => page.locator('.pin-pad');
+const peekDot = (page: Page, key = SKEY) => page.locator(`.dot[data-step="${key}"]`);
+const noStepScreen = (page: Page) => expect(page.locator('[data-screen="step"]')).toHaveCount(0);
+// 지도에서 잠긴 동그라미 → PIN → peek 단계(허가는 메모리에만 있다)
+const peekViaPin = async (page: Page, key = SKEY): Promise<void> => {
+  await peekDot(page, key).click();
+  await expect(padOf(page)).toBeVisible();
+  await typePin(page, PIN);
+  await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
+};
+
+test('지도 미리 하기(PIN): 잠긴 2권 3단계 동그라미 → PIN 패드 → 맞는 PIN이면 peek 단계가 열리고 주소 끝이 /peek', async ({ page, playwright, app }) => {
   test.setTimeout(90_000);
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await makeChild(api, 'drag');
   const errors = watchErrors(page);
   await openMap(page, app.origin, id);
-  const dot = page.locator(`.dot[data-step="${SKEY}"]`);
-  await expect(dot).toHaveAttribute('data-state', 'locked');
-  await dot.click();
+  await expect(peekDot(page)).toHaveAttribute('data-state', 'locked');
+  await peekDot(page).click();
+  await expect(padOf(page)).toBeVisible();
+  await expect(page.locator('.pin-title')).toHaveText('어른 PIN을 눌러 주세요');
+  await noStepScreen(page); // PIN 전에는 열리지 않는다
+  await typePin(page, PIN);
   await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('.pin-pad')).toHaveCount(0);
+  await expect(padOf(page)).toHaveCount(0);
   await ready(page);
-  expect(page.url()).toContain(`/${SKEY}/peek`);
+  expect(page.url()).toMatch(new RegExp(`/${SKEY}/peek$`));
   expect((await progressOf(api, id))[SKEY]?.state).toBe('locked');
   expect(errors).toEqual([]);
   await api.dispose();
 });
 
-test('미리 하기 주소를 직접 열어도(PIN 보류 중) 잠긴 단계가 열린다. review·normal 주소는 지도로 돌아간다', async ({ page, playwright, app }) => {
+test('지도 미리 하기(PIN): 패드를 닫으면 지도에 남고, 다시 누르면 패드가 다시 뜬다', async ({ page, playwright, app }) => {
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await openMap(page, app.origin, id);
+  for (let i = 0; i < 2; i++) {
+    await peekDot(page).click();
+    await expect(padOf(page)).toBeVisible();
+    await page.locator('.pin-pad [data-key="close"]').click();
+    await expect(padOf(page)).toHaveCount(0);
+    await expect(page.locator('[data-screen="map"]')).toBeVisible();
+    await noStepScreen(page);
+  }
+  await api.dispose();
+});
+
+test('지도 미리 하기(PIN): 틀린 PIN이면 단계에 들어가지 않고 패드가 남는다. 이어서 맞는 PIN을 넣으면 열린다', async ({ page, playwright, app }) => {
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await openMap(page, app.origin, id);
+  await peekDot(page).click();
+  await typePin(page, '0000');
+  await expect(page.locator('.pin-message')).toContainText('다시 해 주세요');
+  await expect(padOf(page)).toBeVisible();
+  await noStepScreen(page);
+  await typePin(page, PIN);
+  await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
+  await api.dispose();
+});
+
+test('미리 하기 허가는 메모리에만 있다: 새로고침·주소 직접 입력(새 페이지)·지도에 갔다 뒤로 가기·다른 잠긴 단계 주소는 모두 지도로 간다', async ({ page, playwright, app }) => {
+  test.setTimeout(90_000);
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  await openMap(page, app.origin, id);
+  const peekUrl = `${app.origin}/#/step/${id}/${SKEY}/peek`;
+  // 새로고침
+  await peekViaPin(page);
+  await page.reload();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  await noStepScreen(page);
+  // 주소 직접 입력(새 페이지)
+  const fresh = await page.context().newPage();
+  await enableDebugHook(fresh);
+  await fresh.goto(peekUrl);
+  await expect(fresh.locator('[data-screen="map"]')).toBeVisible();
+  await noStepScreen(fresh);
+  await expect(padOf(fresh)).toHaveCount(0);
+  await fresh.close();
+  // 같은 아이의 다른 잠긴 단계 주소: 지금 단계의 허가로는 열리지 않는다
+  await peekViaPin(page);
+  await page.goto(`${app.origin}/#/step/${id}/${FILL}/peek`);
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  await noStepScreen(page);
+  // 지도로 나갔다가 뒤로 가기: 허가가 없어 지도에 남는다
+  await peekViaPin(page);
+  await page.locator('.back-button').click();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  await noStepScreen(page);
+  await expect(padOf(page)).toHaveCount(0);
+  await api.dispose();
+});
+
+test('끝낸 단계(복습)·열린 단계(일반)는 PIN 패드 없이 열린다', async ({ page, playwright, app }) => {
+  const api = await playwright.request.newContext({ baseURL: app.origin });
+  const id = await makeChild(api, 'drag');
+  const solved = { eventId: 'e2e-pin-done-' + COUNT, ts: new Date().toISOString(), device: 'other', stepId: COUNT, type: 'answer', value: 7, correct: true, helpShown: false, problemKey: 'count:7', msSinceProblemStart: 1000 };
+  expect((await api.post(`/api/profiles/${id}/events`, { data: [solved] })).status()).toBe(200);
+  await openMap(page, app.origin, id);
+  await peekDot(page, COUNT).click(); // 끝낸 단계 → 복습
+  await expect(page.locator('[data-screen="step"][data-mode="review"]')).toBeVisible({ timeout: 20_000 });
+  await expect(padOf(page)).toHaveCount(0);
+  await page.locator('.back-button').click();
+  await expect(page.locator('[data-screen="map"]')).toBeVisible();
+  await peekDot(page, FILL).click(); // 열린 단계 → 일반
+  await expect(page.locator('[data-screen="step"][data-mode="normal"]')).toBeVisible({ timeout: 20_000 });
+  await expect(padOf(page)).toHaveCount(0);
+  await api.dispose();
+});
+
+test('미리 하기 주소를 직접 열면(허가 없음) 잠긴 단계도 지도로 돌아가고, review·normal 주소도 지도로 돌아간다', async ({ page, playwright, app }) => {
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await makeChild(api, 'drag');
   await enableDebugHook(page);
-  await page.goto(`${app.origin}/#/step/${id}/${SKEY}/peek`);
-  await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
-  for (const tail of ['review', '']) {
+  for (const tail of ['peek', 'review', '']) {
     await page.goto(`${app.origin}/#/step/${id}/${SKEY}/${tail}`); // 해시만 바뀌므로 라우터가 다시 그린다
     await expect(page.locator('[data-screen="map"]')).toBeVisible();
-    await expect(page.locator('[data-screen="step"]')).toHaveCount(0);
+    await noStepScreen(page);
   }
   await api.dispose();
 });
@@ -1487,8 +1580,7 @@ test('미리 하기: 한 문제를 맞혀도 서버 진도에서 그 단계는 �
   const id = await makeChild(api, 'drag');
   const errors = watchErrors(page);
   await openMap(page, app.origin, id);
-  await page.locator(`.dot[data-step="${FILL}"]`).click();
-  await expect(page.locator('[data-screen="step"][data-mode="peek"]')).toBeVisible({ timeout: 20_000 });
+  await peekViaPin(page, FILL);
   await ready(page);
   const a = (await state(page)).problem.a;
   await fillFrame(page);
@@ -1506,14 +1598,16 @@ test('미리 하기: 한 문제를 맞혀도 서버 진도에서 그 단계는 �
 });
 
 
-test('열린 단계를 peek·review 주소로 열면 normal로 열린다(풀이가 서버에서 사라지지 않게). 주소도 맞게 고쳐진다', async ({ page, playwright, app }) => {
+test('열린 단계를 review 주소로 열면 normal로 열리고 주소가 고쳐진다(풀이가 서버에서 사라지지 않게). peek 주소는 허가가 없어 지도로 간다', async ({ page, playwright, app }) => {
   const api = await playwright.request.newContext({ baseURL: app.origin });
   const id = await makeChild(api, 'drag');
   await enableDebugHook(page);
-  for (const tail of ['peek', 'review']) {
-    await page.goto(`${app.origin}/#/step/${id}/${COUNT}/${tail}`);
-    await expect(page.locator('[data-screen="step"][data-mode="normal"]')).toBeVisible({ timeout: 20_000 });
-    await expect(page).toHaveURL(new RegExp(`/${COUNT}$`)); // 앞 반복의 화면이 남아 있을 수 있어 주소가 고쳐질 때까지 기다린다
-  }
+  // peek 주소는 허가가 없어 지도로 간다(PIN을 켠 뒤). review 주소는 열린 단계라 normal로 열리고 주소가 고쳐진다.
+  await page.goto(`${app.origin}/#/step/${id}/${COUNT}/peek`);
+  await expect(page.locator('[data-screen="map"]')).toBeVisible({ timeout: 20_000 });
+  await noStepScreen(page);
+  await page.goto(`${app.origin}/#/step/${id}/${COUNT}/review`);
+  await expect(page.locator('[data-screen="step"][data-mode="normal"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(new RegExp(`/${COUNT}$`));
   await api.dispose();
 });
