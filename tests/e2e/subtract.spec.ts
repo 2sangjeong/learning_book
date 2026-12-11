@@ -9,7 +9,7 @@ import { UNBUNDLE_MS } from '../../src/client/view3d/views/blockView.js';
 import { clientOf, dragTo, expectPieceAtLogic, type Mb, meanRgb, openPeek as openPeekViaPin, pieceAt, pixelsAt, type Rgb, rgbDist, state } from './helpers.js';
 import { type App, startApp } from './server.js';
 
-// 3권 빼기 강 1–3단계의 실제 화면 시험(T39)과 4단계 그림을 식으로(T40). 3권은 아직 지도에 없으므로(available:false) 미리 하기 주소로 연다(진도에 세지 않는다).
+// 3권 빼기 강 1–3단계의 실제 화면 시험(T39)과 4단계 그림을 식으로(T40). 3권은 지도에서 잠긴 동그라미를 눌러 부모 PIN을 넣고 미리 하기로 연다(진도에 세지 않는다).
 // 정상 경로(진도·완료)는 T41에서 본다. 여기서는 단계 흐름, X 표시 없음, 같이 세기 순서, 강 판·덜어 낸 색, 막대 풀기를 본다.
 const PIN = '1234';
 const S1 = 'math.b3.s1';

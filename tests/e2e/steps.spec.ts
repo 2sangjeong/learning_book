@@ -1529,7 +1529,7 @@ test('미리 하기 허가는 메모리에만 있다: 새로고침·주소 직�
   await noStepScreen(fresh);
   await expect(padOf(fresh)).toHaveCount(0);
   await fresh.close();
-  // 같은 아이의 다른 잠긴 단계 주소: 지금 단계의 허가로는 열리지 않는다
+  // 같은 아이의 다른 잠긴 단계 주소는 지도로 간다. 단계 화면을 떠날 때 허가가 먼저 지워지므로 여기서는 stepId 섞임을 가려내지 못한다(그 구분은 tests/client/peekGrant.test.ts가 본다).
   await peekViaPin(page);
   await page.goto(`${app.origin}/#/step/${id}/${FILL}/peek`);
   await expect(page.locator('[data-screen="map"]')).toBeVisible();

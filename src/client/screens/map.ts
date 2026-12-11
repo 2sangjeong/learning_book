@@ -52,9 +52,12 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
       if (!alive) return;
       // 목소리 저장·적용이 끝나기 전에 단계를 골라도 고른 목소리로 시작하도록, 진행 중인 저장을 기다린다.
       let voiceChange: Promise<void> = Promise.resolve();
-      const enter = (route: Route): void => {
+      // before는 이동 직전(지도가 아직 살아 있을 때)에만 부른다: 기다리는 사이 지도를 떠나면 허가도 만들지 않는다. 지도 unmount에서 지우면 render가 단계 화면을 만들기 전에 지워 버리므로 그렇게 하지 않는다.
+      const enter = (route: Route, before?: () => void): void => {
         void Promise.race([voiceChange, new Promise<void>((r) => setTimeout(r, RESUME_WAIT_MS))]).then(() => {
-          if (alive) ctx.go(route);
+          if (!alive) return;
+          before?.();
+          ctx.go(route);
         });
       };
       const titleOf = (id: string): string => ctx.content.books.flatMap((b) => b.steps).find((s) => s.id === id)?.title ?? id;
@@ -69,8 +72,7 @@ export function mapScreen(ctx: Ctx, profileId: string): Screen {
           void ctx.requireParent().then((token) => {
             picking = false;
             if (token === null || !alive) return; // 패드를 닫으면 지도에 그대로 남는다
-            grantPeek(profileId, stepId);
-            enter({ name: 'step', profileId, stepId, explain: false, mode: 'peek' });
+            enter({ name: 'step', profileId, stepId, explain: false, mode: 'peek' }, () => grantPeek(profileId, stepId));
           }, () => {
             picking = false;
           });
