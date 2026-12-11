@@ -22,6 +22,8 @@ const SHOTS = '.e2e-shots/m8';
 const LANDSCAPE = { width: 1180, height: 820 };
 const PORTRAIT = { width: 820, height: 1180 };
 const VIEWPORTS = [LANDSCAPE, PORTRAIT];
+/** 좁은 세로 화면(휴대폰): 4권 5단계 두 줄 카드가 화면 폭 안에 드는지만 더 본다(M8.1 검토) */
+const NARROW = { width: 390, height: 844 };
 const vpName = (vp: { width: number; height: number }): string => `${vp.width}x${vp.height}`;
 
 let quickFile = '';
@@ -390,6 +392,26 @@ async function expectGroupsOfCards(page: Page, p: Eq): Promise<void> {
   await expect(cards(page).filter({ hasText: new RegExp(TIMES) })).toHaveCount(0);
 }
 
+/** 두 줄 카드가 화면 폭 안에 든다: 줄마다, 카드·뒤 글자마다 테두리 상자가 [0, width] 안. 카드는 누르기 쉬운 크기(56px 이상) */
+async function expectRowsInside(page: Page, width: number): Promise<void> {
+  const rows = page.locator('[data-testid="cards"] .card-row');
+  await expect(rows).toHaveCount(2);
+  for (const row of [rows.nth(0), rows.nth(1)]) {
+    const boxes = [await row.boundingBox(), ...(await Promise.all((await row.locator(':scope > *').all()).map((el) => el.boundingBox())))];
+    expect(boxes).toHaveLength(6); // 줄 + 카드 4장 + 글자
+    for (const bx of boxes) {
+      expect(bx, 'boundingBox').not.toBeNull();
+      const r = bx as { x: number; y: number; width: number; height: number };
+      expect(r.x, JSON.stringify(r)).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width, JSON.stringify(r)).toBeLessThanOrEqual(width);
+    }
+    for (const c of await row.locator('.card').all()) {
+      const r = (await c.boundingBox()) as { width: number; height: number };
+      expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(56);
+    }
+  }
+}
+
 async function skipUntilEq(page: Page, ok: (p: Eq) => boolean): Promise<Eq> {
   for (let i = 0; i < 150 && !ok(await eqOf(page)); i++) {
     await page.locator('[data-testid="skip"]').click();
@@ -400,14 +422,14 @@ async function skipUntilEq(page: Page, ok: (p: Eq) => boolean): Promise<Eq> {
   return p;
 }
 
-for (const vp of VIEWPORTS) {
+for (const vp of [...VIEWPORTS, NARROW]) {
   test(`${S5} 정답 경로(${vpName(vp)}): 접시 m개에 점 k개, "□개씩 □묶음" 두 줄 카드(한 줄만 고르면 답이 안 나간다) → 칸 아래 "k ${TIMES} m"·"k ${TIMES} m은/는 얼마일까?" → 곱 카드 → "k × m = n, k + … = n", X 표시 없음`, async ({ page, playwright, app }, info) => {
     test.setTimeout(150_000);
     const api = await playwright.request.newContext({ baseURL: app.origin });
     const id = await makeChild(api);
     const errors = watchErrors(page);
     await openPeek(page, app.origin, id, S5, vp);
-    const wide = vp === PORTRAIT; // 가장 넓은 그림(5접시 × 5개)이 세로 화면 안에 드는지 본다
+    const wide = vp.width < vp.height; // 가장 넓은 그림(5접시 × 5개)이 세로 화면(820·390) 안에 드는지 본다
     const p = wide ? await skipUntilEq(page, (q) => q.a === 5 && q.b === 5) : await skipUntilEq(page, (q) => q.a !== q.b);
     expect(p.kind).toBe('equation');
     expect(p.op).toBe('x');
@@ -447,8 +469,7 @@ for (const vp of VIEWPORTS) {
     expect(first.x).toBeGreaterThanOrEqual(0);
     // 카드: 두 줄, 줄마다 [2][3][4][5], 글자는 카드 뒤("개씩"·"묶음")
     await expectGroupsOfCards(page, p);
-    const cardsBox = await bbox(page, '[data-testid="cards"]');
-    expect(cardsBox.x + cardsBox.width).toBeLessThanOrEqual(vp.width);
+    await expectRowsInside(page, vp.width);
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-${vpName(vp)}-s5-ask-groups-of.png` });
     // 윗줄만 고르면 답이 나가지 않는다(고른 카드만 표시)
     await rowCard(page, 0, p.a).click();

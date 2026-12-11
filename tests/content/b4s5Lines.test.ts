@@ -22,9 +22,9 @@ describe('math.b4.s5 문장', () => {
     expect(r('askEquation', eq(4, 3))).toMatchObject({ display: '몇 개씩 몇 묶음일까?', speech: '몇 개씩 몇 묶음일까?' });
     expect(r('help', eq(4, 3)).display).toBe('같이 세어 볼까?');
   });
-  test('readTimes: "4개씩 3묶음은 4의 3배, 4 × 3" 읽기 "네 개씩 세 묶음은 사의 세 배, 사 곱하기 삼"', () => {
-    expect(r('readTimes', eq(4, 3))).toMatchObject({ display: '4개씩 3묶음은 4의 3배, 4 \u00d7 3', speech: '네 개씩 세 묶음은 사의 세 배, 사 곱하기 삼' });
-    expect(r('readTimes', eq(2, 5))).toMatchObject({ display: '2개씩 5묶음은 2의 5배, 2 \u00d7 5', speech: '두 개씩 다섯 묶음은 이의 다섯 배, 이 곱하기 오' });
+  test('readTimes: "4개씩 3묶음은 4의 3배, 4 × 3" 읽기 "네개씩 세 묶음은 사의 세 배, 사 곱하기 삼"(s1·s3의 "{k}개씩" 읽기와 같이 붙여 읽는다, 판정 M8.1-1)', () => {
+    expect(r('readTimes', eq(4, 3))).toMatchObject({ display: '4개씩 3묶음은 4의 3배, 4 \u00d7 3', speech: '네개씩 세 묶음은 사의 세 배, 사 곱하기 삼' });
+    expect(r('readTimes', eq(2, 5))).toMatchObject({ display: '2개씩 5묶음은 2의 5배, 2 \u00d7 5', speech: '두개씩 다섯 묶음은 이의 다섯 배, 이 곱하기 오' });
   });
   test('ask: "4 × 3은 얼마일까?" 읽기 "사 곱하기 삼은 얼마일까?", 조사는 뒤 수에 맞춘다("2 × 2는 얼마일까?")', () => {
     expect(r('ask', eq(4, 3))).toMatchObject({ display: '4 \u00d7 3은 얼마일까?', speech: '사 곱하기 삼은 얼마일까?' });

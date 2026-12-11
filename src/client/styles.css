@@ -101,7 +101,13 @@ h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .cards { display: flex; flex-direction: column; gap: 10px; align-items: center; min-height: 0; }
 .card-row { display: flex; gap: 14px; align-items: center; }
 .card-label { width: 3rem; color: var(--muted); }
-.card-label-after { text-align: left; }
+/* 곱하기 두 줄 카드(4권 5단계): 글자가 카드 뒤. "4개씩"으로 한눈에 읽히게 글자를 키우고 본문 색으로(M8.1-2) */
+.card-label-after { width: auto; font-size: 1.4rem; color: var(--ink); text-align: left; }
+/* 좁은 세로 화면(390px 등): 카드 4장 + 글자가 한 줄에 들게 카드를 줄인다(누르기 쉬운 60px 이상). 넓은 화면·막대·낱개 줄은 그대로 */
+@media (max-width: 480px) {
+  .card-row-after { gap: 8px; }
+  .card-row-after .card { min-width: 60px; min-height: 64px; padding: 0; }
+}
 .card { min-width: 96px; min-height: 80px; border-radius: 18px; border: 3px solid var(--line); background: #fff; font-size: 2rem; }
 .cards:not(:has(.card-row)) { flex-direction: row; justify-content: center; }
 .bottom-bar { display: flex; gap: 14px; justify-content: center; }

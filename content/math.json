@@ -684,7 +684,7 @@
             ],
             "readTimes": [
               { "text": "{a}", "read": "native-counter", "voice": null },
-              { "text": "개씩 ", "say": " 개씩 ", "voice": null },
+              { "text": "개씩 ", "voice": null },
               { "text": "{b}", "read": "native-counter", "voice": null },
               { "text": "묶음", "say": " 묶음", "voice": null },
               { "text": "은 ", "voice": null },

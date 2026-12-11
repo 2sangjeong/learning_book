@@ -54,7 +54,7 @@ function renderRows(
   const picked: [number | null, number | null] = [null, null];
   rows.forEach((r, i) => {
     const label = h('span', { class: `card-label card-label-${labelAt}`, text: r.label });
-    const row = h('div', { class: 'card-row' });
+    const row = h('div', { class: `card-row card-row-${labelAt}` });
     const cards = r.values.map((n) =>
       card(String(n), () => {
         picked[i] = n;
