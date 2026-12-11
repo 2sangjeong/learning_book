@@ -1,6 +1,6 @@
 # 4권 실기 반영(M8.1) 구현 계획
 
-- 상태: **진행**(2026-12-11, 아빠 실기 요청 3건을 그대로 반영. 이 계획의 [제안]은 저위험·가역이라 자율 확정 후 기록하고 완료 보고에서 알린다) · 작성: Claude(오케스트레이터)
+- 상태: **완료: main·운영 c897271(2026-12-11)**, 재점검표 `docs/records/verification/2026-12-10-m8.md` "M8.1 재점검" · (2026-12-11, 아빠 실기 요청 3건을 그대로 반영. 이 계획의 [제안]은 저위험·가역이라 자율 확정 후 기록하고 완료 보고에서 알린다) · 작성: Claude(오케스트레이터)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
