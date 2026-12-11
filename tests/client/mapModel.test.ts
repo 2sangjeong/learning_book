@@ -91,7 +91,7 @@ test('dotAction: 상태와 권 사용 여부에 따라 동그라미를 누르면
   expect(dotAction('locked', true)).toBe('peek');
   expect(dotAction('locked', false)).toBe('none');
 });
-test('canEnterStep: PIN 보류(false)면 peek는 잠긴 단계에도 열리고, PIN 필요(true)면 허가가 있어야 한다. normal·review는 잠긴 단계에 못 들어간다', () => {
+test('canEnterStep: PIN 안 쓰면(false) peek는 잠긴 단계에도 열리고, PIN 필요(true)면 허가가 있어야 한다. normal·review는 잠긴 단계에 못 들어간다', () => {
   expect(canEnterStep('locked', 'peek', false, false)).toBe(true);
   expect(canEnterStep('locked', 'peek', false, true)).toBe(false);
   expect(canEnterStep('locked', 'peek', true, true)).toBe(true);
@@ -102,7 +102,7 @@ test('canEnterStep: PIN 보류(false)면 peek는 잠긴 단계에도 열리고, 
       expect(canEnterStep('complete', mode, false, needsPin)).toBe(true);
     }
   }
-  expect(PEEK_NEEDS_PIN).toBe(false);
+  expect(PEEK_NEEDS_PIN).toBe(true);
 });
 
 test('effectiveMode: peek는 잠긴 단계에서만, review는 끝낸 단계에서만 그대로이고 아니면 normal(풀이가 조용히 사라지지 않게). 상태를 모르면 review·peek는 null', () => {

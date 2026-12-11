@@ -52,8 +52,8 @@ export function dotAction(state: StepState, bookAvailable: boolean): DotAction {
   }
 }
 
-/** 완성 뒤 true로 (2026-12-09 아빠: 개발 단계에서는 PIN 보류). true면 잠긴 단계 미리 하기가 부모 PIN과 메모리 허가를 거친다. */
-export const PEEK_NEEDS_PIN = false;
+/** 2026-12-11 켬(아빠 '1~3 진행해'; 개발 중 2026-12-09에는 보류). true면 잠긴 단계 미리 하기가 부모 PIN과 메모리 허가를 거친다. */
+export const PEEK_NEEDS_PIN = true;
 
 /**
  * 단계 화면에 들어갈 수 있는가. peek는 PIN이 필요 없으면(needsPin=false) 잠긴 단계에도 들어가고, 필요하면 메모리 허가가 있어야 한다.
