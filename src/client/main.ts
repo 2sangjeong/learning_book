@@ -20,7 +20,7 @@ import { profilesScreen } from './screens/profiles.js';
 import { settingsScreen } from './screens/settings.js';
 import { setupScreen } from './screens/setup.js';
 import { stepScreen } from './screens/step.js';
-import { createSharedAudio } from './clipPlayer.js';
+import { audioSessionStatus, createSharedAudio } from './clipPlayer.js';
 import { createSpeakerCache } from './speakerCache.js';
 import { createDeviceSpeaker, createSpeaker, type Speaker } from './speech.js';
 import { createVoiceHub } from './voiceHub.js';
@@ -78,7 +78,7 @@ const debug = createDebug({
   storage,
   loadVersion: async () => (await api.health()).version,
   getRoute: () => parseRoute(location.hash),
-  voiceStats: () => ({ latencyMs: lastSpeaker?.lastLatencyMs() ?? null, cacheStatus: lastSpeaker?.lastCacheStatus() ?? null }),
+  voiceStats: () => ({ latencyMs: lastSpeaker?.lastLatencyMs() ?? null, cacheStatus: lastSpeaker?.lastCacheStatus() ?? null, audioSession: audioSessionStatus() }),
 });
 const outbox = createOutbox(storage, async (evs, profileId) => {
   await api.postEvents(profileId, evs);

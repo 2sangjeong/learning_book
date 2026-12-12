@@ -137,8 +137,10 @@ test('확인용 화면에 마지막 지연 ms와 cf-cache-status 칸이 보인�
   await expect(overlay).toContainText('음성 지연');
   await expect(overlay).toContainText('음성 캐시');
   await expect(overlay).toContainText(/음성 지연 -/); // 아직 읽은 문장이 없다
-  const hook = await page.evaluate(() => (window as unknown as { __mb: { voice(): { latencyMs: number | null; cacheStatus: string | null } } }).__mb.voice());
-  expect(hook).toEqual({ latencyMs: null, cacheStatus: null });
+  const hook = await page.evaluate(() => (window as unknown as { __mb: { voice(): { latencyMs: number | null; cacheStatus: string | null; audioSession: string } } }).__mb.voice());
+  expect(hook).toMatchObject({ latencyMs: null, cacheStatus: null });
+  expect(typeof hook.audioSession).toBe('string');
+  await expect(overlay).toContainText('오디오 세션: ');
 });
 
 test('새로고침·복원처럼 #/map을 바로 열어도 첫 터치 안에서 오디오가 열린다(아이 고르기 터치 없음)', async ({ page, app, childId }) => {

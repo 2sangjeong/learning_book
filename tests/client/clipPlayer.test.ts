@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { createClipPlayer, createSharedAudio, type AudioContextLike } from '../../src/client/clipPlayer.js';
+import { audioSessionStatus, createClipPlayer, createSharedAudio, preferPlaybackSession, type AudioContextLike } from '../../src/client/clipPlayer.js';
 
 interface FakeSource { buffer: unknown; onended: (() => void) | null; connect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }
 function fakeAudio(opts: { decodeFails?: boolean; hold?: boolean; state?: string; duration?: number } = {}) {
@@ -242,4 +242,65 @@ test('clipPlayer: 오디오를 reset한 뒤 같은 키 play는 fetch·디코딩�
   expect(a.raw.decodeAudioData).toHaveBeenCalledTimes(1);
   expect(a.sources).toHaveLength(2);
   expect(a.sources[1]!.buffer).toBe(a.sources[0]!.buffer);
+});
+
+test('preferPlaybackSession: audioSession이 없으면 없음', () => {
+  expect(preferPlaybackSession({})).toBe('없음');
+  expect(preferPlaybackSession(undefined)).toBe('없음');
+  expect(audioSessionStatus()).toBe('없음');
+});
+
+test("preferPlaybackSession: type이 auto면 playback으로 바꾸고, 이미 playback이어도(중복 호출) 무해하다", () => {
+  const nav = { audioSession: { type: 'auto' } };
+  expect(preferPlaybackSession(nav)).toBe('playback');
+  expect(nav.audioSession.type).toBe('playback');
+  expect(preferPlaybackSession(nav)).toBe('playback');
+  expect(audioSessionStatus()).toBe('playback');
+});
+
+test('preferPlaybackSession: type 지정이 던져도 던지지 않고 읽은 값을 돌려준다', () => {
+  const nav = { audioSession: { get type(): string { return 'auto'; }, set type(_v: string) { throw new Error('거부'); } } };
+  expect(() => preferPlaybackSession(nav)).not.toThrow();
+  expect(preferPlaybackSession(nav)).toBe('auto');
+  const broken = { audioSession: { get type(): string { throw new Error('읽기 거부'); }, set type(_v: string) { throw new Error('거부'); } } };
+  expect(preferPlaybackSession(broken)).toBe('오류');
+  expect(audioSessionStatus()).toBe('오류');
+});
+
+test('createSharedAudio: AudioContext를 만들기 전에 playback으로 지정한다(리셋 뒤 새로 만들 때도)', async () => {
+  const order: string[] = [];
+  const session = { _t: 'auto', get type(): string { return this._t; }, set type(v: string) { this._t = v; order.push('session:' + v); } };
+  class FakeCtx {
+    state = 'running';
+    destination = {};
+    close = vi.fn(async () => {});
+    resume = vi.fn(async () => {});
+    constructor() { order.push('ctx'); }
+  }
+  vi.stubGlobal('window', { AudioContext: FakeCtx });
+  vi.stubGlobal('navigator', { audioSession: session });
+  try {
+    const a = createSharedAudio();
+    expect(order).toEqual([]);
+    await a.resume();
+    expect(order).toEqual(['session:playback', 'ctx']);
+    a.reset?.();
+    session._t = 'auto'; // 시스템이 되돌렸다고 가정
+    await a.resume();
+    expect(order).toEqual(['session:playback', 'ctx', 'session:playback', 'ctx']);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('clipPlayer.unlock: 제스처 안에서 동기로 playback을 지정한다', () => {
+  const nav = { audioSession: { type: 'auto' } };
+  vi.stubGlobal('navigator', nav);
+  try {
+    const a = fakeAudio();
+    createClipPlayer({ packId: 'p', index: {}, audio: a.ctx }).unlock();
+    expect(nav.audioSession.type).toBe('playback');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

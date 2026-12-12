@@ -45,6 +45,35 @@ export interface ClipPlayerOptions {
   resumeDeadlineMs?: number;
 }
 
+let lastSession = '미적용';
+/** 마지막 preferPlaybackSession 결과(확인용 화면용). 아직 안 불렸으면 '미적용'. */
+export const audioSessionStatus = (): string => lastSession;
+
+/**
+ * iPad 무음 모드 대응: WebKit Audio Session API의 type을 'playback'으로 지정한다(기본 'auto'/ambient는 무음 모드에서 Web Audio가 꺼진다).
+ * API가 없는 브라우저는 효과 없음('없음'). 중복 호출은 무해하다. 돌려주는 값은 지정 뒤 실제 type, 못 읽으면 '오류'.
+ */
+export function preferPlaybackSession(nav: { audioSession?: { type: string } } | undefined = typeof navigator === 'undefined' ? undefined : (navigator as unknown as { audioSession?: { type: string } })): string {
+  const session = nav?.audioSession;
+  let result: string;
+  if (session === undefined || session === null) {
+    result = '없음';
+  } else {
+    try {
+      if (session.type !== 'playback') session.type = 'playback';
+      result = session.type;
+    } catch {
+      try {
+        result = String(session.type);
+      } catch {
+        result = '오류';
+      }
+    }
+  }
+  lastSession = result;
+  return result;
+}
+
 /** 필요할 때 처음 만드는 AudioContext 하나. 앱 전체가 나눠 쓴다(iOS는 제스처 안에서 resume한 것만 소리를 낸다). reset()으로 버리고 새로 만들 수 있다. */
 export function createSharedAudio(): AudioContextLike {
   let ctx: AudioContext | null = null;
@@ -53,6 +82,7 @@ export function createSharedAudio(): AudioContextLike {
       const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
       const Ctor = w.AudioContext ?? w.webkitAudioContext;
       if (Ctor === undefined) throw new Error('Web Audio를 쓸 수 없다');
+      preferPlaybackSession(); // 컨텍스트를 만들기 전에 지정한다(리셋 뒤 새로 만들 때도)
       ctx = new Ctor();
     }
     return ctx;
@@ -216,6 +246,7 @@ export function createClipPlayer(opts: ClipPlayerOptions): ClipPlayer {
       for (const stopIt of [...active]) stopIt();
     },
     unlock(): void {
+      preferPlaybackSession(); // 제스처 안에서 동기로
       try {
         void audio.resume().catch(() => undefined);
         const src = audio.createBufferSource();

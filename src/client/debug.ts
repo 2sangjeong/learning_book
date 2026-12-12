@@ -6,6 +6,7 @@ import type { Answer } from '../logic/problem.js';
 import { createFpsMeter } from './probe/fpsMeter.js';
 import { runBench, type BenchResult } from './view3d/bench.js';
 import type { Route } from './router.js';
+
 import { SENTENCE_GAP_MAX, STEP_MS, WORD_GAP_MAX, type GapSettings } from './voiceGaps.js';
 
 export const DEBUG_KEY = 'debug';
@@ -49,12 +50,14 @@ export interface StepHandle {
   pieceClient?(id: string): [number, number] | null;
 }
 
+export interface VoiceStats { latencyMs: number | null; cacheStatus: string | null; audioSession: string }
+
 export interface DebugDeps {
   storage: Storage;
   loadVersion: () => Promise<string>;
   getRoute: () => Route;
   /** 목소리 확인용: 마지막 클립의 지연(say를 부른 때부터 소리 시작까지, ms)과 cf-cache-status */
-  voiceStats?: () => { latencyMs: number | null; cacheStatus: string | null };
+  voiceStats?: () => VoiceStats;
   /** 부모 목소리 쉼 조절(T26). 없으면 조절 칸을 그리지 않는다. */
   gaps?: GapSettings;
   /** "들어 보기": 팩이 있을 때만 available. play는 지금 값으로 문장 둘과 하나~다섯 세기를 재생한다. */
@@ -151,7 +154,7 @@ export function createDebug(deps: DebugDeps): Debug {
     toClient: (x: number, y: number): [number, number] | null => step?.toClient?.(x, y) ?? null,
     pieceClient: (id: string): [number, number] | null => step?.pieceClient?.(id) ?? null,
     bench: (): BenchResult | null => benchResult,
-    voice: (): { latencyMs: number | null; cacheStatus: string | null } => deps.voiceStats?.() ?? { latencyMs: null, cacheStatus: null },
+    voice: (): VoiceStats => deps.voiceStats?.() ?? { latencyMs: null, cacheStatus: null, audioSession: '미적용' },
   };
   const win = window as unknown as { __mb?: typeof hooks };
 
@@ -187,6 +190,7 @@ export function createDebug(deps: DebugDeps): Debug {
       `50블록 ${benchText}`,
       `음성 지연 ${stats.latencyMs === null ? '-' : `${stats.latencyMs}ms`}`,
       `음성 캐시 ${stats.cacheStatus ?? '-'}`,
+      `오디오 세션: ${stats.audioSession}`,
       `버전 ${version}`,
       `첫 화면 ${msToMenu === null ? '-' : `${msToMenu}ms`}`,
     ];
