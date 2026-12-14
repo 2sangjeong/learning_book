@@ -8,6 +8,10 @@ const WEBKIT_PORT = 4174;
 const INSECURE = /비보안 출처/; // 루프백이 아닌 주소(http, 비보안 컨텍스트)로 여는 시험은 insecure 프로젝트에서만 돌린다
 const hasLan = firstLanIPv4() !== null; // 주소 값은 실행할 때 찾고 기록하지 않는다
 const skipWebkit = process.env['PW_SKIP_WEBKIT'] === '1'; // WebKit 시스템 라이브러리가 없는 PC에서는 끈다
+// docs/design/2026-12-11-playwright-gpu-rendering-guide.md
+const renderArgs = process.env['PW_GPU'] === '1'
+  ? ['--use-angle=vulkan', '--enable-gpu-rasterization', '--ignore-gpu-blocklist']
+  : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
 const serverEnv = (port: number, dir: string): Record<string, string> => ({
   PORT: String(port),
@@ -30,7 +34,7 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         baseURL: `http://127.0.0.1:${CHROMIUM_PORT}`,
-        launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
+        launchOptions: { args: renderArgs },
       },
     },
     ...(skipWebkit
@@ -51,7 +55,7 @@ export default defineConfig({
             grep: INSECURE,
             use: {
               ...devices['Desktop Chrome'],
-              launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
+              launchOptions: { args: renderArgs },
             },
           },
         ]
