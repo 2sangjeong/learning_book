@@ -5,15 +5,12 @@ coding-worker(CPUS)의 종단 경로 실증: 브리지 큐 파일 읽기 → 상
 feature 브랜치 push(1회) → Draft PR 생성 → Evidence 기록. 머지는 디스패처/오너 진행.
 
 ## 실행 신원
-- 워커: bot:coding-worker @ CPUS (Orca 등록 bot:274ae54a)
 - Git 전송로: remote `origin` = `git@github-learning_book:2sangjeong/learning_book.git`
-- SSH 별칭 확인 기록: `~/.ssh/config` 의 `Host github-learning_book` → `IdentityFile ~/.ssh/github_learning_book`,
-  `IdentitiesOnly yes`. `ssh -G github-learning_book` 재확인 동일.
-- 실제 인증 결과: `ssh -T git@github-learning_book` → `Hi 2sangjeong/learning_book!` (저장소 deploy key)
-- GitHub API(PR 생성): `gh` = `coding-worker-lb` fine-grained PAT (T-004 시작 조건 기록)
+- SSH 별칭 `github-learning_book`(`~/.ssh/config`, `IdentitiesOnly yes`)로 push 인증 성공 — 상세 신원 정보는 브리지 Evidence 참조
 
 ## 수행 시각
 - 2026-12-15 13:35~13:40 KST (CPUS 로컬 시계; 브리지 로그와 어긋남은 T-004 Log 주석 참조)
+- 수정 1: 교차 리뷰 요구로 실행 신원 섹션 축소(14:04 KST, 같은 브랜치 push 2회차)
 
 ## 이 태스크까지 읽은 파일
 - sj_bot_bridge: `TASKS.md`, `README.md`(규칙·전이 확인), `tasks/T-004.md`(본 임무),
